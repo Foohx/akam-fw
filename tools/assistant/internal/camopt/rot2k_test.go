@@ -196,3 +196,22 @@ func TestCheck2KServices(t *testing.T) {
 		t.Error("with no current values the camera decides")
 	}
 }
+
+// The motion rows of the 2K are in the catalogue and can be seeded at install time (settings file of the card).
+func TestMotionRows2K(t *testing.T) {
+	for _, k := range []string{"motion.enabled", "motion.sensitivity"} {
+		o, ok := Find2K(k)
+		if !ok || o.ReadOnly || o.Persisted != PersistCamera {
+			t.Errorf("%s: %+v %v", k, o, ok)
+		}
+	}
+	got, err := SettingsText2K(map[string]string{"motion.sensitivity": "8", "motion.enabled": "0"})
+	if err != nil || got != "motion.enabled=0\nmotion.sensitivity=8\n" {
+		t.Errorf("%q %v", got, err)
+	}
+	for _, bad := range []map[string]string{{"motion.sensitivity": "0"}, {"motion.sensitivity": "11"}, {"motion.enabled": "2"}} {
+		if _, err := SettingsText2K(bad); err == nil {
+			t.Errorf("%v accepted", bad)
+		}
+	}
+}

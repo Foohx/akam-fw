@@ -16,6 +16,8 @@
 #include "image_orient.h"
 #include "isp_tune.h"
 #include "leds.h"
+#include "motion.h"
+#include "motion_grid.h"
 #include "mqtt_svc.h"
 #include "night.h"
 #include "orient_rows.h"
@@ -26,7 +28,7 @@
 #include "video_ctl.h"
 
 #define MODEL_1080P 2u
-#define MAX_ROWS 80
+#define MAX_ROWS 96
 #define RO ST_ACC_READ
 #define RW (ST_ACC_READ | ST_ACC_WRITE)
 
@@ -290,6 +292,35 @@ static int state_get(const char *key, char *out, size_t cap)
     return ST_E_GETTER;
 }
 
+/* ------------------------------------------------------------------ motion.* (motion.h): enabled / sensitivity settings, state read-only (the names and meanings of the 2K) */
+static int motion_get(const char *key, char *out, size_t cap)
+{
+    struct ak1080_motion_info i;
+    ak1080_motion_info(&i);
+    if (!strcmp(key, "motion.enabled")) return put_str(out, cap, i.enabled ? "1" : "0");
+    if (!strcmp(key, "motion.sensitivity")) return put_long(out, cap, ak1080_motion_get_sensitivity());
+    if (!strcmp(key, "motion.active")) return put_str(out, cap, i.active ? "1" : "0");
+    if (!strcmp(key, "motion.dir")) return put_str(out, cap, mg_dir_name(i.dir));
+    if (!strcmp(key, "motion.angle")) return put_long(out, cap, i.angle);
+    if (!strcmp(key, "motion.dist")) return put_long(out, cap, i.dist);
+    if (!strcmp(key, "motion.heading")) return put_long(out, cap, i.heading);
+    if (!strcmp(key, "motion.x")) return put_long(out, cap, i.x);
+    if (!strcmp(key, "motion.y")) return put_long(out, cap, i.y);
+    if (!strcmp(key, "motion.src_mode")) return put_str(out, cap, i.src_mode ? i.src_mode : "none");
+    if (!strcmp(key, "motion.frames")) return put_long(out, cap, (long)i.frames);
+    if (!strcmp(key, "motion.frames_changed")) return put_long(out, cap, (long)i.frames_changed);
+    if (!strcmp(key, "motion.fps")) return put_long(out, cap, i.fps);
+    return put_str(out, cap, "diff");
+}
+
+/* saved only on a change the user makes (t_persist: an authenticated or loopback write), never periodically */
+static int motion_set(const char *key, const char *val, st_apply_t *eff)
+{
+    (void)eff;
+    if (!strcmp(key, "motion.enabled")) return ak1080_motion_set_enabled(val[0] == '1', t_persist) == 0 ? 0 : -1;
+    return ak1080_motion_set_sensitivity(atoi(val), t_persist) == 0 ? 0 : -1;
+}
+
 /* ------------------------------------------------------------------ ONVIF and MQTT on/off (live) */
 static int onvif_get(const char *key, char *out, size_t cap)
 {
@@ -468,6 +499,8 @@ static void build_table(void)
     row("audio.talk_enable", ST_BOOL, 0, 0, NULL, "1", RW, legacy_get, legacy_set);
     row("audio.mic_enable", ST_BOOL, 0, 0, NULL, "0", RW, legacy_get, legacy_set)->apply = AP_RESTART_COMPONENT;
     row("control.lan", ST_BOOL, 0, 0, NULL, "0", RW, lan_get, lan_set)->apply = AP_RESTART_COMPONENT;
+    row("motion.enabled", ST_BOOL, 0, 0, NULL, "0", RW, motion_get, motion_set);
+    row("motion.sensitivity", ST_INT, 1, 10, NULL, "5", RW, motion_get, motion_set);
     row("onvif.enabled", ST_BOOL, 0, 0, NULL, "0", RW, onvif_get, onvif_set);
     row("mqtt.enabled", ST_BOOL, 0, 0, NULL, "0", RW, mqtt_get, mqtt_set);
     /* read-only state */
@@ -489,6 +522,18 @@ static void build_table(void)
     row("video0.bitrate_kbps", ST_INT, 0, 100000, NULL, "0", RO, state_get, NULL);
     row("video0.cfg_pending", ST_BOOL, 0, 0, NULL, "0", RO, legacy_get, NULL);
     row("night.active", ST_BOOL, 0, 0, NULL, "0", RO, state_get, NULL);
+    row("motion.active", ST_BOOL, 0, 0, NULL, "0", RO, motion_get, NULL);
+    row("motion.dir", ST_STRING, 1, 12, NULL, "none", RO, motion_get, NULL);
+    row("motion.angle", ST_INT, -1, 359, NULL, "-1", RO, motion_get, NULL);
+    row("motion.dist", ST_INT, -1, 100, NULL, "-1", RO, motion_get, NULL);
+    row("motion.heading", ST_INT, -1, 359, NULL, "-1", RO, motion_get, NULL);
+    row("motion.x", ST_INT, -1, 100, NULL, "-1", RO, motion_get, NULL);
+    row("motion.y", ST_INT, -1, 100, NULL, "-1", RO, motion_get, NULL);
+    row("motion.source", ST_STRING, 1, 8, NULL, "diff", RO, motion_get, NULL);
+    row("motion.src_mode", ST_STRING, 1, 8, NULL, "none", RO, motion_get, NULL);
+    row("motion.frames", ST_INT, 0, 2000000000, NULL, "0", RO, motion_get, NULL);
+    row("motion.frames_changed", ST_INT, 0, 2000000000, NULL, "0", RO, motion_get, NULL);
+    row("motion.fps", ST_INT, 0, 100, NULL, "0", RO, motion_get, NULL);
     row("onvif.state", ST_STRING, 1, 47, NULL, "off", RO, state_get, NULL);
     row("mqtt.state", ST_STRING, 1, 39, NULL, "off", RO, state_get, NULL);
     row("net.wifi_rate", ST_INT, HAL_SYS_NA, 100000, NULL, "-1000000", RO, state_get, NULL);
@@ -540,7 +585,7 @@ int ak1080_settings_ctl_set(const char *key, const char *val, int persist, char 
     if (!g_ready || !(d = streg_find(&g_reg, key))) return -1;
     /* A network peer in DEBUG mode (persist 0) gets RAM-only writes. The rows with no RAM-only mode (the ONVIF and MQTT switches, the LED
      * patterns) always write a file, and the services are local-only on the text port: not through the network door, at all. */
-    if (!persist && (d->access & ST_ACC_WRITE) && d->set != legacy_set) {
+    if (!persist && (d->access & ST_ACC_WRITE) && d->set != legacy_set && d->set != motion_set) {
         snprintf(msg, cap, "ERR %s can only be set from the camera", key);
         return 1;
     }

@@ -46,6 +46,7 @@ native klog_test.sh
 native leds_test.sh
 native leds_oracle_test.sh
 native ak1080_settings_test.sh
+native td_src_test.sh
 native ak1080_api_http_test.sh
 shell lockdown_test.sh
 native mqtt_codec_test.sh

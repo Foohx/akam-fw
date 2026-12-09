@@ -17,6 +17,7 @@
 #include "control.h"
 #include "ctl_sys.h"
 #include "leds.h"
+#include "motion.h"
 #include "mqtt_svc.h"
 #include "night.h"
 #include "onvif_cfg.h"

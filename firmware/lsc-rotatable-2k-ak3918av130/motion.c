@@ -2,6 +2,7 @@
 #include "motion.h"
 
 #include <pthread.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
@@ -25,7 +26,15 @@ static struct a2k_motion_info g_info;
 static int64_t g_fake = -1, g_last_frame, g_last_md_try;
 static unsigned g_orient_gen_seen;
 static int g_last_pan = -1, g_last_tilt = -1;
-static int64_t g_orient_mask_at;
+static int64_t g_orient_mask_at, g_last_ang_ms;
+
+static int ang_delta(int a, int b)
+{
+    int d;
+    if (a < 0 || b < 0) return a == b ? 0 : 360; /* appears / disappears */
+    d = abs(a - b) % 360;
+    return d > 180 ? 360 - d : d;
+}
 
 static int64_t now_ms(void)
 {
@@ -52,6 +61,7 @@ void a2k_motion_init(int enabled, int sensitivity, int source)
     memset(&g_info, 0, sizeof g_info);
     g_info.enabled = g_enabled;
     g_info.x = g_info.y = -1;
+    g_info.heading = g_info.angle = g_info.dist = -1;
     g_up = 1;
     pthread_mutex_unlock(&g_mu);
 }
@@ -73,7 +83,7 @@ static void publish(const struct mg_state *st, int src, int64_t now)
     mo.active = st->active;
     mo.cx = st->cx;
     mo.cy = st->cy;
-    mo.last_dir = st->last_dir;
+    mo.last_dir = st->last_dir4; /* the tracker's 4 TL_EXIT_* values: the dominant axis of the heading */
     mo.last_active_ms = st->last_active_ms;
     mo.dir_ms = st->dir_ms;
     memset(&ni, 0, sizeof ni);
@@ -81,6 +91,9 @@ static void publish(const struct mg_state *st, int src, int64_t now)
     ni.valid = st->valid;
     ni.active = st->active;
     ni.dir = st->dir;
+    ni.heading = st->heading;
+    ni.angle = st->active ? st->pos_angle : -1;
+    ni.dist = st->active ? st->pos_dist : -1;
     ni.x = st->active ? st->cx / 10 : -1;
     ni.y = st->active ? st->cy / 10 : -1;
     ni.cells = st->cells;
@@ -90,7 +103,10 @@ static void publish(const struct mg_state *st, int src, int64_t now)
     g_info = ni;
     pthread_mutex_unlock(&g_mu);
     changed = old.active != ni.active || old.dir != ni.dir;
-    (void)now;
+    /* the angles move with every frame: told at most twice a second, and only for a change of 15 degrees or more (the sensors are for automations, not a plot) */
+    if (!changed && ni.active && now - g_last_ang_ms >= 500 &&
+        (ang_delta(old.heading, ni.heading) >= 15 || ang_delta(old.angle, ni.angle) >= 15 || abs(old.dist - ni.dist) >= 15)) changed = 1;
+    if (changed) g_last_ang_ms = now;
     if (g_sink) g_sink(&mo);
     if (changed && g_notify) g_notify(&ni);
 }
@@ -152,7 +168,7 @@ void a2k_motion_set_enabled(int on)
     g_enabled = on ? 1 : 0;
     g_info.enabled = g_enabled;
     was = g_info.active || g_info.dir;
-    if (!g_enabled) { g_info.active = 0; g_info.dir = 0; g_info.valid = 0; g_info.x = g_info.y = -1; }
+    if (!g_enabled) { g_info.active = 0; g_info.dir = 0; g_info.valid = 0; g_info.x = g_info.y = -1; g_info.heading = g_info.angle = g_info.dist = -1; }
     pthread_mutex_unlock(&g_mu);
     if (!g_enabled && was && g_notify) { struct a2k_motion_info z = g_info; g_notify(&z); } /* the sensors fall back to OFF / none */
 }

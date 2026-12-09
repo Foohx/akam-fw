@@ -57,7 +57,7 @@ camera is not supported. See [compatible cameras](docs/compatible-cameras.md) an
 | SSH | no | key only |
 | Vendor updates | yes | gone |
 | Picture orientation | not offered | flip, mirror, ceiling mount (`image.flip`, `image.mirror`, `image.ceiling`; not yet tried on this camera) |
-| Not provided | | pan/tilt (no motor), motion detection, recording to microSD, a second stream (`/stream1` is the same picture as `/stream0`, on purpose) |
+| Not provided | | pan/tilt (no motor), recording to microSD, a second stream (`/stream1` is the same picture as `/stream0`, on purpose); motion detection with an angle is opt-in and not verified on a camera ([details](docs/porting/lsc-1080p/motion.md)) |
 
 **LSC Rotatable 2K**
 

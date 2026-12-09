@@ -547,7 +547,7 @@ static int tsearch_set(const char *key, const char *val, st_apply_t *eff)
     return 0;
 }
 
-/* ------------------------------------------------------------------ motion.* (motion.h): enabled / sensitivity settings, active / dir / x / y / source read-only state */
+/* ------------------------------------------------------------------ motion.* (motion.h): enabled / sensitivity settings, active / dir (8 steps) / angle / dist / heading / x / y / source read-only state */
 static int motion_get(const char *key, char *out, size_t cap)
 {
     struct a2k_motion_info i;
@@ -556,6 +556,9 @@ static int motion_get(const char *key, char *out, size_t cap)
     if (strcmp(key, "motion.sensitivity") == 0) return put(out, cap, a2k_motion_get_sensitivity());
     if (strcmp(key, "motion.active") == 0) return puts_(out, cap, i.active ? "1" : "0");
     if (strcmp(key, "motion.dir") == 0) return puts_(out, cap, mg_dir_name(i.dir));
+    if (strcmp(key, "motion.angle") == 0) return put(out, cap, i.angle);
+    if (strcmp(key, "motion.dist") == 0) return put(out, cap, i.dist);
+    if (strcmp(key, "motion.heading") == 0) return put(out, cap, i.heading);
     if (strcmp(key, "motion.x") == 0) return put(out, cap, i.x);
     if (strcmp(key, "motion.y") == 0) return put(out, cap, i.y);
     return puts_(out, cap, a2k_motion_source_name());
@@ -1228,7 +1231,10 @@ static void build_table(void)
     row("motion.enabled", ST_BOOL, 0, 0, NULL, "1", 1, RW, motion_get, motion_set);
     row("motion.sensitivity", ST_INT, 1, 10, NULL, "5", 1, RW, motion_get, motion_set);
     row("motion.active", ST_BOOL, 0, 0, NULL, "0", 0, RO, motion_get, NULL);
-    row("motion.dir", ST_STRING, 1, 8, NULL, "none", 0, RO, motion_get, NULL);
+    row("motion.dir", ST_STRING, 1, 12, NULL, "none", 0, RO, motion_get, NULL);
+    row("motion.angle", ST_INT, -1, 359, NULL, "-1", 0, RO, motion_get, NULL);
+    row("motion.dist", ST_INT, -1, 100, NULL, "-1", 0, RO, motion_get, NULL);
+    row("motion.heading", ST_INT, -1, 359, NULL, "-1", 0, RO, motion_get, NULL);
     row("motion.x", ST_INT, -1, 100, NULL, "-1", 0, RO, motion_get, NULL);
     row("motion.y", ST_INT, -1, 100, NULL, "-1", 0, RO, motion_get, NULL);
     row("motion.source", ST_STRING, 1, 8, NULL, "diff", 0, RO, motion_get, NULL);

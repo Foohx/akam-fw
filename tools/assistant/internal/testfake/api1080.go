@@ -36,6 +36,7 @@ var rows1080 = []row1080{
 	{"audio.talk_enable", "audio.talk_enable", true}, {"audio.mic_enable", "audio.mic_enable", true},
 	{"video0.kbps", "video.bitrate_cfg", true}, {"video0.fps", "video.fps_cfg", true}, {"video0.gop", "video.gop_cfg", true},
 	{"video0.min_qp", "video.minqp_cfg", true}, {"video0.max_qp", "video.maxqp_cfg", true}, {"control.lan", "control.lan", true},
+	{"motion.enabled", "motion.enabled", true}, {"motion.sensitivity", "motion.sensitivity", true},
 	// state (read only)
 	{"sys.version", "fw.version", false}, {"net.hostname", "sys.hostname", false}, {"night.active", "night.state", false},
 	{"net.wifi_rssi", "net.wifi_rssi", false}, {"net.wifi_rate", "net.wifi_rate", false}, {"sys.time_set", "sys.time_set", false},

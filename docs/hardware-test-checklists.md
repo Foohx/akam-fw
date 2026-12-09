@@ -110,6 +110,9 @@ Settings: `motion.enabled` (default on), `motion.sensitivity` (1-10, 5), `track.
 | MOT-9 | Steer toward motion | Leave the view, then wave at one side within 8 s: one short move toward the motion, the detector takes over | [ ] |
 | MOT-10 | Motor travel | `ptz.travel_since_cal` before and after ten pass-bys: with `track.search` motion about a fifth of the legacy travel | [ ] |
 | MOT-12 | Defaults and options | A fresh install: `track.search` reads `motion` and `ptz.scene_min` reads `0.85` with no setting saved; set each through the assistant (Tracking / Patrol options) or `PATCH /settings`, reboot: the value is kept, the boot log names the threshold, and `track.search legacy` brings the sweeps back | [ ] |
+| MOT-13 | Angles are the picture's | Stand left of the centre, then right, above, below (head still): `motion.angle` about 270, 90, 0, 180 and `motion.dist` grows toward the border; at the centre `motion.angle` -1. Walk left to right: `motion.heading` about 90 and `motion.dir` `right`; diagonally across: `down-right` etc.; with `image.mirror` 1, `image.flip` 1 and the ceiling mount the same physical walk reads in the picture you see (check each) | [ ] |
+| MOT-14 | Angles in Home Assistant | The sensors `Motion heading`, `Motion angle`, `Motion distance`, `Motion direction` follow the rows (degrees, `unknown` while nothing moves); the event on `/events` carries `heading`, `angle`, `dist` | [ ] |
+| MOT-15 | Install question | `akam prepare-2k-sd`: the last question (turn motion detection off / sensitivity) writes `motion.enabled=0` / `motion.sensitivity=N` in the `settings` file of the card; after the first boot the rows read them | [ ] |
 | MOT-11 | Vendor statistics (optional) | `motion_source=md`: `motion.source` reads `md` and the direction is right in the four orientations; if it reads `md>diff` the statistics are not usable (log). Try `motion_md_frame=sensor` when the direction is mirrored under flip / mirror | [ ] |
 
 ### 2K video latency
@@ -175,6 +178,24 @@ Run on a 1080p on 2026-11-24 for flip, mirror and colour in daylight (O1080-2, 3
 | O1080-9 | API and 8091 | A signed `PATCH /akam/v1/settings {"image.ceiling":1}` turns both on (`GET` shows flip 1, mirror 1, ceiling 1); `{"image.flip":2}` is 422 `format`; a network `SET image.flip 1` in DEBUG mode is refused (local only) | [ ] |
 | O1080-10 | RTSP and audio unaffected | While flipped, one RTSP client for 15 minutes: `video.fps_actual` 14.9 to 15, no skipped frames beyond the first change, CPU of `akamd` unchanged, audio in sync | [ ] |
 | O1080-11 | Home Assistant (needs a broker) | With MQTT on, the switches `Image flip` and `Image mirror` appear; ON turns the picture over / swaps left and right, OFF restores it; the state follows a change made with `akam picture flip on` | [ ] |
+
+### 1080p motion detection (host-tested only, off by default; nothing here was run on a camera)
+
+Reference: [docs/porting/lsc-1080p/motion.md](porting/lsc-1080p/motion.md). Settings `motion.enabled` (0 by default), `motion.sensitivity` (1-10, 5); read-only rows `motion.active`, `motion.dir`, `motion.angle`, `motion.dist`, `motion.heading`, `motion.x`, `motion.y`.
+Turn it on with `akam options` (Motion) or `PATCH /settings {"motion.enabled":"1"}`; UART or SSH open, `/stream0` playing.
+
+| # | Check | How | Done |
+|---|---|---|---|
+| MOT1080-1 | The TD plane is alive | `motion.enabled` 1, wave in front of the camera: `motion.active` 1, `motion.x` / `motion.y` where you are; still: 0 within a second. If it never fires or fires with nobody there, read `motion.src_mode` (`dqbuf` expected), `motion.frames`, `motion.frames_changed`, `motion.fps` (about 5; `frames_changed` must grow while the scene moves): [motion.md](porting/lsc-1080p/motion.md#reading-the-counters). First run 2026-11-27 (buffer 0 read in place): `motion.active` fired twice in a minute of movement | [ ] |
+| MOT1080-2 | Tearing and stale data | Nobody in view for 10 minutes, light steady: `motion.active` stays 0 (a torn or cached frame would look like a global change or a false motion). In `peek` mode note which buffer is the live one (`motion.src_mode`, `frames_changed`); in `dqbuf` mode check `frames_changed` also grows in a still room (sensor noise) | [ ] |
+| MOT1080-3 | CPU | `sys.cpu_pct` with `motion.enabled` 0 and 1 while streaming: the difference should be about 1 point or less (estimate: 14 400 byte reads per frame at 5 fps) | [ ] |
+| MOT1080-4 | Angles | As MOT-13 on the 1080p: left / right / up / down, centre, 8 directions of walking, in the picture you see | [ ] |
+| MOT1080-5 | Orientation and night | `image.flip` / `image.mirror` / `image.ceiling` and a day / night switch (force `night.mode`) while nobody moves: no false motion, none for about 3 s after the change; the angles still match the picture afterwards | [ ] |
+| MOT1080-6 | The video is untouched | Frame rate (`video0.fps_x10`), bitrate and the RTSP stream the same with `motion.enabled` 0 and 1; a stream restart does not leave a false motion | [ ] |
+| MOT1080-7 | Persistence and flash | Set `motion.enabled` 1 and `motion.sensitivity`, reboot: kept; `/etc/config/akam/motion` is written only when you change a value (check its mtime stays put while it runs) | [ ] |
+| MOT1080-8 | Home Assistant | With MQTT on and the motion on: `Motion`, `Motion direction`, `Motion heading`, `Motion angle`, `Motion distance` appear and follow the rows; `unknown` while idle | [ ] |
+| MOT1080-9 | Default | After MOT1080-1 to 7 pass: decide whether the default of `motion.enabled` becomes 1 (it is 0 until then) | [ ] |
+| MOT1080-10 | TD source diagnostics | With the detection on for 1 minute: `motion.src_mode` is `dqbuf` or `peek` (never `none` after 5 s), `motion.fps` about 5, `motion.frames_changed` growing; `/proc/<akamd>` CPU still about 0.1 %; the RAM log has the single `[motion] TD source:` line and nothing else periodic | [ ] |
 
 ### 1080p backlight (WDR) and 2D noise reduction (`isp.wdr`, `isp.nr2`)
 

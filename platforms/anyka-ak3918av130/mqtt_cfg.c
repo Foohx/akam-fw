@@ -967,21 +967,25 @@ static int discovery_extra(const a2k_mqtt_ids_t *ids, int i, char *topic, size_t
         jb_device(&j, ids);
         return j.bad ? -1 : (int)j.n;
     }
-    if ((i == A2K_E_MOTION || i == A2K_E_MOTION_DIR) && ids->motion) {
-        int dir = i == A2K_E_MOTION_DIR;
-        if (snprintf(topic, tcap, "%s/%s/%s/%s/config", ids->prefix, dir ? "sensor" : "binary_sensor", ids->node, dir ? "motion_direction" : "motion") >= (int)tcap)
+    if (i >= A2K_E_MOTION && i < A2K_E_MOTION + A2K_MOTION_N && ids->motion) {
+        static const char *const slug[A2K_MOTION_N] = { "motion", "motion_direction", "motion_heading", "motion_angle", "motion_distance" };
+        static const char *const nice[A2K_MOTION_N] = { "Motion", "Motion direction", "Motion heading", "Motion angle", "Motion distance" };
+        int k = i - A2K_E_MOTION;
+        if (snprintf(topic, tcap, "%s/%s/%s/%s/config", ids->prefix, k ? "sensor" : "binary_sensor", ids->node, slug[k]) >= (int)tcap)
             return -1;
         payload[0] = '\0';
-        snprintf(uid, sizeof uid, "%s_%s", ids->node, dir ? "motion_direction" : "motion");
+        snprintf(uid, sizeof uid, "%s_%s", ids->node, slug[k]);
         jb_raw(&j, "{\"name\":");
-        jb_str(&j, dir ? "Motion direction" : "Motion");
+        jb_str(&j, nice[k]);
         jb_kv(&j, "unique_id", uid);
         snprintf(t, sizeof t, "%s/status", ids->base);
         jb_kv(&j, "availability_topic", t);
-        snprintf(t, sizeof t, "%s/%s/state", ids->base, dir ? "motion_direction" : "motion");
+        snprintf(t, sizeof t, "%s/%s/state", ids->base, slug[k]);
         jb_kv(&j, "state_topic", t);
-        if (!dir) jb_kv(&j, "device_class", "motion");
-        else jb_kv(&j, "icon", "mdi:arrow-all");
+        if (k == 0) jb_kv(&j, "device_class", "motion");
+        else if (k == 1) jb_kv(&j, "icon", "mdi:arrow-all");
+        else if (k == 4) { jb_kv(&j, "unit_of_measurement", "%"); jb_kv(&j, "icon", "mdi:ruler"); }
+        else { jb_kv(&j, "unit_of_measurement", "deg"); jb_kv(&j, "icon", k == 2 ? "mdi:compass-outline" : "mdi:compass-rose"); }
         jb_device(&j, ids);
         return j.bad ? -1 : (int)j.n;
     }
@@ -1086,11 +1090,16 @@ int a2k_mqtt_state(const a2k_mqtt_ids_t *ids, int i, const struct a2k_mqtt_det *
         snprintf(val, vcap, "%s", (d->zmask >> z) & 1u ? "ON" : "OFF");
         return snprintf(topic, tcap, "%s/person_%s/state", ids->base, ids->zone[z]) >= (int)tcap ? 0 : 1;
     }
-    if (i == A2K_E_MOTION || i == A2K_E_MOTION_DIR) { /* ON = something moves; the direction in the picture */
+    if (i >= A2K_E_MOTION && i < A2K_E_MOTION + A2K_MOTION_N) { /* ON = something moves; the direction, heading, angle, distance in the picture */
+        static const char *const slug[A2K_MOTION_N] = { "motion", "motion_direction", "motion_heading", "motion_angle", "motion_distance" };
+        int k = i - A2K_E_MOTION, num = k == 2 ? d->mo.heading : k == 3 ? d->mo.angle : d->mo.dist;
         if (!ids->motion || !d->mo.valid)
             return 0;
-        snprintf(val, vcap, "%s", i == A2K_E_MOTION ? (d->mo.active ? "ON" : "OFF") : d->mo.dir);
-        return snprintf(topic, tcap, "%s/%s/state", ids->base, i == A2K_E_MOTION ? "motion" : "motion_direction") >= (int)tcap ? 0 : 1;
+        if (k == 0) snprintf(val, vcap, "%s", d->mo.active ? "ON" : "OFF");
+        else if (k == 1) snprintf(val, vcap, "%s", d->mo.dir);
+        else if (num < 0) snprintf(val, vcap, "unknown");
+        else snprintf(val, vcap, "%d", num);
+        return snprintf(topic, tcap, "%s/%s/state", ids->base, slug[k]) >= (int)tcap ? 0 : 1;
     }
     if (i == A2K_E_NIGHT) { /* ON = night mode */
         if (!ids->night || !d->dn.valid)

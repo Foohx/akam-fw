@@ -30,6 +30,7 @@ var legacyToRegistry = map[string]string{
 	"video.fps_actual": "video0.fps_x10", "night.state": "night.active", "sys.time_set": "sys.time_set",
 	"net.wifi_rssi": "net.wifi_rssi", "net.wifi_rate": "net.wifi_rate", "fw.version": "sys.version", "sys.hostname": "net.hostname",
 	"control.lan": "control.lan", "net.ssid": "net.ssid",
+	"motion.enabled": "motion.enabled", "motion.sensitivity": "motion.sensitivity",
 }
 
 // naValue is the registry's "not known" number (hal_sys): the old port said "unknown".

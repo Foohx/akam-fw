@@ -424,7 +424,7 @@ static void mot_feed(a2k_track_t *t, long T)
     st = mg_get(&g_mg);
     memset(&mo, 0, sizeof mo);
     mo.valid = st->valid; mo.masked = st->masked; mo.active = st->active; mo.cx = st->cx; mo.cy = st->cy;
-    mo.last_dir = st->last_dir; mo.last_active_ms = st->last_active_ms; mo.dir_ms = st->dir_ms;
+    mo.last_dir = st->last_dir4; mo.last_active_ms = st->last_active_ms; mo.dir_ms = st->dir_ms;
     tl_set_motion(&t->tl, &mo);
 }
 

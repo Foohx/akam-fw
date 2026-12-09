@@ -55,6 +55,7 @@ Full table: [on the camera](on-camera.md). Settings and API: [control API](contr
 
 - One RTSP client at a time (a second gets 503): put go2rtc or MediaMTX in front.
 - One stream only (`/stream1` is the same picture as `/stream0`, on purpose), no snapshots, no motion detection, no recording to microSD.
+- Motion detection with an angle (`motion.enabled`, off by default; position, heading, 8 directions) is **host-tested only**: [motion.md](motion.md) says how it works, its CPU cost and what must be checked on a camera.
 - Flip, mirror and ceiling mount (`image.flip`, `image.mirror`, `image.ceiling`) are new and **not yet hardware-validated on the 1080p**: [how they work](../../../specs/video-and-streaming.md#57-flip-and-mirror-reverse-engineering-of-2026-11-23-not-yet-hardware-validated-on-the-1080p), checks O1080-1 to O1080-11 of the [hardware checklist](../../hardware-test-checklists.md#1080p-picture-orientation-flip-mirror-ceiling-mount).
 - MQTT and the signed API are host-tested only; the encoder watchdog and the Wi-Fi supervisor were never triggered on hardware.
 - Details per feature: [features](../../features.md), [testing status](../../testing-status.md).

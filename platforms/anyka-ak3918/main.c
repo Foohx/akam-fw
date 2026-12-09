@@ -35,6 +35,7 @@
 #include "rtsp_session.h"
 #include "cred.h"
 #include "onvif_cfg.h"
+#include "motion.h"
 #include "mqtt_svc.h"
 #include "mqtt_ops.h"
 #include "swdog.h"
@@ -313,6 +314,9 @@ int main(int argc, char **argv)
     if (venc_activate()          < 0) goto err;
 
     night_start();  /* needs AE samples flowing, so start after ae_start() */
+    /* Motion detection (motion.h): off by default, its thread sleeps until motion.enabled is set; reads the TD channel, so after the capture started. */
+    ak1080_motion_init(&ak1080_motion_hw_cam, NULL);
+    if (ak1080_motion_start() != 0) printf("[ak_rtsp] motion: thread not started (non-fatal)\n");
     control_apply_saved_isp();  /* saved picture settings; the ISP and AE run now */
 
     /* Non-fatal: video streaming must keep working even if mic capture
@@ -435,6 +439,7 @@ int main(int argc, char **argv)
 
 err:
     ak1080_api_stop();
+    ak1080_motion_stop();
     mqtt_svc_stop();
     onvif_svc_stop();
     ledsys_stop();

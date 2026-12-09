@@ -4,10 +4,14 @@
 #include <unistd.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <poll.h>
 
 #include "platform.h"
 #include "ak_ioctls.h"
 #include "vi.h"
+#include "td_src.h"
+
+static uint32_t g_vi_td_mmap_offsets[VI_TD_BUF_COUNT];
 
 /* -------------------------------------------------------------------------
  * VI channel attribute setup — ground truth from strace of anyka_ipc.
@@ -399,7 +403,7 @@ int vi_start_capture(void)
                             SUB_FRAME_BYTES, "Sub") < 0) return -1;
 
     if (setup_channel_bufs(g_vid_td, VI_TD_BUF_COUNT,
-                            g_vi_td_bufs, g_vi_td_buf_sizes, NULL,
+                            g_vi_td_bufs, g_vi_td_buf_sizes, g_vi_td_mmap_offsets,
                             TD_FRAME_BYTES, "TD") < 0) return -1;
 
     /* STREAMON in order: main, sub, TD — all before any VENC open.
@@ -421,4 +425,65 @@ int vi_start_capture(void)
     printf("[ak_rtsp] VI TD STREAMON OK (all three channels running, b2i_pp_chn_init fired)\n");
 
     return 0;
+}
+
+/* The motion detection's plane (vi.h): the TD channel through td_src.c (DQBUF when the driver answers, else the buffers read in place). The fd is only polled with a zero
+ * timeout before DQBUF, so a driver that ignores O_NONBLOCK can never block the detection thread. */
+static int td_dq(void *ctx, unsigned *idx)
+{
+    struct pollfd p;
+    struct vi_buffer buf;
+    (void)ctx;
+    p.fd = g_vid_td; p.events = POLLIN; p.revents = 0;
+    if (poll(&p, 1, 0) <= 0 || !(p.revents & POLLIN)) return TD_DQ_EMPTY;
+    memset(&buf, 0, sizeof buf);
+    buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    buf.memory = V4L2_MEMORY_MMAP;
+    if (ioctl(g_vid_td, VI_IOCTL_DQBUF, &buf) < 0) return errno == EAGAIN ? TD_DQ_EMPTY : TD_DQ_ERROR;
+    if (buf.index >= VI_TD_BUF_COUNT) return TD_DQ_ERROR;
+    *idx = buf.index;
+    return TD_DQ_OK;
+}
+
+static int td_q(void *ctx, unsigned idx)
+{
+    struct vi_buffer buf;
+    (void)ctx;
+    memset(&buf, 0, sizeof buf);
+    buf.index = idx;
+    buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    buf.memory = V4L2_MEMORY_MMAP;
+    buf.m_offset = g_vi_td_mmap_offsets[idx];   /* the QUERYBUF offset, like the first QBUF */
+    buf.length = TD_FRAME_BYTES;
+    return ioctl(g_vid_td, VI_IOCTL_QBUF, &buf);
+}
+
+static const uint8_t *td_buf(void *ctx, unsigned idx)
+{
+    (void)ctx;
+    if (idx >= VI_TD_BUF_COUNT || !g_vi_td_bufs[idx] || g_vi_td_bufs[idx] == MAP_FAILED) return NULL;
+    return (const uint8_t *)g_vi_td_bufs[idx];
+}
+
+static td_src_t g_td_src;
+static int g_td_src_ready;
+
+int vi_td_luma(const uint8_t **y, unsigned *w, unsigned *h, unsigned *stride)
+{
+    if (!g_td_src_ready) {
+        td_ops_t ops = { td_dq, td_q, td_buf, NULL, VI_TD_BUF_COUNT };
+        if (!td_buf(NULL, 0)) return -1;
+        td_src_init(&g_td_src, &ops, TD_WIDTH * TD_HEIGHT);
+        g_td_src_ready = 1;
+    }
+    if (td_src_get(&g_td_src, y) != 0) return -1;
+    *w = TD_WIDTH;
+    *h = TD_HEIGHT;
+    *stride = TD_WIDTH;
+    return 0;
+}
+
+const char *vi_td_src_mode(void)
+{
+    return g_td_src_ready ? td_src_mode_name(&g_td_src) : "none";
 }

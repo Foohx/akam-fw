@@ -187,9 +187,12 @@ after two seconds. Home Assistant has no speaker entities on the 2K yet.
 
 ### Motion detection and the search for a lost person
 
-`motion.enabled` (on by default) watches the picture on a coarse grid and gives the read-only rows `motion.active`, `motion.dir` (none, left, right, up, down, always in the picture you see, whatever
-`image.flip` / `image.mirror` / `image.ceiling` say), `motion.x` / `motion.y` (percent) and `motion.source`; `motion.sensitivity` is 1 to 10 (5). With MQTT, Home Assistant gets a **Motion** binary sensor and a
-**Motion direction** sensor. It costs about 15 thousand pixel reads per detection frame (5 Hz) and no new video channel. The head's own moves, an orientation change, a day/night switch and a restart of
+`motion.enabled` (on by default) watches the picture on a coarse grid and gives the read-only rows, always in the picture you see (whatever `image.flip` / `image.mirror` / `image.ceiling` say):
+`motion.active`; **where** the motion is, seen from the centre of the view: `motion.angle` (0 to 359 degrees, 0 = up, 90 = right, 180 = down, 270 = left, clockwise; -1 at the centre) and `motion.dist` (0 = centre,
+100 = the border); **where it goes**: `motion.heading` (same angles, -1 when it does not move) and `motion.dir` in 8 directions (`up`, `up-right`, `right`, `down-right`, `down`, `down-left`, `left`, `up-left`, `none`);
+`motion.x` / `motion.y` (percent) and `motion.source`; `motion.sensitivity` is 1 to 10 (5). The angles are true angles of a 16:9 picture (the top-right corner is about 60 degrees, not 45). With MQTT, Home
+Assistant gets a **Motion** binary sensor and the sensors **Motion direction**, **Motion heading**, **Motion angle** and **Motion distance** (unknown while nothing moves). The assistant asks about motion detection at the
+end of the optional services questions of the SD card setup. It costs about 15 thousand pixel reads per detection frame (5 Hz) and no new video channel. The head's own moves, an orientation change, a day/night switch and a restart of
 the stream never count as motion.
 
 `track.search` is `motion` by default (`track_search` in `akam.conf`, or the Tracking options of the assistant): when the person is lost the head makes **one short look**

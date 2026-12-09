@@ -20,7 +20,10 @@ enum { A2K_MOTION_DIFF = 0, A2K_MOTION_MD = 1 };
 
 struct a2k_motion_info {
     int enabled, valid, active;
-    int dir;                 /* MG_DIR_* = TL_EXIT_* (0 none, 1 down, 2 up, 3 left, 4 right) */
+    int dir;                 /* MG_DIR_* in 8 steps (0 none, 1 down, 2 up, 3 left, 4 right, 5..8 the diagonals), in the picture */
+    int heading;             /* where the motion goes: 0..359 (0 up, 90 right, clockwise), -1 none / too slow */
+    int angle;               /* where the motion is relative to the centre of the picture: 0..359 (same convention), -1 at the centre / no motion */
+    int dist;                /* ... how far: 0 (centre) .. 100 (border), -1 no motion */
     int x, y;                /* centroid, percent of the picture (0..100, -1 when not active) */
     int cells;
     int source;              /* A2K_MOTION_* in force */
@@ -28,7 +31,7 @@ struct a2k_motion_info {
 
 /* Before the detection thread starts. source: A2K_MOTION_*, sensitivity 1..10. */
 void a2k_motion_init(int enabled, int sensitivity, int source);
-/* The tracker's input (called with each frame's state; NULL = none). The notify hook is told of every change of active / direction (never blocks). */
+/* The tracker's input (called with each frame's state, the 4-way direction of the dominant axis; NULL = none). The notify hook is told of every change of active / direction (never blocks). */
 void a2k_motion_set_sink(void (*sink)(const struct tl_mot *m));
 void a2k_motion_set_notify(void (*fn)(const struct a2k_motion_info *i));
 /* The downstream frame callback (the scene check): called with the same frame after the motion step. */

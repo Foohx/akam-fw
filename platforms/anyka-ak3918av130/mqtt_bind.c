@@ -497,12 +497,15 @@ void a2k_mqtt_night(const struct a2k_mqtt_night *n)
     pthread_mutex_unlock(&g_mu);
 }
 
-void a2k_mqtt_motion(int active, const char *dir)
+void a2k_mqtt_motion(int active, const char *dir, int heading, int angle, int dist)
 {
     pthread_mutex_lock(&g_mu);
     g_cur.mo.valid = 1;
     g_cur.mo.active = active ? 1 : 0;
     snprintf(g_cur.mo.dir, sizeof g_cur.mo.dir, "%s", dir ? dir : "none");
+    g_cur.mo.heading = heading;
+    g_cur.mo.angle = angle;
+    g_cur.mo.dist = dist;
     if (g_running && g_motion_enabled) {
         if (g_ring_n == A2K_MQTT_RING) {
             memmove(&g_ring[0], &g_ring[1], sizeof g_ring[0] * (A2K_MQTT_RING - 1));
@@ -711,8 +714,9 @@ static int pub_all(conn_t *c, const a2k_mqtt_ids_t *ids, const struct a2k_mqtt_d
             return -1;
     if (ids->night && pub_ent(c, ids, A2K_E_NIGHT, d, -1) != 0)
         return -1;
-    if (ids->motion && (pub_ent(c, ids, A2K_E_MOTION, d, -1) != 0 || pub_ent(c, ids, A2K_E_MOTION_DIR, d, -1) != 0))
-        return -1;
+    for (int k = 0; ids->motion && k < A2K_MOTION_N; k++)
+        if (pub_ent(c, ids, A2K_E_MOTION + k, d, -1) != 0)
+            return -1;
     return pub_sys(c, ids, d);
 }
 
@@ -789,7 +793,7 @@ static int announce(conn_t *c, const a2k_mqtt_ids_t *ids, const struct a2k_mqtt_
             if (n > 0 && pub(c, t, doc, 1) != 0)
                 return -1;
         }
-        for (int k = 0; ids->motion && k < 2; k++) {
+        for (int k = 0; ids->motion && k < A2K_MOTION_N; k++) {
             int n = a2k_mqtt_discovery(ids, A2K_E_MOTION + k, t, sizeof t, doc, sizeof doc);
             if (n > 0 && pub(c, t, doc, 1) != 0)
                 return -1;
@@ -1201,8 +1205,9 @@ static int session(char *reason, size_t rcap)
                     goto out;
             if (ids.night && pub_ent(&c, &ids, A2K_E_NIGHT, &ev, -1) != 0)
                 goto out;
-            if (ids.motion && (pub_ent(&c, &ids, A2K_E_MOTION, &ev, -1) != 0 || pub_ent(&c, &ids, A2K_E_MOTION_DIR, &ev, -1) != 0))
-                goto out;
+            for (int k = 0; ids.motion && k < A2K_MOTION_N; k++)
+                if (pub_ent(&c, &ids, A2K_E_MOTION + k, &ev, -1) != 0)
+                    goto out;
             if (pub_ptz(&c, &ids, &ev) != 0)
                 goto out;
         }
@@ -1317,8 +1322,9 @@ static int session(char *reason, size_t rcap)
                     goto out;
             if (ids.night && pub_ent(&c, &ids, A2K_E_NIGHT, &cur, -1) != 0)
                 goto out;
-            if (ids.motion && (pub_ent(&c, &ids, A2K_E_MOTION, &cur, -1) != 0 || pub_ent(&c, &ids, A2K_E_MOTION_DIR, &cur, -1) != 0))
-                goto out;
+            for (int k = 0; ids.motion && k < A2K_MOTION_N; k++)
+                if (pub_ent(&c, &ids, A2K_E_MOTION + k, &cur, -1) != 0)
+                    goto out;
             if (pub_sys(&c, &ids, &cur) != 0)
                 goto out;
             next_periodic = now + (int64_t)g_cfg.interval * 1000;

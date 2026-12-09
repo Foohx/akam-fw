@@ -244,6 +244,7 @@ func New(t testing.TB, opts Options) *Camera {
 			"video.bitrate": "1480", "video.fps_actual": "150",
 			"fw.version": "b35-2af81c5", "sys.hostname": "akam-01",
 			"net.wifi_rssi": "-55", "net.wifi_rate": "72", "night.state": "day", "sys.time_set": "1", "control.lan": "0",
+			"motion.enabled": "0", "motion.sensitivity": "5",
 		}}
 	if opts.FwVersion != "" {
 		c.ctl["fw.version"] = opts.FwVersion
@@ -805,6 +806,15 @@ func (c *Camera) setLocked(key, val string) string {
 				both = "1"
 			}
 			c.ctl["image.ceiling"] = both
+			reply = "OK " + key + "=" + val
+		}
+	} else if key == "motion.enabled" || key == "motion.sensitivity" {
+		// the motion rows of the 1080p (firmware settings.c): enabled 0|1, sensitivity 1..10
+		n, err := strconv.Atoi(val)
+		if err != nil || (key == "motion.enabled" && n != 0 && n != 1) || (key == "motion.sensitivity" && (n < 1 || n > 10)) {
+			reply = "ERR invalid " + key + " value " + val + " (range)"
+		} else {
+			c.ctl[key] = val
 			reply = "OK " + key + "=" + val
 		}
 	} else if strings.HasPrefix(key, "isp.") {

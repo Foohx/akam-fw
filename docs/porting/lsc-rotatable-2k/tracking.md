@@ -569,9 +569,12 @@ and it must work with the picture flipped or mirrored. Host-tested only; **nothi
 
 ### Motion detection (`src/features/motion/motion_grid.c`, wiring `firmware/lsc-rotatable-2k-ak3918av130/motion.c`)
 
-- **Grid.** 24 x 16 cells over the picture. Output: motion yes / no, the centroid (permille) and the bounding box of the moving cells, and a direction (left / right / up / down / none) from the net
-  travel of the centroid over the last 4 frames (about 0.6 s at 5 Hz): at least 1.0 cell to set it, 0.5 cell to keep it, the dominant axis must win by 1.3x, so jitter does not flip it. The direction
-  is held 0.8 s after the motion stops (the tracker reads it at the loss) and the last one is remembered.
+- **Grid.** 24 x 16 cells over the picture. Output: motion yes / no, the centroid (permille) and the bounding box of the moving cells; **where** it is (`pos_angle` 0..359, 0 = up, 90 = right, clockwise, and
+  `pos_dist` 0 = centre .. 100 = border along the same direction; the grid is scaled by the 16:9 aspect first, so the angle is the true one; no angle within 5 % of the centre); **where it goes** (`heading` 0..359 from the
+  net travel of the centroid over the last 4 frames, about 0.6 s at 5 Hz: at least 1.0 cell to set it, 0.5 cell to keep it while it does not reverse, so jitter does not flip it; -1 when slower); and `dir` in 8 steps
+  (up, up-right, ... up-left) from the heading, with a margin of 28 degrees around the current step so a heading on a boundary does not flicker. All of it is held 0.8 s after the motion stops (the
+  tracker reads it at the loss) and the last one is remembered. The tracker keeps its old 4-way input: `dir4` / `last_dir4` are the dominant axis of the heading (`mg_dir4`: a diagonal goes to the axis the heading is closer
+  to), the `TL_EXIT_*` values, so its behaviour does not depend on the 8 steps (`tests/track_bench_test.sh` unchanged).
 - **Sources** (`motion_source`, default `diff`). `diff`: frame differencing of the 320x192 luma plane of the detection channel that the detector already pulls (block means, every second pixel, the global
   brightness shift removed): about 15 thousand reads per frame, 5.8 us on the dev host (about 0.1 ms estimated on the ARM926, under 0.1 % CPU at 5 Hz, no vendor call, no extra channel), 4 KB of RAM.
   `md`: the vendor statistics `ak_vpss_md_get_stat` (1536 bytes, polled with each frame): near zero cost, **but its layout is not decoded** (see `ai-own-app.md` section 5: probably 24 x 16 words of the 3D noise
@@ -585,9 +588,9 @@ and it must work with the picture flipped or mirrored. Host-tested only; **nothi
 - **Masks (no false motion).** The head moving (the position counters change, or the position is unknown) and 0.7 s after; an orientation change (3 s, the reference dropped; frames of both orientations are in
   flight) and the settle window that a day / night switch opens; a gap of 2 s in the frames (stream restart) or a size change (the next frame is only a reference); a global change (more than 55 % of the
   cells at once, or a shift of the whole picture above 12 levels: light, exposure, IR cut): masked 2 s. Tested for each.
-- **Rows and events.** `motion.enabled` (default on), `motion.sensitivity` (1-10, 5); read-only `motion.active`, `motion.dir`, `motion.x`, `motion.y` (percent, -1 when idle), `motion.source`; an event
-  `{"type":"motion","data":{"active":true,"dir":"right","x":40,"y":55}}` on each change of active / direction; Home Assistant binary sensor `Motion` and sensor `Motion direction` (always announced, OFF / none
-  while disabled). `akam.conf`: `motion`, `motion_sensitivity`, `motion_source`, `motion_md_frame`.
+- **Rows and events.** `motion.enabled` (default on), `motion.sensitivity` (1-10, 5); read-only `motion.active`, `motion.dir` (8 names), `motion.angle`, `motion.dist`, `motion.heading`, `motion.x`, `motion.y` (percent, -1 when idle), `motion.source`; an event
+  `{"type":"motion","data":{"active":true,"dir":"right","heading":88,"angle":71,"dist":40,"x":40,"y":55}}` on each change of active / direction and, at most twice a second, when the heading, the angle or the distance moved by 15 or more;
+  Home Assistant binary sensor `Motion` and sensors `Motion direction`, `Motion heading`, `Motion angle` (degrees) and `Motion distance` (%) (always announced, OFF / none / unknown while disabled). `akam.conf`: `motion`, `motion_sensitivity`, `motion_source`, `motion_md_frame`.
 
 ### The search (`track.search`, conf `track_search`, default `motion` since 2026-11-26; `legacy` stays selectable, live, through the API and the assistant)
 

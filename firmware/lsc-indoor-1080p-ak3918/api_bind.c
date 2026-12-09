@@ -15,6 +15,8 @@
 #include "cfg_file.h"
 #include "control.h"
 #include "leds.h"
+#include "motion.h"
+#include "motion_grid.h"
 #include "night.h"
 #include "version.h"
 
@@ -305,6 +307,14 @@ static void night_cb(int night, int ir_on)
     a2k_api_event("night", d);
 }
 
+static void motion_cb(const struct ak1080_motion_info *i)
+{
+    char d[160];
+    snprintf(d, sizeof d, "{\"active\":%s,\"dir\":\"%s\",\"heading\":%d,\"angle\":%d,\"dist\":%d,\"x\":%d,\"y\":%d}", i->active ? "true" : "false",
+             mg_dir_name(i->dir), i->heading, i->angle, i->dist, i->x, i->y);
+    a2k_api_event("motion", d);
+}
+
 /* ------------------------------------------------------------------ start, stop, the key tool */
 void ak1080_api_env(a2k_api_env_t *env)
 {
@@ -331,6 +341,7 @@ int ak1080_api_start(int port, int loopback_only, const a2k_api_env_t *env)
     else
         ak1080_api_env(&e);
     night_set_notify(night_cb);
+    ak1080_motion_set_notify(motion_cb);
     return a2k_httpd_start(port, loopback_only, &e);
 }
 
@@ -338,6 +349,7 @@ void ak1080_api_stop(void)
 {
     a2k_httpd_stop(); /* first: no remote command may reach a setter while the modules stop */
     night_set_notify(NULL);
+    ak1080_motion_set_notify(NULL);
 }
 
 int ak1080_api_key_main(int argc, char **argv)

@@ -13,6 +13,7 @@
  *   night.mode auto|day|night, image.brightness/contrast/saturation/sharpness -50..50, image.denoise 0..4, isp.wdr 0..100 (90 = stock), isp.nr2 0..4 (0 = stock)
  *   video0.kbps/fps/gop/min_qp/max_qp (saved, applied at the next start of akamd: apply = "restart_component": akamd reads them at its next start)
  *   onvif.enabled, mqtt.enabled (live: the service is reloaded)
+ *   motion.enabled (default 0) / motion.sensitivity 1..10 (live, saved in /etc/config/akam/motion on a user change only); read-only motion.active / dir / angle / dist / heading / x / y / source
  *   img.wb conf|manual, audio.out_volume/out_enable/talk_enable/mic_enable (the speaker and microphone, same names as the old text port), control.lan (the
  *   opt-in that opens the text port 8091 to the LAN: bound when akamd starts)
  *   read-only state: audio.out_state/underruns/drops led.state net.ssid net.wifi_rate sys.* net.wifi_rssi net.wifi_lq rtsp.clients rtsp.auth rtsp.skipped_frames video0.fps_x10 video0.bitrate_kbps

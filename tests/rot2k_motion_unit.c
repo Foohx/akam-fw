@@ -1,6 +1,8 @@
 /* Host unit test of the motion detection (src/features/motion/motion_grid.c, firmware motion.c) and of its use by the tracker's lost-target search (track_logic.c, TL_SEARCH_MOTION).
  *  - the grid: noise, a moving blob gives the centroid and a direction (left / right / up / down) with hysteresis, the direction survives a short stop, masks (head moving, global change),
  *  - frame differencing on luma planes: a moving square, brightness steps (day / night, exposure) and size changes / restarts never make a false motion,
+ *  - angles: the position of the motion from the centre (pos_angle / pos_dist, the picture aspect corrected), the heading and the 8 directions of 8 movements, the 4-way view for the tracker,
+ *    wraparound 359 / 0, the centre and the no-motion cases, and both sources (vendor statistics in the sensor frame, luma planes in the picture frame) in the four orientations,
  *  - the four orientations (none, flip, mirror, ceiling): the vendor grid in the SENSOR frame is converted to the PICTURE frame, the same physical motion gives the right picture direction,
  *    and the tracker's look / steer moves the same PHYSICAL way (the motor sign follows the orientation-aware invert flags); an orientation change in the middle of a motion makes no false motion,
  *  - the search itself: one short look toward the exit direction, a passer-by gets one look and goes home early, a cooldown, no search without evidence, the steer toward new motion, no move near a soft limit.
@@ -520,6 +522,258 @@ static void orient_search_cases(void)
     }
 }
 
+/* ---------------------------------------------------------------- angles: position, heading, 8 directions */
+#include <math.h>
+
+/* the reference: a compass angle in degrees from a picture vector (x right, y down, in picture units), by libm */
+static double ref_angle(double x, double y)
+{
+    double a = atan2(x, -y) * 180.0 / M_PI;
+    return a < 0 ? a + 360.0 : a;
+}
+static int ang_close(int got, double want, double tol)
+{
+    double d = fabs((double)got - want);
+    if (d > 180.0) d = 360.0 - d;
+    return got >= 0 && got < 360 && d <= tol;
+}
+
+static void box(uint8_t *act, int x0, int y0, int x1, int y1)
+{
+    memset(act, 0, MG_N);
+    for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++) act[y * MG_W + x] = 255;
+}
+
+/* the 8 directions: name, a step in cells (square cells: aspect 3 : 2), heading, the 8-way constant */
+static const struct { const char *name; int dx, dy, head, dir8; } K8[8] = {
+    { "up", 0, -1, 0, MG_DIR_UP }, { "up-right", 1, -1, 45, MG_DIR_UPRIGHT }, { "right", 1, 0, 90, MG_DIR_RIGHT }, { "down-right", 1, 1, 135, MG_DIR_DOWNRIGHT },
+    { "down", 0, 1, 180, MG_DIR_DOWN }, { "down-left", -1, 1, 225, MG_DIR_DOWNLEFT }, { "left", -1, 0, 270, MG_DIR_LEFT }, { "up-left", -1, -1, 315, MG_DIR_UPLEFT } };
+
+static void angle_math_cases(void)
+{
+    printf("== angles: the integer atan2, the 8 steps, the 4-way view\n");
+    CHECK(mg_angle(0, -5) == 0 && mg_angle(5, 0) == 90 && mg_angle(0, 5) == 180 && mg_angle(-5, 0) == 270, "the four axes: 0 up, 90 right, 180 down, 270 left");
+    CHECK(mg_angle(7, -7) == 45 && mg_angle(7, 7) == 135 && mg_angle(-7, 7) == 225 && mg_angle(-7, -7) == 315, "the four diagonals");
+    CHECK(mg_angle(0, 0) == -1, "the null vector has no angle");
+    CHECK(mg_angle(-1, -100) == 359 && mg_angle(1, -100) == 1 && mg_angle(0, -100) == 0, "wraparound: just left of up is 359, just right is 1, up is 0");
+    {
+        int worst = 0;
+        for (int a = 0; a < 360; a++) {
+            int x = (int)lround(sin(a * M_PI / 180.0) * 5000), y = (int)lround(-cos(a * M_PI / 180.0) * 5000), g = mg_angle(x, y), d = abs(g - a);
+            if (d > 180) d = 360 - d;
+            if (d > worst) worst = d;
+        }
+        CHECK(worst <= 1, "every degree 0..359 comes back within 1 degree");
+    }
+    CHECK(mg_dir8(0) == MG_DIR_UP && mg_dir8(359) == MG_DIR_UP && mg_dir8(22) == MG_DIR_UP && mg_dir8(23) == MG_DIR_UPRIGHT && mg_dir8(338) == MG_DIR_UP && mg_dir8(337) == MG_DIR_UPLEFT, "the 8 sectors wrap around north");
+    CHECK(mg_dir8(-1) == MG_DIR_NONE && mg_dir8(90) == MG_DIR_RIGHT && mg_dir8(180) == MG_DIR_DOWN && mg_dir8(270) == MG_DIR_LEFT, "none for no heading, the axes");
+    CHECK(mg_dir4(MG_DIR_UP, 0) == MG_DIR_UP && mg_dir4(MG_DIR_RIGHT, 90) == MG_DIR_RIGHT && mg_dir4(MG_DIR_DOWN, 180) == MG_DIR_DOWN && mg_dir4(MG_DIR_LEFT, 270) == MG_DIR_LEFT, "the cardinal directions map to the tracker's constants");
+    CHECK(mg_dir4(MG_DIR_UPRIGHT, 30) == MG_DIR_UP && mg_dir4(MG_DIR_UPRIGHT, 60) == MG_DIR_RIGHT && mg_dir4(MG_DIR_DOWNRIGHT, 120) == MG_DIR_RIGHT && mg_dir4(MG_DIR_DOWNRIGHT, 150) == MG_DIR_DOWN, "a diagonal goes to the dominant axis (right side)");
+    CHECK(mg_dir4(MG_DIR_DOWNLEFT, 210) == MG_DIR_DOWN && mg_dir4(MG_DIR_DOWNLEFT, 240) == MG_DIR_LEFT && mg_dir4(MG_DIR_UPLEFT, 300) == MG_DIR_LEFT && mg_dir4(MG_DIR_UPLEFT, 330) == MG_DIR_UP && mg_dir4(MG_DIR_NONE, -1) == MG_DIR_NONE, "... and the left side, none stays none");
+    CHECK((int)MG_DIR_DOWN == (int)TL_EXIT_DOWN && (int)MG_DIR_UP == (int)TL_EXIT_UP && (int)MG_DIR_LEFT == (int)TL_EXIT_LEFT && (int)MG_DIR_RIGHT == (int)TL_EXIT_RIGHT, "the first four constants are the tracker's TL_EXIT_*");
+    CHECK(strcmp(mg_dir_name(MG_DIR_DOWNLEFT), "down-left") == 0 && strcmp(mg_dir_name(MG_DIR_UPRIGHT), "up-right") == 0 && strcmp(mg_dir_name(MG_DIR_NONE), "none") == 0, "the names");
+}
+
+static void position_cases(void)
+{
+    mg_t m;
+    uint8_t a[MG_N];
+    int64_t T = 1000;
+    printf("== angles: where the motion is, seen from the centre\n");
+    mg_init(&m, NULL);
+    CHECK(mg_get(&m)->pos_angle == -1 && mg_get(&m)->pos_dist == -1 && mg_get(&m)->heading == -1 && mg_get(&m)->dir == MG_DIR_NONE, "no motion yet: no position, no heading");
+    box(a, 11, 7, 12, 8); mg_feed_cells(&m, T, a);
+    CHECK(mg_get(&m)->active && mg_get(&m)->cx == 500 && mg_get(&m)->cy == 500 && mg_get(&m)->pos_dist == 0 && mg_get(&m)->pos_angle == -1, "motion at the centre: distance 0, no angle");
+    memset(a, 0, sizeof a); mg_feed_cells(&m, T + 100, a);
+    CHECK(!mg_get(&m)->active && mg_get(&m)->pos_angle == -1 && mg_get(&m)->pos_dist == -1, "a quiet frame: no position");
+    {
+        static const struct { const char *n; int x0, y0, x1, y1; } P[] = {
+            { "top", 11, 0, 12, 1 }, { "right", 22, 7, 23, 8 }, { "bottom", 11, 14, 12, 15 }, { "left", 0, 7, 1, 8 },
+            { "top-right corner", 22, 0, 23, 1 }, { "bottom-right corner", 22, 14, 23, 15 }, { "bottom-left corner", 0, 14, 1, 15 }, { "top-left corner", 0, 0, 1, 1 },
+            { "just right of the top", 13, 0, 14, 1 }, { "just left of the top", 9, 0, 10, 1 } };
+        for (unsigned i = 0; i < sizeof P / sizeof P[0]; i++) {
+            char msg[120];
+            double nx, ny;
+            mg_init(&m, NULL);
+            box(a, P[i].x0, P[i].y0, P[i].x1, P[i].y1); mg_feed_cells(&m, T, a);
+            nx = (mg_get(&m)->cx - 500) * 16.0 / 1000.0; /* 16 : 9 picture units */
+            ny = (mg_get(&m)->cy - 500) * 9.0 / 1000.0;
+            snprintf(msg, sizeof msg, "%s: the angle is the true picture angle (16:9), got %d", P[i].n, mg_get(&m)->pos_angle);
+            CHECK(ang_close(mg_get(&m)->pos_angle, ref_angle(nx, ny), 1.5), msg);
+        }
+    }
+    mg_init(&m, NULL); box(a, 11, 0, 12, 1); mg_feed_cells(&m, T, a);
+    CHECK(mg_get(&m)->pos_angle == 0 && mg_get(&m)->pos_dist > 80 && mg_get(&m)->pos_dist <= 100, "top middle: angle 0 (up), near the border");
+    mg_init(&m, NULL); box(a, 22, 7, 23, 8); mg_feed_cells(&m, T, a);
+    CHECK(mg_get(&m)->pos_angle == 90 && mg_get(&m)->pos_dist > 85, "right middle: angle 90");
+    mg_init(&m, NULL); box(a, 11, 14, 12, 15); mg_feed_cells(&m, T, a);
+    CHECK(mg_get(&m)->pos_angle == 180, "bottom middle: angle 180");
+    mg_init(&m, NULL); box(a, 0, 7, 1, 8); mg_feed_cells(&m, T, a);
+    CHECK(mg_get(&m)->pos_angle == 270, "left middle: angle 270");
+    mg_init(&m, NULL); box(a, 22, 0, 23, 1); mg_feed_cells(&m, T, a);
+    CHECK(mg_get(&m)->pos_angle > 55 && mg_get(&m)->pos_angle < 70, "a 16:9 picture's top-right corner is about 60 degrees, not 45 (the aspect is corrected)");
+    CHECK(mg_get(&m)->pos_dist >= 85 && mg_get(&m)->pos_dist <= 100, "the distance is the way to the border in percent (a corner blob is near 100)");
+    mg_init(&m, NULL); mg_set_aspect(&m, 1, 1); mg_feed_cells(&m, T, a);
+    CHECK(mg_get(&m)->pos_angle > 40 && mg_get(&m)->pos_angle < 50, "... with a square aspect it is about 45");
+    mg_init(&m, NULL); box(a, 14, 8, 15, 9); mg_feed_cells(&m, T, a);
+    CHECK(mg_get(&m)->pos_dist > 5 && mg_get(&m)->pos_dist < 35 && mg_get(&m)->pos_angle >= 0, "a small offset from the centre: small distance, an angle");
+    memset(a, 0, sizeof a); mg_feed_cells(&m, T + 100, a);
+    CHECK(mg_get(&m)->pos_angle == -1 && mg_get(&m)->pos_dist == -1, "the position is gone with the motion");
+}
+
+static void heading_cases(void)
+{
+    mg_t m;
+    int64_t T;
+    uint8_t a[MG_N];
+    printf("== angles: the heading and the 8 directions, in the picture\n");
+    for (int k = 0; k < 8; k++) {
+        char msg[120];
+        mg_init(&m, NULL);
+        mg_set_aspect(&m, 3, 2); /* square cells: a step of one cell each way is 45 degrees */
+        T = 1000;
+        for (int i = 0; i < 6; i++) { blob(a, 12 + K8[k].dx * (i - 2), 8 + K8[k].dy * (i - 2), 1); mg_feed_cells(&m, T, a); T += 200; }
+        snprintf(msg, sizeof msg, "moving %s: heading %d (got %d), direction %s", K8[k].name, K8[k].head, mg_get(&m)->heading, mg_dir_name(mg_get(&m)->dir));
+        CHECK(mg_get(&m)->active && ang_close(mg_get(&m)->heading, K8[k].head, 2.0) && mg_get(&m)->dir == K8[k].dir8, msg);
+        snprintf(msg, sizeof msg, "moving %s: the tracker's view is the dominant axis", K8[k].name);
+        CHECK(mg_get(&m)->dir4 == mg_dir4(K8[k].dir8, K8[k].head) && mg_get(&m)->dir4 != MG_DIR_NONE && (K8[k].dx != 0 && K8[k].dy != 0 ? 1 : mg_get(&m)->dir4 == mg_dir4(K8[k].dir8, -1)), msg);
+    }
+    /* with the real 16:9 picture: a step of one cell each way is about 130 degrees (the cells are 0.67 wide and 0.56 high in picture units) */
+    mg_init(&m, NULL); T = 1000;
+    for (int i = 0; i < 6; i++) { blob(a, 12 + (i - 2), 8 + (i - 2), 1); mg_feed_cells(&m, T, a); T += 200; }
+    CHECK(ang_close(mg_get(&m)->heading, ref_angle(1000.0 / 24 * 16, 1000.0 / 16 * 9), 2.0) && mg_get(&m)->dir == MG_DIR_DOWNRIGHT, "16:9: one cell right and one down is the true picture angle (about 130), down-right");
+    /* wraparound: a motion going up with a slow drift (the blob widens by a cell every 4 frames on one side: a quarter of a cell per frame), the heading is on either side of 0 */
+    for (int sgn = -1; sgn <= 1; sgn += 2) {
+        mg_init(&m, NULL); T = 1000;
+        for (int i = 0; i < 9; i++) {
+            box(a, sgn < 0 ? 10 - i / 4 : 10, 12 - i, sgn < 0 ? 12 : 12 + i / 4, 14 - i);
+            mg_feed_cells(&m, T, a); T += 200;
+        }
+        CHECK(mg_get(&m)->dir == MG_DIR_UP && (sgn < 0 ? mg_get(&m)->heading >= 340 && mg_get(&m)->heading <= 359 : mg_get(&m)->heading >= 1 && mg_get(&m)->heading <= 20),
+              sgn < 0 ? "up with a drift left: heading 340..359, direction up" : "up with a drift right: heading 1..20, direction up");
+    }
+    mg_init(&m, NULL); T = 1000;
+    for (int i = 0; i < 8; i++) { blob(a, 12, 8, 1); mg_feed_cells(&m, T, a); T += 200; }
+    CHECK(mg_get(&m)->active && mg_get(&m)->heading == -1 && mg_get(&m)->dir == MG_DIR_NONE && mg_get(&m)->dir4 == MG_DIR_NONE, "motion that does not move: active, no heading, direction none");
+    mg_init(&m, NULL); T = 1000;
+    for (int i = 0; i < 8; i++) { blob(a, 12 + (i >= 4 ? 1 : 0), 8, 1); mg_feed_cells(&m, T, a); T += 200; }
+    CHECK(mg_get(&m)->heading == -1, "a drift of one cell in 8 frames is too slow for a heading");
+    /* hold: the heading stays 0.8 s after the motion stopped, then goes; the last one is remembered */
+    mg_init(&m, NULL); T = 1000;
+    for (int i = 0; i < 6; i++) { blob(a, 6 + i, 8, 1); mg_feed_cells(&m, T, a); T += 200; }
+    memset(a, 0, sizeof a); mg_feed_cells(&m, T, a);
+    CHECK(!mg_get(&m)->active && mg_get(&m)->heading == 90 && mg_get(&m)->dir == MG_DIR_RIGHT && mg_get(&m)->dir4 == MG_DIR_RIGHT, "motion stopped: heading, direction and the tracker's view held");
+    T += 1500; mg_feed_cells(&m, T, a);
+    CHECK(mg_get(&m)->heading == -1 && mg_get(&m)->dir == MG_DIR_NONE && mg_get(&m)->dir4 == MG_DIR_NONE && mg_get(&m)->last_heading == 90 && mg_get(&m)->last_dir == MG_DIR_RIGHT && mg_get(&m)->last_dir4 == MG_DIR_RIGHT, "1.5 s later: none, the last ones remembered");
+    mg_init(&m, NULL); T = 1000;
+    for (int i = 0; i < 6; i++) { blob(a, 6 + i, 8, 1); mg_feed_cells(&m, T, a); T += 200; }
+    mg_mask(&m, T, 700);
+    CHECK(mg_get(&m)->heading == -1 && mg_get(&m)->dir == MG_DIR_NONE && mg_get(&m)->pos_angle == -1, "a mask clears the heading and the position");
+    mg_init(&m, NULL); T = 1000;
+    for (int i = 0; i < 6; i++) { blob(a, 6 + i, 8, 1); mg_feed_cells(&m, T, a); T += 200; }
+    for (int i = 0; i < 6; i++) { blob(a, 11 - i, 8, 1); mg_feed_cells(&m, T, a); T += 200; }
+    CHECK(mg_get(&m)->dir == MG_DIR_LEFT, "the object turns around: the direction follows");
+    /* a heading wobbling around 22 degrees (the border of up and up-right): the direction settles and does not flicker */
+    mg_init(&m, NULL); T = 1000;
+    {
+        int flips = 0, last = -1;
+        for (int i = 0; i < 12; i++) {
+            blob(a, 4 + (i * 4 + 2) / 10, 14 - i, 1); mg_feed_cells(&m, T, a); T += 200; /* 0.4 cell right per cell up */
+            if (mg_get(&m)->dir != MG_DIR_NONE) { if (last != -1 && last != mg_get(&m)->dir) flips++; last = mg_get(&m)->dir; }
+        }
+        CHECK(last != -1 && flips <= 1 && (last == MG_DIR_UP || last == MG_DIR_UPRIGHT), "a heading near a sector boundary changes at most once, it does not flicker");
+    }
+}
+
+/* the vendor statistics (the SENSOR frame) in the four orientations, 8 directions each: the heading and the direction are always the picture's */
+static void md_angle_cases(void)
+{
+    static const char *const nm[4] = { "normal", "flip", "mirror", "flip+mirror" };
+    printf("== angles: the vendor statistics in the SENSOR frame, 8 directions x four orientations\n");
+    for (int o = 0; o < 4; o++) {
+        int flip = o & 1, mirror = o >> 1;
+        int64_t T = 100000;
+        a2k_orient_test_reset();
+        a2k_motion_test_reset();
+        a2k_orient_test_clock(T);
+        a2k_orient_set(flip, mirror);
+        memset(&g_pi, 0, sizeof g_pi);
+        g_pi.known = 1; g_pi.pan = 1275; g_pi.tilt = 1300;
+        a2k_motion_init(1, 5, A2K_MOTION_MD);
+        a2k_motion_set_md_frame(0);
+        a2k_motion_set_md_reader(md_reader);
+        a2k_motion_set_sink(sink);
+        a2k_motion_set_notify(notify);
+        g_md_rc = 0;
+        frames(&T, 25, 0, 0, 0, 0, 0);
+        for (int k = 0; k < 8; k++) {
+            int dx = K8[k].dx, dy = K8[k].dy;                                   /* the step in the sensor grid */
+            int pdx = mirror ? -dx : dx, pdy = flip ? -dy : dy;                 /* the same step in the picture */
+            double want = ref_angle(pdx * 1000.0 / 24 * 16, pdy * 1000.0 / 16 * 9);
+            struct a2k_motion_info mi;
+            char msg[160];
+            int want4;
+            frames(&T, 80, 0, 0, 0, 0, 0); /* the learned reference forgets the last blob (time constant 16 frames) */
+            frames(&T, 6, 12 - 2 * dx, 8 - 2 * dy, dx, dy, 1);
+            a2k_motion_info(&mi);
+            snprintf(msg, sizeof msg, "%s: sensor step %s, picture heading %d (got %d), direction %s", nm[o], K8[k].name, (int)(want + 0.5) % 360, mi.heading, mg_dir_name(mi.dir));
+            CHECK(mi.active && ang_close(mi.heading, want, 3.0) && mi.dir == mg_dir8((int)(want + 0.5) % 360), msg);
+            if (pdx == 0) want4 = pdy < 0 ? TL_EXIT_UP : TL_EXIT_DOWN;
+            else if (pdy == 0) want4 = pdx < 0 ? TL_EXIT_LEFT : TL_EXIT_RIGHT;
+            else if (667 > 562) want4 = pdx < 0 ? TL_EXIT_LEFT : TL_EXIT_RIGHT; /* a cell is wider than high in the picture: the horizontal axis wins on the diagonals */
+            else want4 = pdy < 0 ? TL_EXIT_UP : TL_EXIT_DOWN;
+            snprintf(msg, sizeof msg, "%s: sensor step %s, the tracker gets the dominant axis", nm[o], K8[k].name);
+            CHECK(g_mot.last_dir == want4, msg);
+        }
+        /* the position follows the picture too: a blob at the sensor's top-left is at the picture's corner given by flip / mirror */
+        frames(&T, 80, 0, 0, 0, 0, 0);
+        frames(&T, 2, 3, 2, 0, 0, 1); /* a still blob is learned as background within a few frames: read it while it is new */
+        {
+            struct a2k_motion_info mi;
+            double want = ref_angle((mirror ? 1 : -1) * 6.0, (flip ? 1 : -1) * 3.5);
+            a2k_motion_info(&mi);
+            CHECK(mi.active && mi.dist > 50 && ang_close(mi.angle, want, 8.0), "the position angle is the picture's (the sensor's top-left corner moves with flip / mirror)");
+        }
+    }
+}
+
+/* the luma planes (the PICTURE frame, no conversion) in the four orientations, 8 directions each */
+static void diff_angle_cases(void)
+{
+    static const char *const nm[4] = { "normal", "flip", "mirror", "flip+mirror" };
+    static uint8_t y[FW * FH];
+    printf("== angles: the luma planes (the PICTURE frame), 8 directions x four orientations\n");
+    for (int o = 0; o < 4; o++)
+        for (int k = 0; k < 8; k++) {
+            int64_t T = 100000;
+            struct a2k_motion_info mi;
+            int sx = K8[k].dx * 20, sy = K8[k].dy * 21; /* picture px per frame on 320 x 192: 1.0 x 0.98 picture units, about 45 degrees on the diagonals */
+            char msg[140];
+            double want = ref_angle(sx * 16.0 / 320, sy * 9.0 / 192);
+            a2k_orient_test_reset();
+            a2k_motion_test_reset();
+            a2k_orient_test_clock(T);
+            a2k_orient_set(o & 1, o >> 1);
+            memset(&g_pi, 0, sizeof g_pi);
+            g_pi.known = 1; g_pi.pan = 1275; g_pi.tilt = 1300;
+            a2k_motion_init(1, 5, A2K_MOTION_DIFF);
+            a2k_motion_set_sink(sink);
+            T += 4000; /* the orientation settle window is over */
+            for (int i = 0; i < 7; i++) {
+                int x0 = 135 + sx * (i - 3), y0 = 71 + sy * (i - 3);
+                memset(y, 90, sizeof y);
+                for (int yy = y0; yy < y0 + 50; yy++)
+                    for (int xx = x0; xx < x0 + 50; xx++)
+                        if (xx >= 0 && xx < FW && yy >= 0 && yy < FH) y[yy * FW + xx] = 210;
+                a2k_orient_test_clock(T); a2k_motion_test_clock(T); a2k_motion_frame(y, FW, FH, FW); T += 200;
+            }
+            a2k_motion_info(&mi);
+            snprintf(msg, sizeof msg, "diff, %s: a square moving %s, heading %d (got %d), direction %s", nm[o], K8[k].name, (int)(want + 0.5) % 360, mi.heading, mg_dir_name(mi.dir));
+            CHECK(mi.active && ang_close(mi.heading, want, 8.0) && mi.dir == mg_dir8((int)(want + 0.5) % 360), msg);
+        }
+}
+
 int main(void)
 {
     grid_cases();
@@ -529,6 +783,11 @@ int main(void)
     diff_wiring_cases();
     search_cases();
     orient_search_cases();
+    angle_math_cases();
+    position_cases();
+    heading_cases();
+    md_angle_cases();
+    diff_angle_cases();
     printf("rot2k motion unit: %d failed\n", fails);
     return fails ? 1 : 0;
 }

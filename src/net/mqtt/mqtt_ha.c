@@ -15,7 +15,8 @@ enum {
     F_TENTHS  = 8,   /* the camera reports tenths: 199 is published as 19.9 */
     F_BOOL    = 16,  /* "1"/"0" is published as ON/OFF */
     F_DIAG    = 32,  /* entity_category diagnostic */
-    F_MEASURE = 64   /* state_class measurement */
+    F_MEASURE = 64,  /* state_class measurement */
+    F_NEG_NONE = 128 /* "-1" means none: published as unknown (the motion angles) */
 };
 
 typedef struct {
@@ -60,6 +61,12 @@ static const ent_t g_ent[] = {
     /* backlight (WDR) strength and 2D noise-reduction steps: the same keys as the 1080p and the 2K picture rows (isp.wdr, isp.nr2) */
     { "wdr",          "Backlight (WDR)", "number", "isp.wdr",         NULL,           0, 100,  NULL, NULL, CTL },
     { "nr2",          "2D noise reduction", "number", "isp.nr2",      NULL,           0, 4,   NULL, NULL, CTL },
+    /* motion detection (the same keys as the 2K registry rows): present only when the camera answers them; scanned every tick so a change is told at once */
+    { "motion",           "Motion",           "binary_sensor", "motion.active",  NULL,    0, 0,   NULL, "motion", CTL | F_OPT | F_BOOL },
+    { "motion_direction", "Motion direction", "sensor", "motion.dir",     NULL,           0, 0,   NULL, NULL, CTL | F_OPT },
+    { "motion_heading",   "Motion heading",   "sensor", "motion.heading", NULL,           0, 0,   "deg", NULL, CTL | F_OPT | F_NEG_NONE },
+    { "motion_angle",     "Motion angle",     "sensor", "motion.angle",   NULL,           0, 0,   "deg", NULL, CTL | F_OPT | F_NEG_NONE },
+    { "motion_distance",  "Motion distance",  "sensor", "motion.dist",    NULL,           0, 0,   "%", NULL, CTL | F_OPT | F_NEG_NONE },
 };
 #define N_ENT (sizeof(g_ent) / sizeof(g_ent[0]))
 
@@ -285,7 +292,9 @@ int mqtt_ha_discovery(const mqtt_ha_t *h, size_t i, char *topic, size_t tcap, ch
 static int format_state(const ent_t *e, const char *raw, char *out, size_t cap)
 {
     if (!plain_text_ok(raw) || !strcmp(raw, "unknown")) return -1;
-    if (e->flags & F_TENTHS) {
+    if ((e->flags & F_NEG_NONE) && !strcmp(raw, "-1")) {
+        snprintf(out, cap, "unknown");
+    } else if (e->flags & F_TENTHS) {
         char *end;
         long v = strtol(raw, &end, 10);
         if (*end || v < 0 || v > 100000) return -1;

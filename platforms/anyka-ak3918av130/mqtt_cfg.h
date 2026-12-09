@@ -167,10 +167,16 @@ enum { A2K_E_PERSON, A2K_E_SCORE, A2K_E_LAST, A2K_E_VIEWERS, A2K_E_VERSION, A2K_
 #define A2K_VID_N (A2K_VID_STREAMS * A2K_VP_N)
 /* The button gesture device triggers (only with ids->ctl), after the video entities: slot k = A2K_E_BTN0 + k. */
 #define A2K_E_BTN0 (A2K_E_VID0 + A2K_VID_N)
-/* The motion entities (only with ids->motion), after the button triggers: the binary_sensor `motion` (ON while something moves in the picture) and the sensor `motion_direction` (none | left | right | up | down,
+/* The motion entities (only with ids->motion), after the button triggers: the binary_sensor `motion` (ON while something moves in the picture) and the sensor `motion_direction` (none | up | up-right | right | down-right | down | down-left | left | up-left,
  * in the picture the user sees). */
 #define A2K_E_MOTION (A2K_E_BTN0 + A2K_BTN_TRIG_N)
 #define A2K_E_MOTION_DIR (A2K_E_MOTION + 1)
+/* ... and the numeric sensors (degrees, compass-like: 0 up, 90 right, clockwise; "unknown" while there is none): `motion_heading` (where the motion goes), `motion_angle` (where it is, seen from the centre
+ * of the picture), `motion_distance` (0 centre .. 100 border, %). */
+#define A2K_E_MOTION_HEAD (A2K_E_MOTION + 2)
+#define A2K_E_MOTION_ANGLE (A2K_E_MOTION + 3)
+#define A2K_E_MOTION_DIST (A2K_E_MOTION + 4)
+#define A2K_MOTION_N 5
 
 struct a2k_mqtt_ptz {
     int  valid;                  /* 0 until the first report */
@@ -182,7 +188,8 @@ struct a2k_mqtt_ptz {
 struct a2k_mqtt_motion {
     int  valid;                  /* 0 until the first report */
     int  active;
-    char dir[8];
+    char dir[12];
+    int  heading, angle, dist;   /* -1 = none */
 };
 
 /* What the day/night engine reported last (night_ctl.h distilled). */

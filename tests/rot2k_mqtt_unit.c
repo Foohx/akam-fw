@@ -1528,6 +1528,41 @@ static void test_btn(void)
     a2k_mqtt_set_buttons(NULL);
 }
 
+static void test_motion_entities(void)
+{
+    a2k_mqtt_cfg_t c;
+    a2k_mqtt_ids_t ids;
+    char t[200], doc[1100], v[80];
+    struct a2k_mqtt_det d;
+    printf("== motion: the binary_sensor and the direction / heading / angle / distance sensors\n");
+    memset(&c, 0, sizeof c);
+    strcpy(c.base, "akam/test");
+    strcpy(c.prefix, "ha");
+    CHECK(a2k_mqtt_ids_init(&ids, &c, "akam-rot2k", "aa:bb:cc:dd:ee:ff", "0.1.0") == 0, "ids");
+    CHECK(a2k_mqtt_discovery(&ids, A2K_E_MOTION_HEAD, t, sizeof t, doc, sizeof doc) == -1, "no motion entity unless ids.motion");
+    ids.motion = 1;
+    CHECK(a2k_mqtt_discovery(&ids, A2K_E_MOTION, t, sizeof t, doc, sizeof doc) > 0 && !strcmp(t, "ha/binary_sensor/akam_aabbccddeeff/motion/config") && strstr(doc, "\"device_class\":\"motion\""),
+          "the motion binary_sensor stays");
+    CHECK(a2k_mqtt_discovery(&ids, A2K_E_MOTION_DIR, t, sizeof t, doc, sizeof doc) > 0 && !strcmp(t, "ha/sensor/akam_aabbccddeeff/motion_direction/config") && strstr(doc, "\"name\":\"Motion direction\""),
+          "the direction sensor stays");
+    CHECK(a2k_mqtt_discovery(&ids, A2K_E_MOTION_HEAD, t, sizeof t, doc, sizeof doc) > 0 && !strcmp(t, "ha/sensor/akam_aabbccddeeff/motion_heading/config") &&
+          strstr(doc, "\"name\":\"Motion heading\"") && strstr(doc, "\"state_topic\":\"akam/test/motion_heading/state\"") && strstr(doc, "\"unit_of_measurement\":\"deg\""), "heading sensor discovery");
+    CHECK(a2k_mqtt_discovery(&ids, A2K_E_MOTION_ANGLE, t, sizeof t, doc, sizeof doc) > 0 && !strcmp(t, "ha/sensor/akam_aabbccddeeff/motion_angle/config") &&
+          strstr(doc, "\"unique_id\":\"akam_aabbccddeeff_motion_angle\"") && strstr(doc, "\"unit_of_measurement\":\"deg\""), "angle sensor discovery");
+    CHECK(a2k_mqtt_discovery(&ids, A2K_E_MOTION_DIST, t, sizeof t, doc, sizeof doc) > 0 && !strcmp(t, "ha/sensor/akam_aabbccddeeff/motion_distance/config") &&
+          strstr(doc, "\"unit_of_measurement\":\"%\""), "distance sensor discovery");
+    memset(&d, 0, sizeof d);
+    CHECK(a2k_mqtt_state(&ids, A2K_E_MOTION_HEAD, &d, -1, t, sizeof t, v, sizeof v) == 0, "no motion report yet: no state");
+    d.mo.valid = 1; d.mo.active = 1; strcpy(d.mo.dir, "down-right"); d.mo.heading = 131; d.mo.angle = 62; d.mo.dist = 87;
+    CHECK(a2k_mqtt_state(&ids, A2K_E_MOTION_DIR, &d, -1, t, sizeof t, v, sizeof v) == 1 && !strcmp(t, "akam/test/motion_direction/state") && !strcmp(v, "down-right"), "direction state, 8 steps");
+    CHECK(a2k_mqtt_state(&ids, A2K_E_MOTION_HEAD, &d, -1, t, sizeof t, v, sizeof v) == 1 && !strcmp(t, "akam/test/motion_heading/state") && !strcmp(v, "131"), "heading state");
+    CHECK(a2k_mqtt_state(&ids, A2K_E_MOTION_ANGLE, &d, -1, t, sizeof t, v, sizeof v) == 1 && !strcmp(v, "62"), "angle state");
+    CHECK(a2k_mqtt_state(&ids, A2K_E_MOTION_DIST, &d, -1, t, sizeof t, v, sizeof v) == 1 && !strcmp(v, "87"), "distance state");
+    d.mo.active = 0; d.mo.heading = d.mo.angle = d.mo.dist = -1; strcpy(d.mo.dir, "none");
+    CHECK(a2k_mqtt_state(&ids, A2K_E_MOTION, &d, -1, t, sizeof t, v, sizeof v) == 1 && !strcmp(v, "OFF") && a2k_mqtt_state(&ids, A2K_E_MOTION_HEAD, &d, -1, t, sizeof t, v, sizeof v) == 1 && !strcmp(v, "unknown"),
+          "no motion: OFF, the numeric sensors are unknown");
+}
+
 int main(void)
 {
     char dir[] = "/tmp/rot2k_mqtt_XXXXXX";
@@ -1545,6 +1580,7 @@ int main(void)
     test_zones_snapshot();
     test_night_client();
     test_ptz();
+    test_motion_entities();
     test_ctl();
     test_btn();
     test_vid();

@@ -696,7 +696,7 @@ int control_get_value(const char *key, char *out, size_t cap)
     if (control_get_setting(key, out, cap) == 0) return 0;
     if (!strcmp(key, "night.state")) { snprintf(out, cap, "%s", night_is_night() ? "night" : "day"); return 0; }
     if (ctl_sys_get(key, out, cap) == 0) return 0;
-    if (g_regops && !strncmp(key, "image.", 6) && g_regops->get(key, line, sizeof(line)) == 0) { /* registry rows without an old 8091 name: image.flip / mirror */
+    if (g_regops && (!strncmp(key, "image.", 6) || !strncmp(key, "motion.", 7)) && g_regops->get(key, line, sizeof(line)) == 0) { /* registry rows without an old 8091 name: image.flip / mirror, motion.* */
         size_t kl = strlen(key);
         if (strncmp(line, key, kl) != 0 || line[kl] != '=') return -1;
         snprintf(out, cap, "%s", line + kl + 1);

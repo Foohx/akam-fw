@@ -62,7 +62,7 @@ static void test_table(void)
     CHECK(ak1080_settings_init() == 0, "the table validates");
     CHECK(ak1080_settings_init() == 0, "init is idempotent");
     const streg_t *r = ak1080_settings_reg();
-    CHECK(r && r->n == 58, "row count %zu", r ? r->n : 0);
+    CHECK(r && r->n == 72, "row count %zu (58 before the ten motion rows, plus the four motion diagnostics: src_mode, frames, frames_changed, fps)", r ? r->n : 0);
     char *schema = malloc(12288);
     int n = streg_json_schema(r, schema, 12288);
     CHECK(n > 0 && n < 12000, "the schema fits the API reply buffer (%d bytes)", n);
@@ -393,6 +393,115 @@ static void test_orient(void)
     CHECK(!strncmp(ctl_set("image.flip", "1", 1), "OK image.flip=1 (not saved:", 27), "unwritable file: applied, note kept");
 }
 
+/* ------------------------------------------------------------------ motion.* (platforms/anyka-ak3918/motion.c, the REAL module on a fake plane) */
+#define MW 320
+#define MH 180
+static uint8_t g_mplane[MW * MH];
+static int g_mplane_ok = 1;
+static unsigned g_msig;
+static int fake_luma(const uint8_t **y, unsigned *w, unsigned *h, unsigned *stride)
+{
+    if (!g_mplane_ok) return -1;
+    *y = g_mplane; *w = MW; *h = MH; *stride = MW;
+    return 0;
+}
+static unsigned fake_sig(void) { return g_msig; }
+static const char *g_msrc = "dqbuf";
+static const char *fake_src(void) { return g_msrc; }
+static const ak1080_motion_hw_t g_mhw = { fake_luma, fake_sig, fake_src };
+static int g_mev;
+
+static void mnotify(const struct ak1080_motion_info *i) { (void)i; g_mev++; }
+
+/* a bright square (50 px) with its top-left corner at (x0, y0) on a grey plane */
+static void mplane(int x0, int y0)
+{
+    memset(g_mplane, 90, sizeof g_mplane);
+    for (int y = y0; y < y0 + 50; y++)
+        for (int x = x0; x < x0 + 50; x++)
+            if (x >= 0 && x < MW && y >= 0 && y < MH) g_mplane[y * MW + x] = 210;
+}
+
+static void test_motion(void)
+{
+    char path[200];
+    int64_t T = 100000;
+    snprintf(path, sizeof path, "%s/motion", g_root);
+    ak1080_motion_init(&g_mhw, path);
+    ak1080_motion_set_notify(mnotify);
+    CHECK(!strcmp(get("motion.enabled"), "0") && !strcmp(get("motion.sensitivity"), "5"), "motion: off and sensitivity 5 without a saved file");
+    CHECK(!strcmp(get("motion.active"), "0") && !strcmp(get("motion.dir"), "none") && !strcmp(get("motion.angle"), "-1") && !strcmp(get("motion.dist"), "-1") &&
+          !strcmp(get("motion.heading"), "-1") && !strcmp(get("motion.x"), "-1") && !strcmp(get("motion.source"), "diff"), "motion: the state rows are none / -1 while off");
+    /* off: a step reads nothing, nothing happens */
+    mplane(100, 60); ak1080_motion_step(T); T += 200;
+    mplane(140, 60); ak1080_motion_step(T); T += 200;
+    CHECK(!strcmp(get("motion.active"), "0"), "motion off: no detection");
+    /* enabling and the sensitivity: saved on a user change only, with the bounds of the row */
+    CHECK(!strcmp(ctl_set("motion.enabled", "1", 1), "OK motion.enabled=1") && !strcmp(slurp("motion"), "enabled=1\nsensitivity=5\n"), "motion.enabled=1 saved");
+    CHECK(!strcmp(ctl_set("motion.sensitivity", "8", 1), "OK motion.sensitivity=8") && !strcmp(slurp("motion"), "enabled=1\nsensitivity=8\n"), "motion.sensitivity=8 saved");
+    unlink(path);
+    CHECK(!strcmp(ctl_set("motion.sensitivity", "8", 1), "OK motion.sensitivity=8") && access(path, F_OK) != 0, "the same value again: no write");
+    CHECK(!strncmp(ctl_set("motion.sensitivity", "11", 1), "ERR", 3) && !strncmp(ctl_set("motion.sensitivity", "0", 1), "ERR", 3) && !strcmp(get("motion.sensitivity"), "8"), "sensitivity outside 1..10 refused");
+    CHECK(!strncmp(ctl_set("motion.active", "1", 1), "ERR", 3), "motion.active is read-only");
+    CHECK(!strncmp(ctl_set("motion.enabled", "2", 1), "ERR", 3), "motion.enabled takes 0 or 1");
+    CHECK(!strcmp(ctl_set("motion.enabled", "0", 0), "OK motion.enabled=0") && access(path, F_OK) != 0, "a RAM-only write (persist 0) saves nothing");
+    CHECK(!strcmp(ctl_set("motion.enabled", "1", 0), "OK motion.enabled=1") && access(path, F_OK) != 0, "... either way");
+    /* a square walking right: motion, direction, heading, position */
+    g_mev = 0;
+    g_msig = 0;
+    mplane(0, 100); ak1080_motion_step(T); T += 200; /* the reference, low in the picture */
+    for (int i = 1; i <= 6; i++) { mplane(i * 25, 105); ak1080_motion_step(T); T += 200; }
+    CHECK(!strcmp(get("motion.active"), "1") && !strcmp(get("motion.dir"), "right") && g_mev >= 1, "motion: a square walking right: active, direction right, an event");
+    {
+        int hd = atoi(get("motion.heading")), an = atoi(get("motion.angle")), di = atoi(get("motion.dist"));
+        CHECK(hd >= 75 && hd <= 105 && an > 100 && an < 260 && di >= 20 && di <= 100 && atoi(get("motion.x")) > 20, "motion: heading about 90, the motion low in the picture (angle in the lower half 100..260, distance 20..100) (heading %d angle %d dist %d)", hd, an, di);
+    }
+    /* a change of the orientation / night signature masks the detection and the reference follows */
+    g_msig = 5;
+    mplane(150, 65); ak1080_motion_step(T); T += 200;
+    mplane(100, 65); ak1080_motion_step(T); T += 200;
+    CHECK(!strcmp(get("motion.active"), "0") && !strcmp(get("motion.dir"), "none"), "a change of the picture signature (orientation, night): masked, no motion");
+    T += 3500;
+    mplane(250, 65); ak1080_motion_step(T); T += 200;
+    for (int i = 1; i <= 6; i++) { mplane(250 - i * 25, 65); ak1080_motion_step(T); T += 200; }
+    CHECK(!strcmp(get("motion.dir"), "left"), "after the mask the walk to the left reads left (picture frame, no conversion)");
+    /* no plane: the state stays, the next plane after a gap restarts the reference (no motion from the jump) */
+    g_mplane_ok = 0;
+    ak1080_motion_step(T); T += 200;
+    g_mplane_ok = 1;
+    T += 5000;
+    mplane(30, 30); ak1080_motion_step(T); T += 200;
+    mplane(260, 100); ak1080_motion_step(T); T += 200;
+    CHECK(!strcmp(get("motion.dir"), "none"), "after a stall the frame is a reference only: no direction from the jump");
+    /* the diagnostics: frames fed, frames that differed, frames a second, the source mode */
+    CHECK(!strcmp(ctl_set("motion.enabled", "0", 0), "OK motion.enabled=0") && !strcmp(ctl_set("motion.enabled", "1", 0), "OK motion.enabled=1") &&
+          !strcmp(get("motion.frames"), "0") && !strcmp(get("motion.frames_changed"), "0") && !strcmp(get("motion.fps"), "0") && !strcmp(get("motion.src_mode"), "dqbuf"),
+          "motion diagnostics: zero after enabling, the source mode from the HAL");
+    for (int i = 0; i < 12; i++) { mplane(20 + i * 10, 60); ak1080_motion_step(T); T += 200; }   /* 12 different frames, 5 a second */
+    for (int i = 0; i < 4; i++) { ak1080_motion_step(T); T += 200; }                               /* the same plane 4 times */
+    CHECK(atoi(get("motion.frames")) == 16 && atoi(get("motion.frames_changed")) == 11, "motion diagnostics: 16 frames fed, 11 differ from the one before (%s / %s)", get("motion.frames"), get("motion.frames_changed"));
+    CHECK(atoi(get("motion.fps")) == 5, "motion diagnostics: about 5 fps (%s)", get("motion.fps"));
+    g_msrc = "peek";
+    CHECK(!strcmp(get("motion.src_mode"), "peek"), "motion diagnostics: the mode follows the HAL");
+    g_mplane_ok = 0;
+    for (int i = 0; i < 12; i++) { ak1080_motion_step(T); T += 200; }
+    g_mplane_ok = 1;
+    CHECK(atoi(get("motion.fps")) == 0 && atoi(get("motion.frames")) == 16, "motion diagnostics: no frame for 2 s: fps 0, the counters stay (%s)", get("motion.fps"));
+    CHECK(!strncmp(ctl_set("motion.frames", "5", 1), "ERR", 3) && !strncmp(ctl_set("motion.src_mode", "peek", 1), "ERR", 3), "motion diagnostics are read-only");
+    g_msrc = "dqbuf";
+    /* disabling clears the state rows and tells the sensors once */
+    g_mev = 0;
+    CHECK(!strcmp(ctl_set("motion.enabled", "0", 1), "OK motion.enabled=0") && !strcmp(get("motion.active"), "0") && !strcmp(get("motion.angle"), "-1") && g_mev == 1, "disabling: state cleared, one event");
+    /* the saved file is read at the next start */
+    put("motion", "enabled=1\nsensitivity=3\n");
+    ak1080_motion_init(&g_mhw, path);
+    CHECK(!strcmp(get("motion.enabled"), "1") && !strcmp(get("motion.sensitivity"), "3"), "the saved file is read at start");
+    put("motion", "enabled=7\nsensitivity=99\njunk\n");
+    ak1080_motion_init(&g_mhw, path);
+    CHECK(!strcmp(get("motion.enabled"), "0") && !strcmp(get("motion.sensitivity"), "5"), "an invalid file: defaults (off, 5)");
+    ak1080_motion_set_notify(NULL);
+}
+
 int main(void)
 {
     char tmpl[] = "/tmp/ak1080_settings.XXXXXX";
@@ -408,6 +517,7 @@ int main(void)
     test_audio_lan();
     test_unsaved_is_reported();
     test_orient();
+    test_motion();
     leds_destroy(&g_leds);
     char cmd[200];
     snprintf(cmd, sizeof cmd, "rm -rf %s", g_root);

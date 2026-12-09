@@ -71,6 +71,10 @@ SRCS     = main.c \
           $(call common_src,mqtt_ha) \
           mqtt_svc.c \
           mqtt_ops.c \
+          $(call common_src,motion_grid) \
+          motion.c \
+          motion_hw.c \
+          td_src.c \
           ircut.c \
           leds.c \
           $(call feat_objs,LIGHT,$(call common_src,led_pat) $(call common_src,light_logic)) \

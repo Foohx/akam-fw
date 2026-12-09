@@ -326,9 +326,10 @@ static void ptz_to_mqtt(const a2k_ptz_info_t *i)
 static void motion_to_events(const struct a2k_motion_info *i)
 {
     char d[A2K_EVT_DATA];
-    snprintf(d, sizeof d, "{\"active\":%s,\"dir\":\"%s\",\"x\":%d,\"y\":%d}", i->active ? "true" : "false", mg_dir_name(i->dir), i->x, i->y);
+    snprintf(d, sizeof d, "{\"active\":%s,\"dir\":\"%s\",\"heading\":%d,\"angle\":%d,\"dist\":%d,\"x\":%d,\"y\":%d}", i->active ? "true" : "false", mg_dir_name(i->dir),
+             i->heading, i->angle, i->dist, i->x, i->y);
     a2k_api_event("motion", d);
-    a2k_mqtt_motion(i->active, mg_dir_name(i->dir));
+    a2k_mqtt_motion(i->active, mg_dir_name(i->dir), i->heading, i->angle, i->dist);
 }
 
 static const a2k_mqtt_ptz_t ptz_ctl = { a2k_ptz_command, a2k_ptz_vel_manual, a2k_ptz_manual_stop, };
