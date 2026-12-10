@@ -38,7 +38,7 @@ The evidence, test by test: [testing status](testing-status.md).
 
 | Image flip, mirror and ceiling mount | off (`image.flip`, `image.mirror`, `image.ceiling`) | via the signed API, assistant (`akam picture flip on`, options screens, saved config) | host-tested only, **not yet hardware-validated on the 1080p** | Same names as the 2K. Live, done by the sensor readout through the kernel ISP call (no CPU cost, sent again after every day/night switch), Home Assistant switches over MQTT, saved in `/etc/config/akam/orient` only when you change it. [How it works and what is unknown](../specs/video-and-streaming.md#57-flip-and-mirror-reverse-engineering-of-2026-11-23-not-yet-hardware-validated-on-the-1080p) |
 
-Not offered: other resolutions, a second (sub) stream (on purpose: `/stream1` is `/stream0`), snapshots, recording to microSD. Motion detection (position, heading and 8 directions) is opt-in and host-tested only: [details](porting/lsc-1080p/motion.md).
+Not offered: other resolutions, a second (sub) stream (on purpose: `/stream1` is `/stream0`), snapshots, recording to microSD. Motion detection (position, heading and 8 directions) is on by default (switch it off with `motion.enabled`): [details](porting/lsc-1080p/motion.md).
 
 ### Parity with the Rotatable 2K (settings and streams)
 
@@ -48,7 +48,7 @@ Not offered: other resolutions, a second (sub) stream (on purpose: `/stream1` is
 | Settings in the Go assistant (options screens, `config` save and apply, command line) | all rows, flip and mirror included (over the signed API) | all rows (over the signed API) |
 | Sub stream `/stream1` | the same picture as `/stream0`, on purpose | real 640x360 stream |
 | Home Assistant switches for flip and mirror | yes (`Image flip`, `Image mirror`; host-tested only) | yes |
-| Motion detection (a coarse grid: where the motion is as an angle from the centre of the picture, where it goes, 8 directions, read-only rows `motion.*`, Home Assistant `Motion` and its sensors; a direction hint for the tracker's search) | **off by default** (`motion.enabled` 0, `motion.sensitivity`): the same shared grid on the 320x180 luma plane of the TD channel, 5 fps, host-tested only, [how it works and what is unverified](porting/lsc-1080p/motion.md) | yes, host-tested only |
+| Motion detection (a coarse grid: where the motion is as an angle from the centre of the picture, where it goes, 8 directions, read-only rows `motion.*`, Home Assistant `Motion` and its sensors; a direction hint for the tracker's search) | **on by default** (`motion.enabled` 1, `motion.sensitivity`): the same shared grid on the 320x180 luma plane of the TD channel, 5 fps, verified on a camera 2026-12-09, [how it works](porting/lsc-1080p/motion.md) | yes |
 
 ## Home automation and discovery
 

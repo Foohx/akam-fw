@@ -429,15 +429,16 @@ static void test_motion(void)
     snprintf(path, sizeof path, "%s/motion", g_root);
     ak1080_motion_init(&g_mhw, path);
     ak1080_motion_set_notify(mnotify);
-    CHECK(!strcmp(get("motion.enabled"), "0") && !strcmp(get("motion.sensitivity"), "5"), "motion: off and sensitivity 5 without a saved file");
+    CHECK(!strcmp(get("motion.enabled"), "1") && !strcmp(get("motion.sensitivity"), "5") && access(path, F_OK) != 0, "motion: on (the default since the 1080p verification of 2026-12-09) and sensitivity 5 without a saved file, nothing written");
     CHECK(!strcmp(get("motion.active"), "0") && !strcmp(get("motion.dir"), "none") && !strcmp(get("motion.angle"), "-1") && !strcmp(get("motion.dist"), "-1") &&
-          !strcmp(get("motion.heading"), "-1") && !strcmp(get("motion.x"), "-1") && !strcmp(get("motion.source"), "diff"), "motion: the state rows are none / -1 while off");
-    /* off: a step reads nothing, nothing happens */
+          !strcmp(get("motion.heading"), "-1") && !strcmp(get("motion.x"), "-1") && !strcmp(get("motion.source"), "diff"), "motion: the state rows are none / -1 before any motion");
+    /* off by the user (saved: enabled=0 is the only way the default is overridden): a step reads nothing, nothing happens */
+    CHECK(!strcmp(ctl_set("motion.enabled", "0", 1), "OK motion.enabled=0") && !strcmp(slurp("motion"), "enabled=0\nsensitivity=5\n"), "motion.enabled=0 saved");
     mplane(100, 60); ak1080_motion_step(T); T += 200;
     mplane(140, 60); ak1080_motion_step(T); T += 200;
     CHECK(!strcmp(get("motion.active"), "0"), "motion off: no detection");
     /* enabling and the sensitivity: saved on a user change only, with the bounds of the row */
-    CHECK(!strcmp(ctl_set("motion.enabled", "1", 1), "OK motion.enabled=1") && !strcmp(slurp("motion"), "enabled=1\nsensitivity=5\n"), "motion.enabled=1 saved");
+    CHECK(!strcmp(ctl_set("motion.enabled", "1", 1), "OK motion.enabled=1") && !strcmp(slurp("motion"), "enabled=1\nsensitivity=5\n"), "motion.enabled=1 saved (back on)");
     CHECK(!strcmp(ctl_set("motion.sensitivity", "8", 1), "OK motion.sensitivity=8") && !strcmp(slurp("motion"), "enabled=1\nsensitivity=8\n"), "motion.sensitivity=8 saved");
     unlink(path);
     CHECK(!strcmp(ctl_set("motion.sensitivity", "8", 1), "OK motion.sensitivity=8") && access(path, F_OK) != 0, "the same value again: no write");
@@ -498,7 +499,7 @@ static void test_motion(void)
     CHECK(!strcmp(get("motion.enabled"), "1") && !strcmp(get("motion.sensitivity"), "3"), "the saved file is read at start");
     put("motion", "enabled=7\nsensitivity=99\njunk\n");
     ak1080_motion_init(&g_mhw, path);
-    CHECK(!strcmp(get("motion.enabled"), "0") && !strcmp(get("motion.sensitivity"), "5"), "an invalid file: defaults (off, 5)");
+    CHECK(!strcmp(get("motion.enabled"), "1") && !strcmp(get("motion.sensitivity"), "5"), "an invalid file: defaults (on, 5)");
     ak1080_motion_set_notify(NULL);
 }
 

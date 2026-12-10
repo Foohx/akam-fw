@@ -41,7 +41,7 @@ default), not by a different name. "8091 name" is the key the text port has alwa
 | `video0.gop` | int 1..4 (key frame interval in SECONDS; the 2K row is in frames) | 2 | restart_component | `video.gop_cfg` | same |
 | `video0.min_qp`, `video0.max_qp` | int 10..51, `min_qp < max_qp` over the whole PATCH | 28, 43 | restart_component | `video.minqp_cfg`, `video.maxqp_cfg` | same |
 | `onvif.enabled` | bool | 0 | live (the service is reloaded) | `ONVIF reload` after editing the flag file | `onvif_cfg.c`; keeps the saved port (default 80); enabling is refused unless the service can start (the stream password is set, as `akam_onvif.sh` refuses) and the previous file is put back |
-| `motion.enabled` | bool: motion detection on the TD luma plane | 0 (opt-in until verified on a camera) | live | none (registry only) | `motion.c`, `/etc/config/akam/motion` (`enabled=`, `sensitivity=`, written only when you change a value) |
+| `motion.enabled` | bool: motion detection on the TD luma plane | 1 (on by default, like the 2K; verified on a camera 2026-12-09) | live | none (registry only) | `motion.c`, `/etc/config/akam/motion` (`enabled=`, `sensitivity=`, written only when you change a value) |
 | `motion.sensitivity` | int 1..10 | 5 | live | none (registry only) | same file |
 | `mqtt.enabled` | bool | 0 | live (the service is reloaded) | `MQTT reload` | `mqtt_svc.c`; flips `enabled=` in an existing valid `/etc/config/akam/mqtt` only: no file = refused (configure the broker with `akam_mqtt.sh` first); the password never goes through the API |
 

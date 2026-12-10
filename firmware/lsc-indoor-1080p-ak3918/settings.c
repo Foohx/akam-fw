@@ -499,7 +499,7 @@ static void build_table(void)
     row("audio.talk_enable", ST_BOOL, 0, 0, NULL, "1", RW, legacy_get, legacy_set);
     row("audio.mic_enable", ST_BOOL, 0, 0, NULL, "0", RW, legacy_get, legacy_set)->apply = AP_RESTART_COMPONENT;
     row("control.lan", ST_BOOL, 0, 0, NULL, "0", RW, lan_get, lan_set)->apply = AP_RESTART_COMPONENT;
-    row("motion.enabled", ST_BOOL, 0, 0, NULL, "0", RW, motion_get, motion_set);
+    row("motion.enabled", ST_BOOL, 0, 0, NULL, "1", RW, motion_get, motion_set);
     row("motion.sensitivity", ST_INT, 1, 10, NULL, "5", RW, motion_get, motion_set);
     row("onvif.enabled", ST_BOOL, 0, 0, NULL, "0", RW, onvif_get, onvif_set);
     row("mqtt.enabled", ST_BOOL, 0, 0, NULL, "0", RW, mqtt_get, mqtt_set);

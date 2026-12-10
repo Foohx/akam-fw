@@ -2,8 +2,9 @@
 
 Where the motion is (an angle from the centre of the picture), where it goes (a heading and 8 directions), in the picture you see. The same shared logic as the
 Rotatable 2K ([`src/features/motion/motion_grid.c`](../../../src/features/motion/motion_grid.c), see [the 2K description](../lsc-rotatable-2k/tracking.md#motion-detection-and-the-motion-aware-search)),
-fed by a small luma plane. **Host-tested only: nothing here was run on a 1080p camera, and the detection is off by default (`motion.enabled` 0) until the checks
-of [the checklist](../../hardware-test-checklists.md#1080p-motion-detection-host-tested-only-off-by-default-nothing-here-was-run-on-a-camera) pass.**
+fed by a small luma plane. **On by default (`motion.enabled` 1, like the 2K) since the camera check of 2026-12-09:
+the TD plane is live in `dqbuf` mode at 5 fps, no false motion over 10 minutes or across flip / mirror, correct positions and angles for a person walking, CPU unchanged. The remaining
+checks are in [the checklist](../../hardware-test-checklists.md#1080p-motion-detection-on-by-default-verified-on-a-camera-2026-12-09-remaining-checks-open); turn it off with `motion.enabled` 0 (saved only when you change it).**
 
 ## Where the picture comes from
 
@@ -34,7 +35,7 @@ The channel follows the sensor flip / mirror (`image_orient.c` turns the sensor 
 
 | Part | File |
 |---|---|
-| detection state, thread (5 fps, 64 KiB stack, sleeps 500 ms while off), saved settings, notify | `platforms/anyka-ak3918/motion.c`, `motion.h` |
+| detection state, thread (5 fps, 64 KiB stack, sleeps 500 ms while turned off), saved settings, notify | `platforms/anyka-ak3918/motion.c`, `motion.h` |
 | the hardware seam `ak1080_motion_hw_t`: the plane, and a signature of what changes the whole picture (orientation bits, night flag; a change masks the detection for 3 s with a fresh reference) | `motion.h`; the camera side `motion_hw.c`, `vi_td_luma()` in `vi.c`; the host tests give their own fake |
 | registry rows: `motion.enabled` (0), `motion.sensitivity` (1-10, 5), read-only `motion.active`, `motion.dir`, `motion.angle`, `motion.dist`, `motion.heading`, `motion.x`, `motion.y`, `motion.source`, and the diagnostics `motion.src_mode`, `motion.frames`, `motion.frames_changed`, `motion.fps` | `firmware/lsc-indoor-1080p-ak3918/settings.c` ([table](control-api.md)) |
 | the `motion` event on `/events` (`active`, `dir`, `heading`, `angle`, `dist`, `x`, `y`) | `api_bind.c` |
@@ -74,4 +75,4 @@ Enable the detection (`motion.enabled` 1), move in front of the camera, read the
 4. **The angles and directions** in the four orientations and across a day / night switch.
 5. **Home Assistant** entities and the event.
 
-The default of `motion.enabled` becomes 1 only after these pass (MOT1080-9).
+The default of `motion.enabled` became 1 after the checks 1 and 2 passed on a camera (MOT1080-9); the others stay in the checklist.

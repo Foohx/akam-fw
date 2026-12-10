@@ -82,7 +82,7 @@ static void load(const char *path)
     char buf[128], *save = NULL, *line;
     size_t n;
     FILE *f = fopen(path, "r");
-    g_enabled = 0;
+    g_enabled = 1; /* on by default (verified on a camera 2026-12-09); a saved "enabled=0" turns it off */
     g_sens = 5;
     if (!f) return;
     n = fread(buf, 1, sizeof buf - 1, f);

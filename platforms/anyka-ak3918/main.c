@@ -314,7 +314,7 @@ int main(int argc, char **argv)
     if (venc_activate()          < 0) goto err;
 
     night_start();  /* needs AE samples flowing, so start after ae_start() */
-    /* Motion detection (motion.h): off by default, its thread sleeps until motion.enabled is set; reads the TD channel, so after the capture started. */
+    /* Motion detection (motion.h): on by default (motion.enabled 0 makes its thread sleep); reads the TD channel, so after the capture started. */
     ak1080_motion_init(&ak1080_motion_hw_cam, NULL);
     if (ak1080_motion_start() != 0) printf("[ak_rtsp] motion: thread not started (non-fatal)\n");
     control_apply_saved_isp();  /* saved picture settings; the ISP and AE run now */
