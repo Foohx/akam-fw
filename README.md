@@ -1,8 +1,10 @@
 # Akam: take back full control of your cameras
 
+[![Firmware](https://img.shields.io/github/v/release/Foohx/akam-fw?filter=firmware*&display_name=release&label=release)](https://github.com/Foohx/akam-fw/releases?q=firmware&expanded=true)
+[![Assistant](https://img.shields.io/github/v/release/Foohx/akam-fw?filter=assistant*&display_name=release&label=release)](https://github.com/Foohx/akam-fw/releases?q=assistant&expanded=true)
+[![CI](https://github.com/Foohx/akam-fw/actions/workflows/ci.yml/badge.svg?branch=dev&event=push)](https://github.com/Foohx/akam-fw/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![SoC](https://img.shields.io/badge/SoC-Anyka%20AK3918AV130-orange.svg)]()
-[![Stream](https://img.shields.io/badge/Stream-RTSP%20H.264-red.svg)]()
+[![SoC](https://img.shields.io/badge/SoC-Anyka%20AK3918%20%C2%B7%20AK3918AV130-orange.svg)](#supported-cameras)
 
 **Akam is an open-source firmware that lets you take back full control of your IP cameras. No mandatory cloud.**
 
