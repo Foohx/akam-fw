@@ -11,7 +11,7 @@
 #      1..65535 (default: the app's); the encoder of each stream (0 = main, 1 = sub, the defaults are unchanged): video0_kbps 64..8000 / video1_kbps 32..1000
 #      (target bit rate; they win over main_kbps / sub_kbps), video<N>_max_kbps 0 (automatic, 1.25 x the target) or 64..12000 / 32..1500 (peak),
 #      video<N>_fps 1..15, video<N>_min_qp and video<N>_max_qp 10..51 (min must not exceed max), video<N>_gop 1..300 and video<N>_rc vbr|cbr|avbr, video_live 0|1 (default 1: a change is tried on the running encoder before the re-open; 0 = always re-open; --video-live), passed as
-#      --video<N>-kbps / --video<N>-max-kbps ... (the app checks the whole set; Home Assistant changes them at run time, see button-and-zones.md); detect 0..1 (person detection on the NPU, default 1), detect_hz 1..10 (default 5),
+#      --video<N>-kbps / --video<N>-max-kbps ... (the app checks the whole set; Home Assistant changes them at run time, see button-and-zones.md); detect 0..1 (person detection on the NPU, default 0: off; the picture channel for the scene check and motion runs without it, no NPU), detect_hz 1..10 (default 5),
 #      detect_threshold 500..950 (classify threshold, default 700), passed as -D/-H/-T; detect_head_threshold 300..950 (default 600: the score a head box needs, tracking rule 6; the model runs at the lower of it and detect_threshold) as --detect-head-thr; detect_age_window 0|1 (default 0: the frame age reference is a 60 s windowed minimum instead of the all-time minimum, experiment E3) as --detect-age-window; track_lag_ms -150..300 (default 50: the video latency of the pose at capture, see tracking.md) as --track-lag-ms; detect_debug 0|1 (default 0: per-inference log of every box, both classes, with scores) and detect_model_thr 300..950 (default off: experiment E1, the model's own threshold below detect_threshold; see tracking.md) as --detect-log / --detect-model-thr; snapshot 0..1 (JPEG snapshot when the
 #      person goes ON, default 1) and snapshot_interval 5..300 (minimum seconds between two snapshots, default 10), passed as
 #      --snapshot/--snapshot-interval. Day/night and image: night auto|day|night (default auto) and ir_led auto|off (default
@@ -249,7 +249,7 @@ read_conf() {
                 ;;
             ptz_cal | ptz_park)
                 # PTZ: ptz_cal = auto|off (default auto: the motor calibrates at boot; off = never touched), ptz_park = PAN:TILT (digits
-                # and one colon, the park position; the app range-checks it against the soft range)
+                # and one colon, the park position, default 1275:50 = the closed pose, tilt 50 being the lowest accepted; the app range-checks it)
                 case $k:$v in
                     ptz_cal:auto | ptz_cal:off) ARGS="$ARGS --ptz-cal $v" ;;
                     ptz_cal:*) log own_app "akam.conf line $n ignored: ptz_cal must be auto or off" ;;
@@ -516,7 +516,7 @@ net_request() {
 }
 
 # --- cfg_request begin
-# cfg_request: the user-file settings of the control API (cfgreg.h: audio.mic_enable, mqtt.*, onvif.*, rtsp.user / rtsp.password, ntp.servers). The app
+# cfg_request: the user-file settings of the control API (cfgreg.h: audio.mic_enable, detect.enabled, mqtt.*, onvif.*, rtsp.user / rtsp.password, ntp.servers). The app
 # writes ONE request file $TMP/akam_cfg.req (mode 0600: it may hold a password), key=value lines, one PATCH. It is taken whole (renamed, so the app can
 # queue the next one), every line is validated again here, and NOTHING is written unless every line is valid and consistent. Files are written only when
 # their content changes (flash wear), atomically, mode 0600. In the card-less image the files live in /config/akam and are linked into the Akam tree
@@ -605,13 +605,14 @@ cfg_mqtt_get() {
 
 # cfg_apply FILE: 0 applied, 1 refused (cfg_why names the key), 2 failed to write
 cfg_apply() {
-    s_mic='' s_me='' s_mh='' s_mp='' s_mu='' s_mw='' s_oe='' s_op='' s_ru='' s_rw='' s_ns=''
-    c_mic='' c_me='' c_mh='' c_mp='' c_mu='' c_mw='' c_oe='' c_op='' c_ru='' c_rw='' c_ns='' cfg_why=''
+    s_mic='' s_det='' s_me='' s_mh='' s_mp='' s_mu='' s_mw='' s_oe='' s_op='' s_ru='' s_rw='' s_ns=''
+    c_mic='' c_det='' c_me='' c_mh='' c_mp='' c_mu='' c_mw='' c_oe='' c_op='' c_ru='' c_rw='' c_ns='' cfg_why=''
     while IFS= read -r _line || [ -n "$_line" ]; do
         _k=${_line%%=*}
         _v=${_line#*=}
         case $_k in
         audio.mic_enable) case $_v in 0 | 1) s_mic=1 c_mic=$_v ;; *) cfg_why=$_k ;; esac ;;
+        detect.enabled) case $_v in 0 | 1) s_det=1 c_det=$_v ;; *) cfg_why=$_k ;; esac ;;
         mqtt.enabled) case $_v in 0 | 1) s_me=1 c_me=$_v ;; *) cfg_why=$_k ;; esac ;;
         mqtt.host) if [ -z "$_v" ] || cfg_ishost "$_v"; then s_mh=1 c_mh=$_v; else cfg_why=$_k; fi ;;
         mqtt.port) if cfg_isnum "$_v" 1 65535; then s_mp=1 c_mp=$_v; else cfg_why=$_k; fi ;;
@@ -668,6 +669,7 @@ cfg_apply() {
     fi
     # everything is valid: write
     if [ -n "$s_mic" ]; then cfg_conf_set audio "$c_mic" || return 2; fi
+    if [ -n "$s_det" ]; then cfg_conf_set detect "$c_det" || return 2; fi
     if [ -n "$s_oe" ]; then cfg_conf_set onvif "$c_oe" || return 2; fi
     if [ -n "$s_op" ]; then cfg_conf_set onvif_port "$c_op" || return 2; fi
     if [ -n "$s_ns" ]; then

@@ -1,7 +1,7 @@
 # LSC Smart Indoor 1080p -- `lsc-indoor-1080p-ak3918`
 
 Firmware kind: **`native-app`**: Akam replaces the APP flash partition (`mtd7`) with an image built on your computer from your
-own stock backup plus the signed kit. The one application, `akamd`, runs in place of the stock `anyka_ipc`.
+own stock backup plus the verified kit (SHA256SUMS). The one application, `akamd`, runs in place of the stock `anyka_ipc`.
 Entry page (hardware, install, update, recovery, limits): [docs/porting/lsc-1080p](../../docs/porting/lsc-1080p/README.md).
 Model index: [docs/models.md](../../docs/models.md).
 

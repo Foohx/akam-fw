@@ -21,7 +21,6 @@ N=0
 M=0
 while IFS= read -r f; do
     [ -f "$f" ] || continue
-    case $f in tools/release/release_notes_*) continue ;; esac # release templates: links are docs-relative, rewritten at release time
     dir=$(dirname "$f")
     body=$(awk '/^```/ { c = !c; next } !c { print }' "$f")
     while IFS= read -r target; do

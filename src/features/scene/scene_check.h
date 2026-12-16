@@ -51,7 +51,6 @@
 #define SC_MIN_LOWEST 800    /* ptz_scene_min below this is refused */
 #define SC_BX 4              /* the block grid of the per-block decision */
 #define SC_BY 3
-#define SC_BLOCK_MARGIN 100  /* (kept for the callers) */
 /* Displacement-evidence vote (illumination robust, see the header comment): all relative to the configured threshold, in permille. */
 #define SC_WEAK_RATIO 12     /* a block whose high-pass energy is below this times the noise (in either image) is weak: noise dominates its score, it is neutral */
 #define SC_JUMP_RATIO 2      /* a block whose signal energy changed by more than this factor between the images (a window, a screen) is neutral */
@@ -85,6 +84,8 @@ enum { SC_MATCH = 0, SC_NO_REF, SC_LOW_DETAIL_REF, SC_LOW_DETAIL_CUR, SC_MODE_DI
 /* SC_LIKELY (sc_decide, not a match): zero shift, no MOVED block, at least SC_SAME_BLOCKS_MIN blocks matching on their own with a mean score >= the threshold, but too few of the others to prove it: "very likely home".
  * Never a proof: the motor layer may then run the SHORT calibration (sweep a little past home, go home) and ask for the proof again before trusting it. */
 const char *sc_verdict_name(int v);
+/* Why sc_decide returned SC_MISMATCH for this pair (invalid peak / too few matching blocks / score too low), for the log: the verdict name alone hides it. */
+const char *sc_mismatch_why(const sc_ref_t *ref, const sc_thumb_t *cur, int min_permille);
 
 /* Box-filters the luma plane (w x h, line stride `stride`; w a multiple of SC_W, h a multiple of SC_H) to a thumbnail. 0, or -1. */
 int sc_downscale_y(const uint8_t *y, unsigned w, unsigned h, unsigned stride, sc_thumb_t *out);

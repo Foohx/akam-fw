@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
-# Tests for tools/release/{make_kit,sign_kit,verify_kit}.sh on stub binaries.
-# Nothing here touches hardware, the network or the repository tree; keys are
-# throw-away ones generated in a temporary directory.
+# Tests for tools/release/{make_kit,verify_kit}.sh on stub binaries.
+# Nothing here touches hardware, the network or the repository tree.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
 MAKE=$REPO/tools/release/make_kit.sh
-SIGN=$REPO/tools/release/sign_kit.sh
 VERIFY=$REPO/tools/release/verify_kit.sh
 
-for t in tar xz sha256sum ssh-keygen; do
+for t in tar xz sha256sum; do
     command -v "$t" >/dev/null || { echo "missing tool: $t"; exit 1; }
 done
 
@@ -114,43 +112,43 @@ check "  ... says why and writes no tarball" bash -c "grep -q 'time64 gate FAILE
 check "make_kit refuses a missing licence source" bash -c "
     ! ZIG_LICENSE='$WORK/nope' bash '$MAKE' --out '$WORK/o5' >/dev/null 2>&1"
 
-echo "== sign_kit / verify_kit"
-ssh-keygen -q -t ed25519 -N '' -C test -f "$WORK/key" >/dev/null
-ssh-keygen -q -t ed25519 -N '' -C other -f "$WORK/key2" >/dev/null
-printf 'akam-release namespaces="akam-release" %s\n' "$(cut -d' ' -f1,2 "$WORK/key.pub")" >"$WORK/allowed"
-printf '# placeholder only\n' >"$WORK/allowed_empty"
-check "sign_kit refuses a key inside the repository" bash -c "
-    cp '$WORK/key' '$REPO/.kit_test_key' 2>/dev/null; rc=0
-    bash '$SIGN' '$REPO/.kit_test_key' '$WORK/o1' >/dev/null 2>&1 || rc=\$?; rm -f '$REPO/.kit_test_key'; [ \$rc -ne 0 ]"
-check "unsigned kit: exit 3 with a WARNING" bash -c "
-    rc=0; bash '$VERIFY' --allow-test-kit --allowed-signers '$WORK/allowed' '$TB' >'$WORK/v.out' 2>&1 || rc=\$?; [ \$rc = 3 ] && grep -q 'WARNING: no signature' '$WORK/v.out'"
-check "unsigned kit with --allow-unsigned: exit 0, says UNSIGNED" bash -c "
-    bash '$VERIFY' --allow-test-kit --allow-unsigned '$TB' >'$WORK/v.out' 2>&1 && grep -q 'UNSIGNED' '$WORK/v.out'"
-check "sign_kit signs" rc_is 0 env AKAM_ALLOWED_SIGNERS="$WORK/allowed" bash "$SIGN" "$WORK/key" "$WORK/o1"
-check "signed kit verifies" rc_is 0 bash "$VERIFY" --allow-test-kit --allowed-signers "$WORK/allowed" "$TB"
-check "  ... and says VERIFIED and signed" grep -q 'VERIFIED and signed' "$WORK/last.out"
-check "--expect-sha256 right prefix ok" rc_is 0 bash "$VERIFY" --allow-test-kit --allowed-signers "$WORK/allowed" \
+echo "== verify_kit: the tarball must match SHA256SUMS"
+check "a good kit verifies" rc_is 0 bash "$VERIFY" --allow-test-kit "$TB"
+check "  ... and says VERIFIED, sha256 matches SHA256SUMS" grep -q 'VERIFIED (sha256 matches SHA256SUMS)' "$WORK/last.out"
+check "--expect-sha256 right prefix ok" rc_is 0 bash "$VERIFY" --allow-test-kit \
     --expect-sha256 "$(sha256sum "$TB" | cut -c1-12)" "$TB"
-check "--expect-sha256 wrong prefix fails" rc_is 1 bash "$VERIFY" --allow-test-kit --allowed-signers "$WORK/allowed" \
+check "--expect-sha256 wrong prefix fails" rc_is 1 bash "$VERIFY" --allow-test-kit \
     --expect-sha256 000000000000 "$TB"
-check "signature from another key: fail" bash -c "
+check "a modified tarball (one byte changed) is refused: sha256 mismatch" bash -c "
     mkdir '$WORK/o6' && cp '$TB' '$WORK/o1/SHA256SUMS' '$WORK/o6/' && cd '$WORK/o6' &&
-    ssh-keygen -Y sign -f '$WORK/key2' -n akam-release SHA256SUMS >/dev/null 2>&1 &&
-    rc=0; bash '$VERIFY' --allow-test-kit --allowed-signers '$WORK/allowed' akam-kit-$MODEL-test1.tar.xz >'$WORK/v.out' 2>&1 || rc=\$?
-    [ \$rc = 1 ] && grep -q 'INVALID signature' '$WORK/v.out'"
-check "signature over modified SHA256SUMS: fail" bash -c "
-    mkdir '$WORK/o7' && cp '$TB' '$WORK/o1/SHA256SUMS' '$WORK/o1/SHA256SUMS.sig' '$WORK/o7/' &&
-    printf '\n' >>'$WORK/o7/SHA256SUMS' &&
-    rc=0; bash '$VERIFY' --allow-test-kit --allowed-signers '$WORK/allowed' '$WORK/o7/akam-kit-$MODEL-test1.tar.xz' >/dev/null 2>&1 || rc=\$?; [ \$rc = 1 ]"
-check "signature with a placeholder allowed_signers: fail" rc_is 1 bash "$VERIFY" --allow-test-kit --allowed-signers "$WORK/allowed_empty" "$TB"
-check "--allow-unsigned does not excuse an invalid signature" bash -c "
-    ! bash '$VERIFY' --allow-test-kit --allow-unsigned --allowed-signers '$WORK/o6/none' '$WORK/o6/akam-kit-$MODEL-test1.tar.xz' >/dev/null 2>&1"
+    printf 'X' | dd of='akam-kit-$MODEL-test1.tar.xz' bs=1 seek=100 conv=notrunc 2>/dev/null &&
+    rc=0; bash '$VERIFY' --allow-test-kit akam-kit-$MODEL-test1.tar.xz >'$WORK/v.out' 2>&1 || rc=\$?
+    [ \$rc = 1 ] && grep -q 'sha256 mismatch' '$WORK/v.out'"
+check "a truncated tarball is refused: sha256 mismatch" bash -c "
+    mkdir '$WORK/o7' && cp '$TB' '$WORK/o1/SHA256SUMS' '$WORK/o7/' && cd '$WORK/o7' &&
+    truncate -s -64 'akam-kit-$MODEL-test1.tar.xz' &&
+    rc=0; bash '$VERIFY' --allow-test-kit akam-kit-$MODEL-test1.tar.xz >'$WORK/v.out' 2>&1 || rc=\$?
+    [ \$rc = 1 ] && grep -q 'sha256 mismatch' '$WORK/v.out'"
+check "a SHA256SUMS whose hash was changed refuses the good tarball" bash -c "
+    mkdir '$WORK/o9' && cp '$TB' '$WORK/o9/' &&
+    sed 's/^[0-9a-f]/0/' '$WORK/o1/SHA256SUMS' >'$WORK/o9/SHA256SUMS' &&
+    rc=0; bash '$VERIFY' --allow-test-kit '$WORK/o9/akam-kit-$MODEL-test1.tar.xz' >'$WORK/v.out' 2>&1 || rc=\$?
+    [ \$rc = 1 ] && grep -q 'sha256 mismatch' '$WORK/v.out'"
+check "a tarball that SHA256SUMS does not list is refused" bash -c "
+    mkdir '$WORK/o10' && cp '$TB' '$WORK/o10/renamed-kit.tar.xz' && cp '$WORK/o1/SHA256SUMS' '$WORK/o10/' &&
+    rc=0; bash '$VERIFY' --allow-test-kit '$WORK/o10/renamed-kit.tar.xz' >'$WORK/v.out' 2>&1 || rc=\$?
+    [ \$rc = 1 ] && grep -q 'is not listed' '$WORK/v.out'"
+check "no SHA256SUMS next to the tarball: refused" bash -c "
+    mkdir '$WORK/o11' && cp '$TB' '$WORK/o11/' &&
+    rc=0; bash '$VERIFY' --allow-test-kit '$WORK/o11/akam-kit-$MODEL-test1.tar.xz' >'$WORK/v.out' 2>&1 || rc=\$?
+    [ \$rc = 1 ] && grep -q 'SHA256SUMS' '$WORK/v.out'"
+check "the old signature options are gone (--sig is refused as unknown)" rc_is 2 bash "$VERIFY" --allow-test-kit --sig x "$TB"
 
 echo "== tampering"
 # repack <dir-with-akam-kit-$MODEL-test1> <out.tar.xz>: same layout as make_kit.
 repack() { (cd "$1" && tar --sort=name --mtime=@1700000000 --owner=0 --group=0 --numeric-owner -cf - akam-kit-$MODEL-test1 | xz -T1 >"$2"); }
 # tamper <name> <edit-command...>: copy the extracted kit, edit it, repack, re-sum
-# (no signature: --allow-unsigned), so only the kit's own checks can catch it.
+# (no signature:), so only the kit's own checks can catch it.
 tamper() {
     local name=$1
     shift
@@ -161,9 +159,9 @@ tamper() {
     repack "$WORK/t_$name" "$WORK/t_$name/out/akam-kit-$MODEL-test1.tar.xz"
     (cd "$WORK/t_$name/out" && sha256sum akam-kit-$MODEL-test1.tar.xz >SHA256SUMS)
 }
-vt() { rc_is 1 bash "$VERIFY" --allow-test-kit --allow-unsigned "$WORK/t_$1/out/akam-kit-$MODEL-test1.tar.xz"; }
+vt() { rc_is 1 bash "$VERIFY" --allow-test-kit "$WORK/t_$1/out/akam-kit-$MODEL-test1.tar.xz"; }
 tamper control true
-check "control repack verifies" rc_is 0 bash "$VERIFY" --allow-test-kit --allow-unsigned "$WORK/t_control/out/akam-kit-$MODEL-test1.tar.xz"
+check "control repack verifies" rc_is 0 bash "$VERIFY" --allow-test-kit "$WORK/t_control/out/akam-kit-$MODEL-test1.tar.xz"
 tamper byte bash -c "printf 'x' >>bin/akamd"
 check "one byte added to bin/akamd: fail" vt byte
 tamper licence bash -c "printf 'x' >>licenses/LICENSE.musl"
@@ -186,29 +184,29 @@ check "  ... says so" grep -q 'kit_format 3 is not supported' "$WORK/last.out"
 tamper gate bash -c "sed -i 's/^time64_gate=pass/time64_gate=skipped/' MANIFEST.txt && sha256sum \$(find . -type f ! -name SHA256SUMS | sort | sed 's|^\./||') >SHA256SUMS"
 check "time64_gate not pass: fail" vt gate
 check "sha256 of the tarball not in SHA256SUMS: fail" bash -c "
-    cp '$WORK/t_byte/out/akam-kit-$MODEL-test1.tar.xz' '$WORK/o7/other.tar.xz'; ! bash '$VERIFY' --allow-test-kit --allow-unsigned '$WORK/o7/other.tar.xz' >/dev/null 2>&1"
+    cp '$WORK/t_byte/out/akam-kit-$MODEL-test1.tar.xz' '$WORK/o7/other.tar.xz'; ! bash '$VERIFY' --allow-test-kit '$WORK/o7/other.tar.xz' >/dev/null 2>&1"
 
 echo "== hostile archives"
 mkdir -p "$WORK/h/akam-kit-$MODEL-test1/overlay/bin"
 ln -s /etc "$WORK/h/akam-kit-$MODEL-test1/evil"
 (cd "$WORK/h" && tar -cf - akam-kit-$MODEL-test1 | xz >evil_symlink.tar.xz)
 (cd "$WORK/h" && sha256sum evil_symlink.tar.xz >SHA256SUMS)
-check "archive with an unexpected symlink: fail" rc_is 1 bash "$VERIFY" --allow-test-kit --allow-unsigned "$WORK/h/evil_symlink.tar.xz"
+check "archive with an unexpected symlink: fail" rc_is 1 bash "$VERIFY" --allow-test-kit "$WORK/h/evil_symlink.tar.xz"
 check "  ... rejected before extraction" grep -q 'unexpected archive entry' "$WORK/last.out"
 rm "$WORK/h/akam-kit-$MODEL-test1/evil"
 echo x >"$WORK/h/outside"
 (cd "$WORK/h/akam-kit-$MODEL-test1" && tar --transform 's|^outside|../outside|' -cf - ../outside 2>/dev/null | xz >../evil_dotdot.tar.xz) || true
 (cd "$WORK/h" && sha256sum evil_dotdot.tar.xz >SHA256SUMS)
-check "archive with '..' path: fail" rc_is 1 bash "$VERIFY" --allow-test-kit --allow-unsigned "$WORK/h/evil_dotdot.tar.xz"
+check "archive with '..' path: fail" rc_is 1 bash "$VERIFY" --allow-test-kit "$WORK/h/evil_dotdot.tar.xz"
 
 echo "== directory mode"
 check "extracted kit directory verifies" rc_is 0 bash "$VERIFY" --allow-test-kit "$K"
-check "  ... and says it is not authenticated" grep -q 'not authenticated' "$WORK/last.out"
+check "  ... and says it is not checked against a release SHA256SUMS" grep -q 'not checked against a release SHA256SUMS' "$WORK/last.out"
 cp -a "$K" "$WORK/kd"
 printf 'x' >>"$WORK/kd/bin/flash_tool"
 check "directory with a modified file: fail" rc_is 1 bash "$VERIFY" --allow-test-kit "$WORK/kd"
 check "--extract-to keeps the verified tree" bash -c "
-    bash '$VERIFY' --allow-test-kit --allow-unsigned --extract-to '$WORK/keep' '$WORK/t_control/out/akam-kit-$MODEL-test1.tar.xz' >/dev/null 2>&1 &&
+    bash '$VERIFY' --allow-test-kit --extract-to '$WORK/keep' '$WORK/t_control/out/akam-kit-$MODEL-test1.tar.xz' >/dev/null 2>&1 &&
     test -s '$WORK/keep/MANIFEST.txt'"
 
 echo "== supported hardware (spec addition)"
@@ -232,16 +230,16 @@ check "MANIFEST carries model=<id>; kit_format is 2" bash -c "grep -qx 'model=$M
 check "an unknown --model is refused" fails_msg 'unknown model' bash "$MAKE" --model nope-model --out "$WORK/om1"
 check "a bad --model id is refused" fails_msg 'bad model id' bash "$MAKE" --model 'Bad_Model' --out "$WORK/om2"
 check "--model builds the same kit as the default" bash -c "bash '$MAKE' --model $MODEL --out '$WORK/om3' >/dev/null 2>&1 && cmp -s '$TB' '$WORK/om3/akam-kit-$MODEL-test1.tar.xz'"
-check "--expect-model with the right model passes" rc_is 0 bash "$VERIFY" --allow-test-kit --allowed-signers "$WORK/allowed" --expect-model "$MODEL" "$TB"
+check "--expect-model with the right model passes" rc_is 0 bash "$VERIFY" --allow-test-kit --expect-model "$MODEL" "$TB"
 check "--expect-model with another model: refused, clear message" bash -c "
-    rc=0; bash '$VERIFY' --allow-test-kit --allowed-signers '$WORK/allowed' --expect-model other-model '$TB' >'$WORK/m.out' 2>&1 || rc=\$?; [ \$rc = 1 ] && grep -q 'not .other-model.: use the kit of your model' '$WORK/m.out'"
+    rc=0; bash '$VERIFY' --allow-test-kit --expect-model other-model '$TB' >'$WORK/m.out' 2>&1 || rc=\$?; [ \$rc = 1 ] && grep -q 'not .other-model.: use the kit of your model' '$WORK/m.out'"
 tamper nomodel bash -c "sed -i '/^model=/d' MANIFEST.txt && sha256sum \$(find . -type f ! -name SHA256SUMS | sort | sed 's|^\\./||') >SHA256SUMS"
 check "MANIFEST without model: fail" vt nomodel
 tamper othermodel bash -c "sed -i 's/^model=.*/model=other-model/' MANIFEST.txt && sha256sum \$(find . -type f ! -name SHA256SUMS | sort | sed 's|^\\./||') >SHA256SUMS"
 check "archive directory not matching the MANIFEST model: fail" vt othermodel
 
 check "MANIFEST without kit_grade=release: verify refuses without --allow-test-kit" bash -c "
-    rc=0; bash '$VERIFY' --allow-unsigned '$WORK/t_control/out/akam-kit-$MODEL-test1.tar.xz' >'$WORK/g.out' 2>&1 || rc=\$?; [ \$rc = 1 ] && grep -q 'not a release kit' '$WORK/g.out'"
+    rc=0; bash '$VERIFY' '$WORK/t_control/out/akam-kit-$MODEL-test1.tar.xz' >'$WORK/g.out' 2>&1 || rc=\$?; [ \$rc = 1 ] && grep -q 'not a release kit' '$WORK/g.out'"
 check "stub-built kit is graded test" grep -qx kit_grade=test "$K/MANIFEST.txt"
 # regenerate the inner SHA256SUMS after an edit (so only the semantic checks can catch it).
 resum() { # rewrite SHA256SUMS of the current directory
@@ -289,21 +287,13 @@ tamper badmode bash -c "chmod 4755 bin/flash_tool && sed -i 's|^\\(file [0-9a-f]
 check "setuid mode recorded in MANIFEST: fail" vt badmode
 
 echo "== verify options"
-check "--sig naming a missing file: fail (not 'unsigned')" bash -c "
-    rc=0; bash '$VERIFY' --allow-test-kit --allow-unsigned --sig '$WORK/nope.sig' '$TB' >'$WORK/s.out' 2>&1 || rc=\$?; [ \$rc = 1 ] && grep -q 'no such file' '$WORK/s.out'"
-check "--expect-sha256 '' is refused" rc_is 2 bash "$VERIFY" --allow-test-kit --allow-unsigned --expect-sha256 '' "$TB"
-check "--expect-sha256 with 4 digits is refused" rc_is 2 bash "$VERIFY" --allow-test-kit --allow-unsigned --expect-sha256 abcd "$TB"
-check "--expect-sha256 upper-case prefix accepted" rc_is 0 bash "$VERIFY" --allow-test-kit --allowed-signers "$WORK/allowed" \
+check "--expect-sha256 '' is refused" rc_is 2 bash "$VERIFY" --allow-test-kit --expect-sha256 '' "$TB"
+check "--expect-sha256 with 4 digits is refused" rc_is 2 bash "$VERIFY" --allow-test-kit --expect-sha256 abcd "$TB"
+check "--expect-sha256 upper-case prefix accepted" rc_is 0 bash "$VERIFY" --allow-test-kit \
     --expect-sha256 "$(sha256sum "$TB" | cut -c1-12 | tr a-f A-F)" "$TB"
 check "version with '.' and '+' verifies" bash -c "
     AKAM_KIT_VERSION='1.0+rc.1' bash '$MAKE' --out '$WORK/o8' >/dev/null 2>&1 &&
-    bash '$VERIFY' --allow-test-kit --allow-unsigned '$WORK/o8/akam-kit-$MODEL-1.0+rc.1.tar.xz' >/dev/null 2>&1"
-check "signature present, signer principal not allowed: fail" bash -c "
-    printf 'someone-else namespaces=\"akam-release\" %s\n' \"\$(cut -d' ' -f1,2 '$WORK/key.pub')\" >'$WORK/allowed_other'
-    ! bash '$VERIFY' --allow-test-kit --allowed-signers '$WORK/allowed_other' '$TB' >/dev/null 2>&1"
-check "signature present, key allowed only for another namespace: fail" bash -c "
-    printf 'akam-release namespaces=\"other\" %s\n' \"\$(cut -d' ' -f1,2 '$WORK/key.pub')\" >'$WORK/allowed_ns'
-    ! bash '$VERIFY' --allow-test-kit --allowed-signers '$WORK/allowed_ns' '$TB' >/dev/null 2>&1"
+    bash '$VERIFY' --allow-test-kit '$WORK/o8/akam-kit-$MODEL-1.0+rc.1.tar.xz' >/dev/null 2>&1"
 
 echo "== make_kit content guard and drift"
 mkdir -p "$WORK/badlic"

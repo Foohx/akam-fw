@@ -62,7 +62,6 @@ native pace_compose_test.sh
 native ptz_lease_test.sh
 native ptz_vel_test.sh
 shell preflight_test.sh
-shell publish_test.sh
 lint readme_links_test.sh
 shell reflash_ssh_test.sh
 shell release_test.sh
@@ -125,6 +124,8 @@ native wsd_test.sh
 lint on_camera_docs_test.sh
 native track_bench_test.sh
 rot2k rot2k_source_hash_test.sh
+rot2k rot2k_stubs_test.sh
 lint docs_links_test.sh
+lint local_check_env_test.sh
 lint layering_lint_test.sh
 native feature_switch_test.sh

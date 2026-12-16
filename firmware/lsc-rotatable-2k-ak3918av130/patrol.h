@@ -36,6 +36,7 @@ typedef struct {
     int64_t (*now_ms)(void);                                      /* monotonic */
     int (*idle_hold)(void);                                       /* may be NULL: 1 = the idle trigger waits (the controller still saves its home scene reference) */
     unsigned long (*travel)(void);                                /* may be NULL: steps travelled since the last calibration */
+    int (*move_since)(int pan, int tilt, int speed, unsigned *ticket, unsigned cmd_seq); /* may be NULL: like move for a patrol move, busy (1) when a manual command was accepted after cmd_seq (info.cmd_seq read at the start of the tick) */
 } a2k_patrol_ops_t;
 
 /* Loads the config (a file that does not parse is ignored, logged: the config starts empty; nothing is rewritten). Resets the run state. 0. */

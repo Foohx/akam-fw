@@ -59,11 +59,11 @@ are kept:
 
 | Key | Values | Default |
 |---|---|---|
-| `enable` | 0 or 1 | 1 |
+| `enable` | 0 or 1 | 0 (opt-in, the 1080p and the 2K) |
 | `volume` | 0 to 100 | 100 |
 | `gain` | 0 to 5 | 2 |
 | `source` | 4 or 6 | 4 |
-| `talk_enable` | 0 or 1 | 1 |
+| `talk_enable` | 0 or 1 | 0 on the 1080p, 1 on the 2K (opt-in with the speaker) |
 | `talk_duplex` | `half` or `full` | `half` |
 | `mic_enable` | 0 or 1 | 0 (opt-in, the same as the Rotatable 2K) |
 

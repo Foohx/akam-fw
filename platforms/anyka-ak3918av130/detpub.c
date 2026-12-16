@@ -27,6 +27,24 @@ void a2k_dp_set_hz(int hz)
     pthread_mutex_unlock(&g_mu);
 }
 
+static int g_person_on; /* the person inference was started (detect=1); fixed for the run */
+
+int a2k_dp_person_on(void)
+{
+    int v;
+    pthread_mutex_lock(&g_mu);
+    v = g_person_on;
+    pthread_mutex_unlock(&g_mu);
+    return v;
+}
+
+void a2k_dp_set_person_on(int on)
+{
+    pthread_mutex_lock(&g_mu);
+    g_person_on = on ? 1 : 0;
+    pthread_mutex_unlock(&g_mu);
+}
+
 void a2k_dp_set_latest(const char *json)
 {
     pthread_mutex_lock(&g_mu);

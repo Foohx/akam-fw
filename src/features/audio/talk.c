@@ -59,7 +59,7 @@ void talk_rtp(talk_t *t, const uint8_t *pkt, size_t len, int64_t now_us)
     if (rtp_in_feed(&t->rtp, pkt, len, pcm, &n, &pt) != RTP_IN_OK) return;
     if (!t->logged_start) {
         t->logged_start = 1;
-        printf("[ak_rtsp] backchannel: %s started %s\n", t->peer, codec_name(pt));
+        printf("[akamd] backchannel: %s started %s\n", t->peer, codec_name(pt));
     }
     /* The audio already queued is heard first: the speech gate stays closed
      * that much longer. */
@@ -82,10 +82,10 @@ void talk_end(talk_t *t)
     t->active = 0;
     t->ops.release(t->ops.user);
     if (t->rtp.packets)
-        printf("[ak_rtsp] backchannel: %s ended %s packets=%lu dropped=%lu lost=%lu\n",
+        printf("[akamd] backchannel: %s ended %s packets=%lu dropped=%lu lost=%lu\n",
                t->peer, codec_name(t->rtp.last_pt), t->rtp.packets, t->rtp.dropped, t->rtp.lost);
     else
-        printf("[ak_rtsp] backchannel: %s ended without audio dropped=%lu\n", t->peer, t->rtp.dropped);
+        printf("[akamd] backchannel: %s ended without audio dropped=%lu\n", t->peer, t->rtp.dropped);
 }
 
 int talk_mic_muted(const talk_t *t, int64_t now_us)

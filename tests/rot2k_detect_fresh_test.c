@@ -121,6 +121,8 @@ int main(void)
     struct a2k_detect_cfg c;
 
     a2k_detect_defaults(&c);
+    chk(c.enabled == 0, "default: person detection is off (every feature is off by default but SSH and RTSP)");
+    c.enabled = 1; /* the thread cases turn it on like akam.conf detect=1 */
     c.debug = 1;
     chk(a2k_detect_start(&c) == 0, "thread started");
     usleep(400 * 1000);

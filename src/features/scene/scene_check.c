@@ -573,6 +573,21 @@ int sc_blocks_ok(const sc_thumb_t *ref, const sc_thumb_t *cur, int min_permille)
     return c.matched;
 }
 
+const char *sc_mismatch_why(const sc_ref_t *ref, const sc_thumb_t *cur, int min_permille)
+{
+    sc_cmp_t c;
+    if (!ref || !ref->valid)
+        return "no saved view";
+    sc_compare(&ref->th, cur, min_permille, &c);
+    if (!c.peak_ok)
+        return "the best alignment is invalid (shifted beyond the tolerance, or ambiguous)";
+    if (c.matched < SC_SAME_BLOCKS_MIN)
+        return "too few detailed blocks match on their own";
+    if (c.score < min_permille - SC_MEAN_SLACK)
+        return "score too low";
+    return "no cause found";
+}
+
 int sc_decide(const sc_ref_t *ref, const sc_thumb_t *cur, int cur_mode, int min_permille, int *score)
 {
     sc_cmp_t c;
@@ -891,6 +906,9 @@ int sc_boot_check(const sc_env_t *e, const sc_cfg_t *c, uint32_t *pan, uint32_t 
         *tilt = g_ref.tilt;
         slog(e, "ptz: scene check: MATCH, score %s >= %s (boot %u of %d since the last full calibration): the head did not move, position %u/%u declared, no calibration",
              fmt3(b1, sizeof b1, score), fmt3(b2, sizeof b2, c->min_permille), g_ref.boots, SC_FULL_EVERY, (unsigned)g_ref.pan, (unsigned)g_ref.tilt);
+    } else if (v == SC_MISMATCH) { /* the verdict alone hides the cause; the score may be the floor (-1000) when no alignment is valid */
+        slog(e, "ptz: scene check: %s, %s (score %s, needs %s): calibrating", sc_verdict_name(v), sc_mismatch_why(&g_ref, &g_cur, c->min_permille),
+             fmt3(b1, sizeof b1, score), fmt3(b2, sizeof b2, c->min_permille));
     } else if (score > -1000) {
         slog(e, "ptz: scene check: %s (score %s, needs %s): calibrating", sc_verdict_name(v), fmt3(b1, sizeof b1, score),
              fmt3(b2, sizeof b2, c->min_permille));
@@ -950,6 +968,9 @@ int sc_probe_check(const sc_env_t *e, const sc_cfg_t *c, unsigned i, uint32_t *p
         *tilt = g_ref.tilt;
         slog(e, "ptz: scene probe %u: MATCH, score %s >= %s: the head did not move (seen at the offset), position %u/%u declared (boot %u of %d)", i,
              fmt3(b1, sizeof b1, score), fmt3(b2, sizeof b2, c->min_permille), (unsigned)g_ref.pan, (unsigned)g_ref.tilt, g_ref.boots, SC_FULL_EVERY);
+    } else if (v == SC_MISMATCH) {
+        slog(e, "ptz: scene probe %u: %s, %s (score %s, needs %s)", i, sc_verdict_name(v), sc_mismatch_why(&g_alt[i], &g_cur, c->min_permille), fmt3(b1, sizeof b1, score),
+             fmt3(b2, sizeof b2, c->min_permille));
     } else if (score > -1000) {
         slog(e, "ptz: scene probe %u: %s (score %s, needs %s)", i, sc_verdict_name(v), fmt3(b1, sizeof b1, score), fmt3(b2, sizeof b2, c->min_permille));
     } else {

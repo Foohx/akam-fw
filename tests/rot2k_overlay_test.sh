@@ -1930,9 +1930,9 @@ check "the shared day/night policy is compiled from platforms/anyka-ak3918, not 
 
 echo "== akamd detection thread ending (stubbed vendor calls: disable chn 16, else drain it)"
     # The ABI size asserts describe the 32-bit camera ABI: neutered for this host build, the ARM build keeps them.
- if cc -Wall -Wextra -Werror -std=gnu99 -pthread '-D_Static_assert(a,b)=' "${INC_2K[@]}" "${SHARED_INC[@]}" -o "$WORK/detect_thread" "$REPO/platforms/anyka-ak3918av130/orient.c" \
+ if cc -Wall -Wextra -Werror -std=gnu99 -pthread -DA2K_TEST_HOOKS '-D_Static_assert(a,b)=' "${INC_2K[@]}" "${SHARED_INC[@]}" -o "$WORK/detect_thread" "$REPO/platforms/anyka-ak3918av130/orient.c" \
         "$REPO/tests/rot2k_detect_thread_test.c" "$REPO/platforms/anyka-ak3918av130/detect.c" "$REPO/src/features/track/track_relay.c" "$REPO/firmware/lsc-rotatable-2k-ak3918av130/detstate.c" "$REPO/platforms/anyka-ak3918av130/detpub.c" "$REPO/src/api/api_events.c" "$REPO/firmware/lsc-rotatable-2k-ak3918av130/zones.c" "$REPO/src/net/rtsp/rtp_clock.c"; then
-        for m in ok refused stopping; do
+        for m in ok refused stopping frames none; do
             "$WORK/detect_thread" $m >"$WORK/detect_thread.$m.out" 2>&1 || true
             check "detection thread end ($m) passes" grep -q "rot2k detect thread ($m): 0 failed" "$WORK/detect_thread.$m.out"
             grep 'FAIL' "$WORK/detect_thread.$m.out" || true
@@ -2490,7 +2490,7 @@ check "scene: the dump dir is fixed (/tmp/akam_scene_dbg) in a production build:
 check "scene: the comparison module is pure (no hardware, no file or network call) and needs no libm" test -z "$(strip_c_comments "$REPO/src/features/scene/scene_check.c" | grep -E 'fopen|open\(|ioctl|socket|rename|unlink|#include <math.h>' || true)"
 check "scene: the 2K enables the person-tracking pan inversion by default (measured on the camera) and keys exist for both axes" bash -c "grep -q 'track_inv_pan = 1' '$REPO/platforms/anyka-ak3918av130/main.c' && grep -q 'track_inv_tilt = 0' '$REPO/platforms/anyka-ak3918av130/main.c' && grep -q 'track_invert_pan) lo=0 hi=1 opt=--track-invert-pan' '$REPO/firmware/lsc-rotatable-2k-ak3918av130/boot/card/akam/own_app_run.sh' && grep -q 'track_invert_tilt) lo=0 hi=1 opt=--track-invert-tilt' '$REPO/firmware/lsc-rotatable-2k-ak3918av130/boot/card/akam/own_app_run.sh'"
 check "scene: ptz_scene_check and ptz_scene_min are akam.conf keys passed to the app" bash -c "grep -q 'ptz_scene_check) lo=0 hi=1 opt=--ptz-scene-check' '$REPO/firmware/lsc-rotatable-2k-ak3918av130/boot/card/akam/own_app_run.sh' && grep -q -- '--ptz-scene-min' '$REPO/firmware/lsc-rotatable-2k-ak3918av130/boot/card/akam/own_app_run.sh'"
-check "park: the code default is 1275:80 (the closed pose, below the soft range)" bash -c "grep -q '1275, 1300, 1275, 80, 4000' '$REPO/firmware/lsc-rotatable-2k-ak3918av130/ptz_desc.c'"
+check "park: the code default is 1275:50 (the closed pose, below the soft range)" bash -c "grep -q '1275, 1300, 1275, 50, 4000' '$REPO/firmware/lsc-rotatable-2k-ak3918av130/ptz_desc.c'"
 
 echo "== net settings (akam_net.sh: hostname, Wi-Fi country/band, dead-man; stub integration; registry rows)"
 NS=$REPO/firmware/lsc-rotatable-2k-ak3918av130/boot/card/akam/akam_net.sh

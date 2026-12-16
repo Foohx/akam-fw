@@ -37,7 +37,7 @@ For developers and tinkerers. To just install Akam, use the `akam` program ([ins
     ├── dropbear/                 # Dropbear SSH build and options
     ├── flash_scripts/            # flash, restore, reflash over SSH, start_rtsp.sh
     ├── hw_tests/                 # akam_hwcheck.sh, ONVIF check, stock capture tools
-    ├── release/                  # kit, signing, release scripts and notes template
+    ├── release/                  # kit, release scripts (releases are built by CI, see tools/release/README.md)
     ├── sd/                       # microSD preparation (Linux)
     └── wizard/                   # libraries of the bash wizard, a fake camera for tests
 ```
@@ -64,7 +64,7 @@ tracking work in progress in those files.
 | Dropbear 2026.94 | Static SSH server, ed25519 keys only | `tools/dropbear/` |
 | Camera scripts | SSH start, lockdown, hostname, password, debug, ONVIF, NTP, MQTT, Wi-Fi supervisor | `firmware/lsc-indoor-1080p-ak3918/overlay/` (and `src/scripts/` for the shared ones) |
 | Image builder | Patches **your own** APP dump, repacks, pads to 5 242 880 bytes | `firmware/lsc-indoor-1080p-ak3918/image/build_image.sh`, `firmware/lsc-indoor-1080p-ak3918/image/assemble_from_kit.sh` |
-| Release kit | Prebuilt Akam binaries and scripts, signed | `tools/release/` ([kit](manual/kit.md)) |
+| Release kit | Prebuilt Akam binaries and scripts, checked against `SHA256SUMS` | `tools/release/` ([kit](manual/kit.md)) |
 
 ## Build from source
 
@@ -121,11 +121,11 @@ camera, the other one stays untouched.
    (the bound file is what `/proc/<pid>/exe` shows; if the hash is the old one the restart did not pick it up). Then
    `./akam video show` and `ssh root@<camera-ip> 'cat /tmp/akam_wrapper.log; logread | grep -i "\[video\]"'`
    (the log line `[video] settings: ... qp=28..43` proves the new binary runs).
-5. Set the QP, for example `./akam video minqp 22 maxqp 40` (bash wizard only; the Go program's `video` has no `minqp` or `maxqp` for the 1080p) (answer yes to the restart), then capture 20 s with
+5. Set the QP, for example `./akam video minqp 22 maxqp 40` (answer yes to the restart), then capture 20 s with
    `ffmpeg -rtsp_transport tcp -i rtsp://<camera-ip>:554/ -t 20 -c copy after.mkv` and compare with
    `tools/video_quality.sh before.mkv` / `after.mkv` (capture `before.mkv` first, same scene).
 6. Rollback, any of these (each is enough):
-   - back to the defaults: `./akam video minqp 28 maxqp 43` (bash wizard) (or `ssh root@<camera-ip> rm /etc/config/akam/video`, then restart);
+   - back to the defaults: `./akam video minqp 28 maxqp 43` (or `ssh root@<camera-ip> rm /etc/config/akam/video`, then restart);
    - old binary: a plain `umount /usr/bin/akamd` fails ("busy") while akamd runs from it, so detach lazily and then kill,
      the wrapper starts the flashed binary: `ssh root@<camera-ip> 'umount -l /usr/bin/akamd; for p in $(pidof akamd); do grep -qa akam_klog /proc/$p/cmdline || kill $p; done'`,
      then check `mount | grep -c akamd` prints 0 (repeat the `umount -l` while it does not) and the hash of `/proc/<pid>/exe` is the flashed one;

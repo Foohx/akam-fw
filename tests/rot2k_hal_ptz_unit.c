@@ -336,8 +336,8 @@ static void test_desc(void)
     CHECK(!strcmp(d.dev, "/dev/tymotor") && d.dir[HAL_PTZ_UP] == 0 && d.dir[HAL_PTZ_RIGHT] == 2 && d.dir[HAL_PTZ_DOWN] == 4 && d.dir[HAL_PTZ_LEFT] == 6,
           "the 2K descriptor: /dev/tymotor, up 0, right 2, down 4, left 6");
     CHECK(d.pan_min == 300 && d.pan_max == 3650 && d.tilt_min == 300 && d.tilt_max == 2100 && d.pan_home == 1275 && d.tilt_home == 1300 &&
-          d.pan_park == 1275 && d.tilt_park == 80 && d.pan_step_max == 4000 && d.tilt_step_max == 2160 && d.speed == 3,
-          "measured defaults: pan 300..3650, tilt 300..2100, home 1275/1300, park 1275/80 (the closed pose, below the soft range), step_max 4000/2160, speed 3");
+          d.pan_park == 1275 && d.tilt_park == 50 && d.pan_step_max == 4000 && d.tilt_step_max == 2160 && d.speed == 3,
+          "measured defaults: pan 300..3650, tilt 300..2100, home 1275/1300, park 1275/50 (the closed pose, below the soft range), step_max 4000/2160, speed 3");
     {
         struct ptzs_conf c;
         ptzs_conf_defaults(&c);
@@ -348,9 +348,9 @@ static void test_desc(void)
     p = mk("pan_min=400\ntilt_max=1700\nspeed=4\n");
     CHECK(p && hal_ptz_desc(p)->pan_min == 400 && hal_ptz_desc(p)->tilt_max == 1700 && hal_ptz_desc(p)->speed == 4 && hal_ptz_desc(p)->pan_max == 3650,
           "ptz.conf overrides the descriptor, the rest stays");
-    CHECK(hal_ptz_desc(p)->tilt_park == 80, "the default park (1275/80, the closed pose) lies below the soft range and stays (only a park may)");
+    CHECK(hal_ptz_desc(p)->tilt_park == 50, "the default park (1275/50, the closed pose) lies below the soft range and stays (only a park may)");
     p = mk("tilt_min=400\n");
-    CHECK(p && hal_ptz_desc(p)->tilt_park == 80, "a park below the soft range stays whatever the soft minimum is");
+    CHECK(p && hal_ptz_desc(p)->tilt_park == 50, "a park below the soft range stays whatever the soft minimum is");
     {
         hal_ptz_desc_t dd = a2k_ptz_desc;
         dd.tilt_park = 10;
@@ -385,12 +385,12 @@ static void test_calibration(void)
     CHECK(M.cmds[0] == 4 && M.cmds[1] == 4 && M.cmds[2] == 6, "tilt DOWN (4), tilt DOWN again (the real travel is longer than the declared maximum), then pan LEFT (6)");
     CHECK(M.bad_cmd == 0 && (M.dirs & ~((1u << 0) | (1u << 2) | (1u << 4) | (1u << 6))) == 0, "only the four single-axis commands 0 2 4 6 are ever sent (never 9, 10, 12)");
     CHECK(M.ninit1 == 4 && M.ninit2 == 4, "four inits: stock frame, tilt re-declared, approach frame, final frame");
-    CHECK(M.last_lim[1] == 3351 && M.last_lim[2] == 2021 && M.last_ipos[0] == 976 && M.last_ipos[1] == 1221,
-          "final frame: driver limits = pan soft range / tilt park floor..soft max {3351,2021}, counters = home - (min - 1) = 976/1221 (the tilt frame reaches down to the closed pose, 80)");
+    CHECK(M.last_lim[1] == 3351 && M.last_lim[2] == 2051 && M.last_ipos[0] == 976 && M.last_ipos[1] == 1251,
+          "final frame: driver limits = pan soft range / tilt park floor..soft max {3351,2051}, counters = home - (min - 1) = 976/1251 (the tilt frame reaches down to the closed pose, 50)");
     CHECK(near_mech(1275, 1300, 12), "the camera is at home (mechanically)");
     CHECK(hal_ptz_state(p) == HAL_PTZ_HOME && pos_is(p, 1275, 1300, 0), "state home, position 1275/1300");
     CHECK(strstr(M.log, "calibrating") && strstr(M.log, "calibrated, at home"), "logged");
-    CHECK(!strcmp(get_file("/tmp/akam_ptz.frame"), "pan_min=300 pan_max=3650 tilt_min=80 tilt_max=2100\n"), "the frame file is written (the tilt frame starts at the park floor 80)");
+    CHECK(!strcmp(get_file("/tmp/akam_ptz.frame"), "pan_min=300 pan_max=3650 tilt_min=50 tilt_max=2100\n"), "the frame file is written (the tilt frame starts at the park floor 50)");
     CHECK(writes_of(POSF) == 0 && !strcmp(get_file(POSF), ""), "no ptz.pos on the flash: the position lives in RAM, not one write for the calibration");
     {
         unsigned long g = M.grind;
@@ -429,7 +429,7 @@ static void test_skip_and_off(void)
     put_file(POSF, "pan=2000 tilt=900\n");
     p = mk(NULL);
     CHECK(hal_ptz_start(p, HAL_PTZ_CAL_AUTO) == 0, "start ok");
-    CHECK(M.ninit1 == 4 && M.nmove > 0 && M.last_lim[1] == 3351 && M.last_ipos[0] == 1275 - 299 && M.last_ipos[1] == 1300 - 79,
+    CHECK(M.ninit1 == 4 && M.nmove > 0 && M.last_lim[1] == 3351 && M.last_ipos[0] == 1275 - 299 && M.last_ipos[1] == 1300 - 49,
           "the calibration runs (4 inits), the final frame is declared at HOME, not at the saved position");
     CHECK(pos_is(p, 1275, 1300, 0) && hal_ptz_state(p) == HAL_PTZ_HOME && near_mech(1275, 1300, 15), "calibrated at home");
     CHECK(strstr(M.log, "home view is not proven") != NULL, "logged");
@@ -497,7 +497,7 @@ static void test_motion(void)
     uint32_t a, b;
     printf("== park / home\n");
     p = booted(1275, 1300);
-    CHECK(p && hal_ptz_park(p) == 0 && hal_ptz_state(p) == HAL_PTZ_PARKED && pos_is(p, 1275, 80, 4) && near_mech(1275, 80, 14), "park: pan home, tilt at the closed pose 80 (below the soft min 300), state parked");
+    CHECK(p && hal_ptz_park(p) == 0 && hal_ptz_state(p) == HAL_PTZ_PARKED && pos_is(p, 1275, 50, 4) && near_mech(1275, 50, 14), "park: pan home, tilt at the closed pose 50 (below the soft min 300), state parked");
     CHECK(hal_ptz_home(p) == 0 && hal_ptz_state(p) == HAL_PTZ_HOME && pos_is(p, 1275, 1300, 4), "home: state home");
     {
         hal_ptz_desc_t d = a2k_ptz_desc;
@@ -706,7 +706,7 @@ static void test_thread(void)
     /* park / home toggle and privacy */
     CHECK(a2k_ptz_toggle_park() == 0 && wait_state(HAL_PTZ_PARKED, 5000) && a2k_ptz_privacy_active(), "toggle at home: parked, privacy active (video withheld)");
     a2k_ptz_info(&i);
-    CHECK(i.pan >= 1270 && i.pan <= 1280 && i.tilt >= 75 && i.tilt <= 90, "parked at pan home, tilt 80 (the closed pose)");
+    CHECK(i.pan >= 1270 && i.pan <= 1280 && i.tilt >= 45 && i.tilt <= 60, "parked at pan home, tilt 50 (the closed pose)");
     CHECK(a2k_ptz_toggle_park() == 0 && wait_state(HAL_PTZ_HOME, 5000) && !a2k_ptz_privacy_active(), "toggle when parked: home, privacy off");
     CHECK(g_nnotify >= 6 && !strcmp(a2k_ptz_state_name(g_notified.state), "home"), "the state changes were notified");
 
@@ -1661,6 +1661,17 @@ static int pc_move(int pan, int tilt, int speed, unsigned *ticket)
         return a2k_ptz_patrol_goto(pan, tilt, speed, ticket);
     return a2k_ptz_goto(pan, tilt, speed) == 0 ? 0 : -1;
 }
+/* pc_inject: a PARK command is accepted and completes between the patrol tick's decision and its move (the tick thread was descheduled): what a loaded host does at random */
+static int pc_inject;
+static int pc_move_since(int pan, int tilt, int speed, unsigned *ticket, unsigned cmd_seq)
+{
+    if (pc_inject) {
+        pc_inject = 0;
+        (void)a2k_ptz_command(A2K_PTZ_PARK);
+        (void)wait_state(HAL_PTZ_PARKED, 5000);
+    }
+    return a2k_ptz_patrol_goto_since(pan, tilt, speed, ticket, cmd_seq);
+}
 static void pc_event(const char *type, const char *json)
 {
     pthread_mutex_lock(&pc_mu);
@@ -1716,7 +1727,7 @@ static int pc_ticket_done(unsigned tk, int *rc, int ms)
 
 static void test_patrol_controller(void)
 {
-    static const a2k_patrol_ops_t POPS = { a2k_ptz_info, pc_limits, pc_move, a2k_ptz_patrol_result, a2k_ptz_patrol_cancel, a2k_ptz_privacy_active, pc_event, pc_load, pc_save, pc_now, a2k_ptz_scene_pending, a2k_ptz_travel };
+    static const a2k_patrol_ops_t POPS = { a2k_ptz_info, pc_limits, pc_move, a2k_ptz_patrol_result, a2k_ptz_patrol_cancel, a2k_ptz_privacy_active, pc_event, pc_load, pc_save, pc_now, a2k_ptz_scene_pending, a2k_ptz_travel, pc_move_since };
     a2k_ptz_cfg_t c;
     unsigned tk = 0, tk2 = 0;
     int rc = -1, smin = 0, smax = 0, sdef = 0, n;
@@ -1743,8 +1754,8 @@ static void test_patrol_controller(void)
     pc_hook_n = 0;
     {
         int pp = 0, pt = 0;
-        CHECK(a2k_ptz_park(&pp, &pt) == 0 && pp == 1275 && pt == 80, "the controller reports the park position");
-        CHECK(a2k_ptz_patrol_goto(1275, 80, 3, &tk) == -1 && a2k_ptz_patrol_goto(1288, 92, 3, &tk) == -1 && a2k_ptz_patrol_goto(1291, 300, 3, &tk) == 0, "a patrol move to the park position (below the soft range: refused) is refused, the soft minimum 300 is an ordinary target now");
+        CHECK(a2k_ptz_park(&pp, &pt) == 0 && pp == 1275 && pt == 50, "the controller reports the park position");
+        CHECK(a2k_ptz_patrol_goto(1275, 50, 3, &tk) == -1 && a2k_ptz_patrol_goto(1288, 92, 3, &tk) == -1 && a2k_ptz_patrol_goto(1291, 300, 3, &tk) == 0, "a patrol move to the park position (below the soft range: refused) is refused, the soft minimum 300 is an ordinary target now");
         CHECK(pc_ticket_done(tk, &rc, 5000), "(it ran)");
         pc_hook_n = 0;
         /* Race-free: the head is MOVED (away from home) before the call, so waiting for the state MOVED proves nothing and, on a loaded host, the
@@ -1843,6 +1854,17 @@ static void test_patrol_controller(void)
     CHECK(a2k_ptz_command(A2K_PTZ_PARK) == 0 && pc_wait_patrol("idle", 2000) && pc_has("\"reason\":\"park\""), "the park command stops it (reason park)");
     CHECK(wait_state(HAL_PTZ_PARKED, 5000), "...and the head parks");
     CHECK(a2k_ptz_command(A2K_PTZ_HOME) == 0 && wait_state(HAL_PTZ_HOME, 5000), "(home)");
+    /* the race behind the former flaky failure of the check above: the park is accepted and completes after the patrol tick decided to move: that move must be refused, the head stays parked */
+    pc_inject = 1;
+    CHECK(a2k_patrol_start_route("yard") == PP_OK, "start with a park slipping in before the first move");
+    CHECK(wait_state(HAL_PTZ_PARKED, 5000) && pc_wait_patrol("idle", 2000), "the park wins: the patrol is stopped");
+    usleep(400000);
+    {
+        a2k_ptz_info_t ri;
+        a2k_ptz_info(&ri);
+        CHECK(ri.state == HAL_PTZ_PARKED && !pc_inject, "the late patrol move did not take the head out of the park");
+    }
+    CHECK(a2k_ptz_command(A2K_PTZ_HOME) == 0 && wait_state(HAL_PTZ_HOME, 5000), "(home again)");
     CHECK(a2k_patrol_start_route("yard") == PP_OK && pc_wait_patrol("running", 500), "start once more");
     usleep(300000);
     {
@@ -1867,7 +1889,7 @@ static int g_boot_parked;
 static int bp_hook(uint32_t *pan, uint32_t *tilt)
 {
     *pan = 1275;
-    *tilt = 80;
+    *tilt = 50;
     return g_boot_parked;
 }
 
@@ -1879,18 +1901,18 @@ static void test_park_closed(void)
     char err[96] = "";
     unsigned long g, st0, st1;
     printf("== park: the closed pose, the margin to the stop, the boot after a park, the bounded re-home\n");
-    /* park from home: below the soft range (300), 80 steps above the stop, not one step against it; home again; the soft range still holds for everything else */
+    /* park from home: below the soft range (300), 50 steps above the stop, not one step against it; home again; the soft range still holds for everything else */
     p = booted(1275, 1300);
     g = M.grind;
-    CHECK(p && hal_ptz_park(p) == 0 && hal_ptz_state(p) == HAL_PTZ_PARKED && near_mech(1275, 80, 4) && pos_is(p, 1275, 80, 3), "park goes to 1275/80: tilt below the soft minimum 300, 80 steps above the bottom stop");
-    CHECK(M.grind == g && M.mech[1] > 50, "...without a single step against the stop (no stall, no grinding)");
-    CHECK(hal_ptz_goto(p, 1275, 200) == HAL_PTZ_EREFUSED && near_mech(1275, 80, 4), "a goto below the soft range is refused even while parked (only park may go there)");
-    CHECK(hal_ptz_nudge(p, 0, -100) == 0 && M.grind == g && M.mech[1] >= 79, "a nudge down from the closed pose does not go lower");
-    CHECK(hal_ptz_park(p) == 0 && M.grind == g && near_mech(1275, 80, 4), "park again while parked: stays, no stall");
+    CHECK(p && hal_ptz_park(p) == 0 && hal_ptz_state(p) == HAL_PTZ_PARKED && near_mech(1275, 50, 4) && pos_is(p, 1275, 50, 3), "park goes to 1275/50: tilt below the soft minimum 300, 50 steps above the bottom stop");
+    CHECK(M.grind == g && M.mech[1] > 20, "...without a single step against the stop (no stall, no grinding)");
+    CHECK(hal_ptz_goto(p, 1275, 200) == HAL_PTZ_EREFUSED && near_mech(1275, 50, 4), "a goto below the soft range is refused even while parked (only park may go there)");
+    CHECK(hal_ptz_nudge(p, 0, -100) == 0 && M.grind == g && M.mech[1] >= 49, "a nudge down from the closed pose does not go lower");
+    CHECK(hal_ptz_park(p) == 0 && M.grind == g && near_mech(1275, 50, 4), "park again while parked: stays, no stall");
     CHECK(hal_ptz_home(p) == 0 && hal_ptz_state(p) == HAL_PTZ_HOME && pos_is(p, 1275, 1300, 4) && M.grind == g, "open: back to home 1275/1300, trusted, no stall");
     CHECK(hal_ptz_goto(p, 1275, 299) == HAL_PTZ_EREFUSED && hal_ptz_goto(p, 1275, 300) == 0 && near_mech(1275, 300, 5) && M.grind == g, "the soft range of every other motion is unchanged: 299 refused, 300 reached");
     CHECK(hal_ptz_nudge(p, 0, -900) == 0 && M.mech[1] >= 296 && hal_ptz_step(p, HAL_PTZ_DOWN) == HAL_PTZ_EREFUSED && M.mech[1] >= 296 && M.grind == g, "a nudge down stops at the soft minimum 300, a step down from it is refused (nothing moves)");
-    CHECK(hal_ptz_park(p) == 0 && near_mech(1275, 80, 4) && hal_ptz_home(p) == 0 && near_mech(1275, 1300, 4) && M.grind == g, "park from the soft minimum and back");
+    CHECK(hal_ptz_park(p) == 0 && near_mech(1275, 50, 4) && hal_ptz_home(p) == 0 && near_mech(1275, 1300, 4) && M.grind == g, "park from the soft minimum and back");
     /* ten park / open cycles: the counters stay equal to the mechanics (no step lost, the position stays trusted) */
     for (int k = 0; k < 10; k++)
         if (hal_ptz_park(p) || hal_ptz_home(p))
@@ -1906,10 +1928,10 @@ static void test_park_closed(void)
     /* the boot after a park: declared at the park pose, no calibration, no stall; a different configured park falls back to the usual start */
     bo.boot_pose = bp_hook;
     g_boot_parked = 1;
-    reset(1275, 80);
+    reset(1275, 50);
     d = a2k_ptz_desc;
     p = hal_ptz_new(&d, &bo, NULL, err, sizeof err);
-    CHECK(p && hal_ptz_start(p, HAL_PTZ_CAL_AUTO) == 0 && M.nmove == 0 && M.grind == 0 && hal_ptz_state(p) == HAL_PTZ_PARKED && pos_is(p, 1275, 80, 0) && strstr(M.log, "last left parked"),
+    CHECK(p && hal_ptz_start(p, HAL_PTZ_CAL_AUTO) == 0 && M.nmove == 0 && M.grind == 0 && hal_ptz_state(p) == HAL_PTZ_PARKED && pos_is(p, 1275, 50, 0) && strstr(M.log, "last left parked"),
           "boot after a park: position declared, no motor command at all, no calibration, state parked");
     CHECK(hal_ptz_home(p) == 0 && near_mech(1275, 1300, 4) && M.grind == 0 && hal_ptz_verify_pos(p) == 0, "...and the first open goes home from the closed pose, trusted");
     d.tilt_park = 300;
@@ -1986,8 +2008,8 @@ static void test_park_controller(void)
     CHECK(cf == 1 && est > 0 && file_writes(SP) == 0, "counters: one full calibration, estimated skipped steps > 0; no park record written by a boot");
     CHECK(a2k_ptz_toggle_park() == 0 && wait_state(HAL_PTZ_PARKED, 5000) && a2k_ptz_privacy_active(), "long press at home: parked, video withheld");
     a2k_ptz_info(&i);
-    CHECK(i.tilt >= 77 && i.tilt <= 83 && near_mech(1275, 80, 5) && M.grind == grind0, "the lens is at the closed pose (tilt 80), not against the stop");
-    CHECK(file_writes(SP) == 1 && !strncmp(get_file(SP), "parked 1275 80", 14), "one record written: parked 1275 80");
+    CHECK(i.tilt >= 47 && i.tilt <= 53 && near_mech(1275, 50, 5) && M.grind == grind0, "the lens is at the closed pose (tilt 50), not against the stop");
+    CHECK(file_writes(SP) == 1 && !strncmp(get_file(SP), "parked 1275 50", 14), "one record written: parked 1275 50");
     CHECK(a2k_ptz_command(A2K_PTZ_PARK) == 0 && usleep(300000) == 0 && file_writes(SP) == 1, "parking again writes nothing");
     /* a toggle while the head is moving: the open is interrupted, the next long press parks again, ends parked, no stall */
     set_gate(1);
@@ -1996,9 +2018,9 @@ static void test_park_controller(void)
     CHECK(i.state == HAL_PTZ_MOVED && file_writes(SP) == 2 && !strncmp(get_file(SP), "open", 4), "while moving: state moved; the record already says open (before the head left)");
     CHECK(a2k_ptz_toggle_park() == 0, "a long press while moving is accepted (it replaces the running move)");
     set_gate(0);
-    CHECK(wait_state(HAL_PTZ_PARKED, 8000) && near_mech(1275, 80, 5) && M.grind == grind0, "...and ends parked at the closed pose, no stall");
+    CHECK(wait_state(HAL_PTZ_PARKED, 8000) && near_mech(1275, 50, 5) && M.grind == grind0, "...and ends parked at the closed pose, no stall");
     usleep(100000);
-    CHECK(file_writes(SP) == 3 && !strncmp(get_file(SP), "parked 1275 80", 14), "the record says parked again (3 writes in all: park, open, park)");
+    CHECK(file_writes(SP) == 3 && !strncmp(get_file(SP), "parked 1275 50", 14), "the record says parked again (3 writes in all: park, open, park)");
     CHECK(a2k_ptz_nudge(0, -50) < 0, "a manual move while parked is refused");
     CHECK(a2k_ptz_toggle_park() == 0 && wait_state(HAL_PTZ_HOME, 8000) && near_mech(1275, 1300, 6) && !a2k_ptz_privacy_active(), "long press again: back home, privacy off");
     CHECK(file_writes(SP) == 4 && !strncmp(get_file(SP), "open", 4), "the record says open (written before the head left)");
@@ -2006,7 +2028,7 @@ static void test_park_controller(void)
     snprintf(rec, sizeof rec, "%s", get_file(SP));
     a2k_ptz_stop();
     /* power cycle: the driver and the files are gone, the record stays; the head is where it was left */
-    reset(1275, 80);
+    reset(1275, 50);
     put_file(SP, rec);
     CHECK(a2k_ptz_start(&c) == 0 && wait_state(HAL_PTZ_PARKED, 5000) && M.nmove == 0 && M.grind == 0 && file_writes(SP) == 0, "boot after a park: parked at once, no motor command, no calibration, no write");
     a2k_ptz_stall_info(&est, &cf, &cs, &rh);

@@ -69,8 +69,6 @@ int a2k_stream_publish(a2k_stream_t *s, const uint8_t *data, size_t len);
  * frames were overwritten before the client took them; the cursor then jumps to the oldest frame still held. */
 a2k_frame_t *a2k_stream_next(a2k_stream_t *s, uint64_t *cursor, int *lost);
 void a2k_frame_unref(a2k_stream_t *s, a2k_frame_t *f);
-/* Sequence number of the newest keyframe still in the ring, 1 and *seq set; 0 when there is none. */
-int a2k_stream_latest_key(a2k_stream_t *s, uint64_t *seq);
 uint64_t a2k_stream_head(a2k_stream_t *s);
 
 /* Where a client joining at now_us starts: 1 and *cursor = the newest keyframe when it is at most max_age_us old

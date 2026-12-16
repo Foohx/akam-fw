@@ -539,7 +539,7 @@ int main(int argc, char **argv)
     a2k_image_cfg_t img;
     a2k_vid_t base[A2K_VID_STREAMS];
     char keys[260], audit[260], setf[260], netdir[260], netreq[260], cfgdir[260], cfgreq[260], vidf[260], line[128], bpath[260], mpath[260];
-    int i, fast = 0;
+    int i, fast = 0, person = 1;
     if (argc < 2)
         return 2;
     snprintf(g_dir, sizeof g_dir, "%s", argv[1]);
@@ -548,7 +548,9 @@ int main(int argc, char **argv)
     for (i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--no-clock")) g_noclock = 1;
         else if (!strcmp(argv[i], "--fast")) fast = 1;
+        else if (!strcmp(argv[i], "--no-person")) person = 0; /* akam.conf detect=0, the default of the camera */
     }
+    a2k_dp_set_person_on(person);
     snprintf(keys, sizeof keys, "%s/api_keys", g_dir);
     snprintf(audit, sizeof audit, "%s/audit", g_dir);
     snprintf(setf, sizeof setf, "%s/settings", g_dir);
@@ -579,7 +581,7 @@ int main(int argc, char **argv)
     sc.image = &img;
     snprintf(g_pcfg, sizeof g_pcfg, "%s/ptz_patrol", g_dir);
     {
-        static const a2k_patrol_ops_t pops = { p_info, p_limits, p_move, p_result, p_cancel, p_privacy, a2k_api_event, p_load, p_save, pnow, NULL, NULL };
+        static const a2k_patrol_ops_t pops = { p_info, p_limits, p_move, p_result, p_cancel, p_privacy, a2k_api_event, p_load, p_save, pnow, NULL, NULL, NULL };
         a2k_patrol_init(&pops);
         a2k_patrol_test_set_min_idle(1); /* the real minimum is 30 s */
         if (a2k_patrol_thread_start() != 0)

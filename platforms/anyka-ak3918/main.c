@@ -109,7 +109,7 @@ static int open_isp_vi_devices(void)
         perror("open_isp_vi_devices");
         return -1;
     }
-    printf("[ak_rtsp] ISP/VI devices opened\n");
+    printf("[akamd] ISP/VI devices opened\n");
     return 0;
 }
 
@@ -123,7 +123,7 @@ static int open_venc_devices(void)
         perror("open_venc_devices");
         return -1;
     }
-    printf("[ak_rtsp] VENC devices opened\n");
+    printf("[akamd] VENC devices opened\n");
     return 0;
 }
 
@@ -221,7 +221,8 @@ int main(int argc, char **argv)
         return ak1080_api_key_main(argc - 2, argv + 2);
 
     /* The speaker engine is shared with the 2K: it is told here where its node and its files are (before anything touches it). */
-    audio_out_setup("/dev/pcmC0D0p", "/etc/config/akam", 1);
+    audio_out_setup("/dev/pcmC0D0p", "/etc/config/akam", 0); /* speaker and talk are opt-in like every feature but SSH and RTSP (options screen, akam audio on, or the API) */
+    audio_out_setup_talk(0);
 
     /* Before any thread exists: the credentials state (htdigest db + failure limiter) and the plain-credential
      * store are shared by the RTSP loop and the ONVIF HTTP thread, so both are set up once, here. */
@@ -314,9 +315,9 @@ int main(int argc, char **argv)
     if (venc_activate()          < 0) goto err;
 
     night_start();  /* needs AE samples flowing, so start after ae_start() */
-    /* Motion detection (motion.h): on by default (motion.enabled 0 makes its thread sleep); reads the TD channel, so after the capture started. */
+    /* Motion detection (motion.h): off by default (motion.enabled 0 makes its thread sleep, motion.enabled 1 wakes it); reads the TD channel, so after the capture started. */
     ak1080_motion_init(&ak1080_motion_hw_cam, NULL);
-    if (ak1080_motion_start() != 0) printf("[ak_rtsp] motion: thread not started (non-fatal)\n");
+    if (ak1080_motion_start() != 0) printf("[akamd] motion: thread not started (non-fatal)\n");
     control_apply_saved_isp();  /* saved picture settings; the ISP and AE run now */
 
     /* Non-fatal: video streaming must keep working even if mic capture
@@ -324,12 +325,12 @@ int main(int argc, char **argv)
      * anyka_ipc could still be holding it in some future scenario we
      * haven't hit yet). */
     if (audio_start() < 0)
-        printf("[ak_rtsp] audio: init failed, continuing video-only\n");
+        printf("[akamd] audio: init failed, continuing video-only\n");
 
     /* Grab-then-exit: DQBUF blocks (O_NONBLOCK temporarily cleared in
      * vi_grab_sub_frame) until the first sub channel frame arrives. */
     if (grab_then_exit) {
-        printf("[ak_rtsp] grab-then-exit: waiting for first sub channel frame...\n");
+        printf("[akamd] grab-then-exit: waiting for first sub channel frame...\n");
         vi_grab_sub_frame(grab_then_exit);
         close_devices();
         return 0;
@@ -361,7 +362,7 @@ int main(int argc, char **argv)
         if (fl >= 0) fcntl(server_fd, F_SETFL, fl | O_NONBLOCK);
     }
     rtsp_set_listen_fd(server_fd);
-    printf("[ak_rtsp] Listening on port %d...\n", RTSP_SERVER_PORT);
+    printf("[akamd] Listening on port %d...\n", RTSP_SERVER_PORT);
     rtsp_auth_tick(true);
     ledsys_boot_done();
     swdog_beat(SWDOG_BEAT_MAIN);
@@ -373,7 +374,7 @@ int main(int argc, char **argv)
     {
         char ostate[ONVIF_STATE_MAX];
         onvif_svc_reload(ostate, sizeof(ostate));
-        printf("[ak_rtsp] onvif.state=%s\n", ostate);
+        printf("[akamd] onvif.state=%s\n", ostate);
     }
 
     /* MQTT is opt-in too (/etc/config/akam/mqtt): same rule, started after the stream is up. Off: no thread, no
@@ -382,13 +383,13 @@ int main(int argc, char **argv)
         char mstate[MQTT_STATE_MAX];
         mqtt_svc_set_ops(&mqtt_ops_camera);
         mqtt_svc_reload(mstate, sizeof(mstate));
-        printf("[ak_rtsp] mqtt.state=%s\n", mstate);
+        printf("[akamd] mqtt.state=%s\n", mstate);
     }
 
     /* The signed control API (port 8092) is opt-in as well: the thread only listens while an API key exists (akamd --api-key new). It is
      * started last, after the stream, and never touches the video path; a failure is logged and the camera goes on without it. */
     if (ak1080_api_start(A2K_API_PORT, 0, NULL) != 0)
-        printf("[ak_rtsp] api: not running\n");
+        printf("[akamd] api: not running\n");
 
     for (;;) {
         swdog_beat(SWDOG_BEAT_MAIN);

@@ -3,7 +3,7 @@
 This page describes the **LSC Indoor 1080p** (APP partition replaced by `akamd`). The 2K, in short: the same `akamd` core runs from the
 **appfs** partition (`mtd3`), which is the stock appfs with one boot branch changed and the Akam payload added under `/appfs/akam`; the
 vendor libraries and drivers of the camera (ISP, NPU, motor, audio) stay in place and `akamd` loads them at run time, so a 2K image is
-assembled on your computer from your own `mtd3.bin` backup plus the signed kit. The Akam SD card is read before any Akam code and
+assembled on your computer from your own `mtd3.bin` backup plus the kit (checked against its `SHA256SUMS`). The Akam SD card is read before any Akam code and
 overrides the flash (first install, rescue). Settings live in small files in `/config/akam` (jffs2, kept across updates). Details:
 [card-less appfs](porting/lsc-rotatable-2k/cardless-appfs.md) and [on the camera](porting/lsc-rotatable-2k/on-camera.md).
 

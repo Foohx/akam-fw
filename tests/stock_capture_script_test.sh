@@ -406,7 +406,6 @@ wait_for() { # FILE REGEX [HALF-SECONDS]
     return 1
 }
 newest_run() { find "$R/tmp/sd/stock_capture" -maxdepth 1 -name "run*" -type d | sort | tail -n 1; }
-wait_state_gone() { for _ in $(seq 1 80); do [ -e "$STATE/active" ] || return 0; sleep 0.5; done; return 1; }
 mounts_ok() { diff "$WORK/mounts.initial" "$R/proc/mounts" >/dev/null; }
 
 runscript note "nothing runs"; rc=$?

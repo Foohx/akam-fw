@@ -95,7 +95,7 @@ never stops the camera from streaming. Values are digits or the listed words. Th
 | `audio` | 0, 1 (0) | add a microphone track to both streams |
 | `onvif`, `onvif_port` | 0, 1 (0); 1024..65535 (8000) | ONVIF |
 | `track` | 0, 1 (0) | person tracking with the motor |
-| `detect` | 0, 1 (1) | person detection on the NPU |
+| `detect` | 0, 1 (0) | person detection on the NPU (off: no NPU, no model; the picture channel for the scene check and the motion detection runs anyway) |
 | `night`, `ir_led` | auto, day, night; auto, off | day/night mode, IR LEDs |
 | `led` | auto, on, off (on) | the front LED |
 
@@ -187,12 +187,12 @@ after two seconds. Home Assistant has no speaker entities on the 2K yet.
 
 ### Motion detection and the search for a lost person
 
-`motion.enabled` (on by default) watches the picture on a coarse grid and gives the read-only rows, always in the picture you see (whatever `image.flip` / `image.mirror` / `image.ceiling` say):
+`motion.enabled` (off by default, enabled when the image is prepared or through the API; it reads the picture channel, which runs anyway for the scene check and needs neither `detect=1` nor the NPU; with `ptz_scene_check=0` and `detect=0` set `motion=1` in `akam.conf` so the channel starts) watches the picture on a coarse grid and gives the read-only rows, always in the picture you see (whatever `image.flip` / `image.mirror` / `image.ceiling` say):
 `motion.active`; **where** the motion is, seen from the centre of the view: `motion.angle` (0 to 359 degrees, 0 = up, 90 = right, 180 = down, 270 = left, clockwise; -1 at the centre) and `motion.dist` (0 = centre,
 100 = the border); **where it goes**: `motion.heading` (same angles, -1 when it does not move) and `motion.dir` in 8 directions (`up`, `up-right`, `right`, `down-right`, `down`, `down-left`, `left`, `up-left`, `none`);
 `motion.x` / `motion.y` (percent) and `motion.source`; `motion.sensitivity` is 1 to 10 (5). The angles are true angles of a 16:9 picture (the top-right corner is about 60 degrees, not 45). With MQTT, Home
-Assistant gets a **Motion** binary sensor and the sensors **Motion direction**, **Motion heading**, **Motion angle** and **Motion distance** (unknown while nothing moves). The assistant asks about motion detection at the
-end of the optional services questions of the SD card setup. It costs about 15 thousand pixel reads per detection frame (5 Hz) and no new video channel. The head's own moves, an orientation change, a day/night switch and a restart of
+Assistant gets a **Motion** binary sensor and the sensors **Motion direction**, **Motion heading**, **Motion angle** and **Motion distance** (unknown while nothing moves). The assistant asks about person detection and about motion detection (two separate questions) at the
+end of the optional services questions of the SD card setup (both start from off). It costs about 15 thousand pixel reads per detection frame (5 Hz) and no new video channel. The head's own moves, an orientation change, a day/night switch and a restart of
 the stream never count as motion.
 
 `track.search` is `motion` by default (`track_search` in `akam.conf`, or the Tracking options of the assistant): when the person is lost the head makes **one short look**
@@ -219,7 +219,7 @@ the speaker is skipped, so a kernel fault on the first run cannot loop the camer
 
 ## 8. Long press: the lens fully hidden, and sparing the motors
 
-A long press on the button (about 1 s) **closes the camera**: the head turns down and the lens tucks into the base (pan to the home heading, tilt 80 steps above the bottom stop; the video is withheld when `ptz_privacy=1`). A second long press **opens** it again: back to the home view. The same through the API (`ptz.privacy on|off|toggle`, `ptz.park`, `ptz.home`) and Home Assistant buttons. Park is the only motion allowed below the soft range; manual moves, tracking and patrol keep the usual range and are refused while the camera is closed.
+A long press on the button (about 1 s) **closes the camera**: the head turns down and the lens tucks into the base (pan to the home heading, tilt 50 steps above the bottom stop; the video is withheld when `ptz_privacy=1`). A second long press **opens** it again: back to the home view. The same through the API (`ptz.privacy on|off|toggle`, `ptz.park`, `ptz.home`) and Home Assistant buttons. Park is the only motion allowed below the soft range; manual moves, tracking and patrol keep the usual range and are refused while the camera is closed.
 
 The closed pose is a margin above the stop on purpose: the motor never presses against the stop, so closing does not grind and does not lose steps. If your lens is not completely hidden, lower it in `akam.conf`: `ptz_park 1275:60` (PAN:TILT, tilt 50 is the lowest accepted); `ptz_park 1275:300` is the old pose, looking down.
 

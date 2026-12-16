@@ -16,7 +16,7 @@
 
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static mg_t g_mg;
-static int g_enabled = 1, g_source = A2K_MOTION_DIFF, g_up, g_md_fell;
+static int g_enabled = 0, g_source = A2K_MOTION_DIFF, g_up, g_md_fell;
 static int g_md_frame = MG_FRAME_PICTURE; /* where the vendor grid lives; undecoded, see docs: the sensor readout is flipped before the VPSS, so "picture" until a camera says otherwise */
 static void (*g_sink)(const struct tl_mot *m);
 static void (*g_notify)(const struct a2k_motion_info *i);
@@ -172,8 +172,6 @@ void a2k_motion_set_enabled(int on)
     pthread_mutex_unlock(&g_mu);
     if (!g_enabled && was && g_notify) { struct a2k_motion_info z = g_info; g_notify(&z); } /* the sensors fall back to OFF / none */
 }
-
-int a2k_motion_get_enabled(void) { return g_enabled; }
 
 void a2k_motion_set_sensitivity(int s)
 {

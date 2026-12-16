@@ -93,3 +93,6 @@ Thumbs.db
 # Real camera frames of the drift matcher test (never committed; the test skips its real-frame part without them).
 # After the tests/fixtures negation above on purpose: the last matching rule wins.
 /tests/fixtures/drift/
+
+# Build and test work files (TMPDIR of tools/ci/local_check.sh).
+/.build/

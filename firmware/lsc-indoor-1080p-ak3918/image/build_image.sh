@@ -26,8 +26,8 @@
 #
 # Options:
 #   --kit DIR|TARBALL       use a prebuilt kit (or AKAM_KIT=...)
-#   --allow-unsigned        kit tarball without signature (checksum-only trust); also required for a
-#                           kit DIRECTORY, which cannot be authenticated
+#   --allow-dir             required for a kit DIRECTORY, which is not checked against any release SHA256SUMS
+#                           (a kit tarball is checked against its SHA256SUMS and needs no flag)
 #   --allow-test-kit        accept a kit_grade=test kit (development only)
 #   --recheck-time64        kit mode: replay the time64 gate on the installed binaries (done by default
 #                           for a release kit when gdb is installed; otherwise MANIFEST + sha256 are trusted)
@@ -93,7 +93,7 @@ warn() { echo "WARNING: $*" >&2; WARNINGS+=("$*"); }
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d;s/^# \{0,1\}//' >&2; exit 2; }
 
 KIT_ARG="${AKAM_KIT:-}"
-ALLOW_UNSIGNED=0
+ALLOW_DIR=0
 ALLOW_TEST_KIT=0
 RECHECK_TIME64=0
 STOCK_APP=""
@@ -104,7 +104,7 @@ UNTESTED_OK=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --kit) [ $# -ge 2 ] || usage; KIT_ARG=$2; shift ;;
-        --allow-unsigned) ALLOW_UNSIGNED=1 ;;
+        --allow-dir) ALLOW_DIR=1 ;;
         --allow-test-kit) ALLOW_TEST_KIT=1 ;;
         --recheck-time64) RECHECK_TIME64=1 ;;
         --stock-app) [ $# -ge 2 ] || usage; STOCK_APP=$2; shift ;;
@@ -162,29 +162,23 @@ KIT_AUTH=""
 if [ -n "$KIT_ARG" ]; then
     MODE=kit
     VERIFY_ARGS=()
-    [ "$ALLOW_UNSIGNED" = 1 ] && VERIFY_ARGS+=(--allow-unsigned)
     [ "$ALLOW_TEST_KIT" = 1 ] && VERIFY_ARGS+=(--allow-test-kit)
     echo "Verifying the kit $KIT_ARG ..."
     if [ -d "$KIT_ARG" ]; then
         KIT="$(cd "$KIT_ARG" && pwd)"
         bash "$ROOT/tools/release/verify_kit.sh" "${VERIFY_ARGS[@]+"${VERIFY_ARGS[@]}"}" "$KIT" || die "kit verification failed (see above); nothing built"
-        # A directory has no signature to check: it is exactly as (un)trusted as an unsigned tarball.
-        [ "$ALLOW_UNSIGNED" = 1 ] || die "the kit is a DIRECTORY, which cannot be authenticated (no signature): refusing. Pass the signed .tar.xz, or --allow-unsigned if you trust where this directory came from."
-        KIT_AUTH="directory (consistency checked, not authenticated; --allow-unsigned)"
+        # A directory has no SHA256SUMS to check against: only a folder you built yourself is acceptable.
+        [ "$ALLOW_DIR" = 1 ] || die "the kit is a DIRECTORY, which is not checked against a release SHA256SUMS: refusing. Pass the .tar.xz, or --allow-dir if you built this directory yourself."
+        KIT_AUTH="directory (consistency checked, not checked against a release SHA256SUMS; --allow-dir)"
     elif [ -f "$KIT_ARG" ]; then
         VRC=0
         bash "$ROOT/tools/release/verify_kit.sh" "${VERIFY_ARGS[@]+"${VERIFY_ARGS[@]}"}" --extract-to "$TMP/kit" "$KIT_ARG" || VRC=$?
         case "$VRC" in
             0) ;;
-            3) die "the kit is UNSIGNED: refusing. Use --allow-unsigned only if you trust where it came from and its sha256 (checksum-only trust)." ;;
             *) die "kit verification failed (exit $VRC, see above); nothing built" ;;
         esac
         KIT="$TMP/kit"
-        if [ -f "$(dirname "$KIT_ARG")/SHA256SUMS.sig" ]; then
-            KIT_AUTH="signature verified"
-        else
-            KIT_AUTH="UNSIGNED (checksum-only trust, --allow-unsigned)"
-        fi
+        KIT_AUTH="sha256 matches SHA256SUMS"
         KIT_INFO="tarball sha256 $(sha256sum "$KIT_ARG" | cut -d' ' -f1)"
     else
         die "--kit $KIT_ARG: no such file or directory"

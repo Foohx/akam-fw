@@ -15,7 +15,7 @@
 # Steps: clean build -> strip copies -> time64 machine-code gate on akamd AND
 # dropbearmulti (blocking) -> normalised tree -> MANIFEST.txt + SHA256SUMS
 # inside the kit -> reproducible tarball -> SHA256SUMS next to the tarball.
-# Signing is a separate step (tools/release/sign_kit.sh).
+
 #
 # Which Akam files go into the image (overlay, patch, links) is listed ONCE, in
 # tools/release/image_files.txt; tests/kit_test.sh checks build_image.sh against it.
@@ -23,7 +23,7 @@
 #
 # Environment (all optional):
 #   SOURCE_DATE_EPOCH     build timestamp (default: commit date of HEAD)
-#   AKAM_KIT_VERSION      firmware version string (default: git describe --always)
+#   AKAM_KIT_VERSION      firmware version string (default: tools/release/firmware_version plus -dev)
 #   AKAM_KIT_ALLOW_DIRTY=1  build from a dirty tree (never for a release)
 #   AKAM_KIT_NO_BUILD=1   same as --no-build: use the prebuilt inputs below
 #   Any of these, or AKAM_KIT_CHECK_TIME32, marks the kit "kit_grade=test" in
@@ -77,7 +77,7 @@ fi
 [ "${AKAM_KIT_ALLOW_DIRTY:-0}" != 1 ] || KIT_GRADE="test"
 [ "$NO_BUILD" != 1 ] || KIT_GRADE="test"
 [ -z "${AKAM_KIT_CHECK_TIME32:-}" ] || KIT_GRADE="test"
-VERSION="${AKAM_KIT_VERSION:-$(git -C "$ROOT" describe --always 2>/dev/null)}"
+VERSION="${AKAM_KIT_VERSION:-$(tr -d "[:space:]" <"$ROOT/tools/release/firmware_version" 2>/dev/null)-dev}"
 case "$VERSION" in '' | *[!A-Za-z0-9._+-]*) die "bad version string '$VERSION' (allowed: A-Z a-z 0-9 . _ + -)" ;; esac
 EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct)}"
 case "$EPOCH" in '' | *[!0-9]*) die "SOURCE_DATE_EPOCH must be an integer" ;; esac

@@ -1,5 +1,5 @@
 /* Runtime side of the scene check (scene_check.h): the thumbnails of the detection channel, the saved reference file, the day/night mode.
- * Opt-in by ptz_scene_check (default 1; the detection must run, it is the only frame source: without it every cold boot calibrates).
+ * Opt-in by ptz_scene_check (default 1; the picture channel (VI chn 16) must run, it is the only frame source: it does, with or without the person detection, and without it every cold boot would calibrate).
  *
  * The detection thread calls a2k_scene_feed() with each 320x192 NV12 frame it already holds (the luma plane is box filtered to 80x48 at most
  * every 500 ms: a tenth of a millisecond, no allocation, no extra capture channel). The PTZ controller uses the hooks of a2k_scene_hooks():

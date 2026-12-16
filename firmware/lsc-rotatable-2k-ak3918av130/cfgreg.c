@@ -155,6 +155,7 @@ static int h_check(const struct streg *reg, const char *key, const char *val)
 /* key, type, lo, hi, opts, def, apply, persist, access, expose, secret, min_scope, model_mask, cap_req, get, set, check */
 const st_def_t a2k_cfgreg_defs[A2K_CFGREG_N] = {
     {"audio.mic_enable", ST_BOOL, 0, 0, NULL, "0", AP_RESTART_COMPONENT, 0, RW, HTTP, 0, AKEY_ADMIN, 0, 0, h_get, h_set, h_check},
+    {"detect.enabled", ST_BOOL, 0, 0, NULL, "0", AP_RESTART_COMPONENT, 0, RW, HTTP, 0, AKEY_ADMIN, 0, 0, h_get, h_set, h_check},
     {"mqtt.enabled", ST_BOOL, 0, 0, NULL, "0", AP_RESTART_COMPONENT, 0, RW, HTTP, 0, AKEY_ADMIN, 0, 0, h_get, h_set, h_check},
     {"mqtt.host", ST_STRING, 0, 63, NULL, "", AP_RESTART_COMPONENT, 0, RW, HTTP, 0, AKEY_ADMIN, 0, 0, h_get, h_set, h_check},
     {"mqtt.port", ST_INT, 1, 65535, NULL, "1883", AP_RESTART_COMPONENT, 0, RW, HTTP, 0, AKEY_ADMIN, 0, 0, h_get, h_set, h_check},

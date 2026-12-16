@@ -45,6 +45,8 @@ int a2k_dp_update(a2k_dp_t *p, int64_t now_ms, int64_t ts_ms, int hz, int blocke
 /* Settings and the latest list (any thread). */
 int a2k_dp_hz(void);
 void a2k_dp_set_hz(int hz);                /* clamped to 0..A2K_DP_HZ_MAX */
+int a2k_dp_person_on(void);                /* 1 when the person inference runs (akam.conf detect=1); 0 by default. Person tracking needs it. */
+void a2k_dp_set_person_on(int on);         /* set once at start by main.c */
 void a2k_dp_set_latest(const char *json);  /* the state key detect.boxes */
 void a2k_dp_clear_latest(void);            /* an empty list (off, privacy, parked, detection ended) */
 int a2k_dp_latest(char *out, size_t cap);  /* text length, -1 when it does not fit */

@@ -164,12 +164,20 @@ class Server:
             return None
 
     def drain(self):
+        """Every harness line the server printed up to now, in order. The server prints a line BEFORE it answers the request, but the reader thread may not have queued it yet on a loaded host:
+        a plain queue read would miss it and hand it to the NEXT check. The "state" command is answered (STATE) by the same stdout stream, after every earlier line: read up to that marker."""
+        self.p.stdin.write("state\n")
+        self.p.stdin.flush()
         out = []
         while True:
-            try:
-                out.append(self.lines.get_nowait())
-            except queue.Empty:
+            ln = self.line(10)
+            if ln is None or ln.startswith("STATE "):
                 return out
+            out.append(ln)
+
+    def none(self):
+        """True when the server printed nothing since the last drain (a refused command moved nothing): checked at the marker, not by a timeout that a slow reader thread could outlast."""
+        return self.drain() == []
 
     def set_state(self, s):
         with open(self.state_file, "w") as f:
@@ -386,7 +394,7 @@ def run(srv):
     st, xml, _ = c.post(PTZ, envelope("<tptz:GetStatus><tptz:ProfileToken>stream1</tptz:ProfileToken></tptz:GetStatus>"))
     check("<tt:PanTilt>IDLE</tt:PanTilt>" in xml, "GetStatus reports IDLE after the Stop")
     st, _, _ = c.post(PTZ, stop(pantilt="false"))
-    check(st == 200 and srv.line(0.5) is None, "Stop with PanTilt=false does nothing")
+    check(st == 200 and srv.none(), "Stop with PanTilt=false does nothing")
     st, _, _ = c.post(PTZ, stop(pantilt="true"))
     check(st == 200 and srv.line(2) == "STOP", "Stop with PanTilt=true stops")
     st, _, _ = c.post(PTZ, stop(profile="stream1"))
@@ -412,7 +420,7 @@ def run(srv):
         srv.drain()
         st, xml, _ = c.post(PTZ, body)
         f = fault_of(xml)
-        check(st == status and f and f[1] == sub1 and f[2] == sub2 and srv.line(0.2) is None, "%s: HTTP %d, %s / %s, the motor is not touched" % (label, status, sub1, sub2))
+        check(st == status and f and f[1] == sub1 and f[2] == sub2 and srv.none(), "%s: HTTP %d, %s / %s, the motor is not touched" % (label, status, sub1, sub2))
     st, xml, _ = c.post(PTZ, move("0", "0", extra='<tt:Zoom x="0"/>'))
     check(st == 200 and srv.line(2) == "STOP", "a zero zoom (sent by many clients) is accepted")
     st, xml, _ = c.post(PTZ, envelope("<tptz:ContinuousMove><tptz:ProfileToken>stream0</tptz:ProfileToken></tptz:ContinuousMove>"))
@@ -454,12 +462,12 @@ def run(srv):
         srv.drain()
         st, xml, _ = c.post(PTZ, move("1", "0"))
         f = fault_of(xml)
-        check(st == 500 and f and f[0] == "env:Receiver" and f[1] == "ter:Action" and f[2] == "ter:PTZUnavailable" and why in xml and srv.line(0.2) is None,
+        check(st == 500 and f and f[0] == "env:Receiver" and f[1] == "ter:Action" and f[2] == "ter:PTZUnavailable" and why in xml and srv.none(),
               "%s: ContinuousMove is a SOAP fault (HTTP 500, ter:PTZUnavailable) and nothing moves" % state)
         st, xml, _ = c.post(PTZ, envelope("<tptz:GotoHomePosition><tptz:ProfileToken>stream0</tptz:ProfileToken></tptz:GotoHomePosition>"))
-        check(st == 500 and (fault_of(xml) or ("", "", ""))[2] == "ter:PTZUnavailable" and srv.line(0.2) is None, "%s: GotoHomePosition refused" % state)
+        check(st == 500 and (fault_of(xml) or ("", "", ""))[2] == "ter:PTZUnavailable" and srv.none(), "%s: GotoHomePosition refused" % state)
         st, xml, _ = c.post(PTZ, envelope("<tptz:GotoPreset><tptz:ProfileToken>stream0</tptz:ProfileToken><tptz:PresetToken>door</tptz:PresetToken></tptz:GotoPreset>"))
-        check(st == 500 and (fault_of(xml) or ("", "", ""))[2] == "ter:PTZUnavailable" and srv.line(0.2) is None, "%s: GotoPreset refused" % state)
+        check(st == 500 and (fault_of(xml) or ("", "", ""))[2] == "ter:PTZUnavailable" and srv.none(), "%s: GotoPreset refused" % state)
         st, xml, _ = c.post(PTZ, stop())
         check(st == 200 and srv.line(2) == "STOP", "%s: Stop is still accepted (it only ever makes the head safer)" % state)
         st, xml, _ = c.post(PTZ, move("0", "0"))

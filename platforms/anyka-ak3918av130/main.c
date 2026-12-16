@@ -15,7 +15,7 @@
  *
  * Defaults: port 554 (A2K_RTSP_PORT: rtsp://<ip>:554/stream0 main, /stream1 sub), main 2000 kbit/s, sub 800 kbit/s, GOP 30 (2 s at 15 fps), credentials file
  * /mnt/sdcard/akam/rtsp.conf (absent = no authentication; see rtsp_auth.h for its one-line format).
- * Person detection (detect.c) runs alongside the streams: -D (default 1), -H 1..10 inferences/s (default 5),
+ * Person detection (detect.c) runs alongside the streams: -D (default 0: off), -H 1..10 inferences/s (default 5),
  * -T classify threshold 500..950 (default 700), --detect-on-count 1..10 (default 2), --detect-off-s 1..60 (default 3), --detect-debug (per-inference frame age/count/score, 1 line/s, default off), --detect-log 0|1 (the same, conf detect_debug), --detect-head-thr 300..950 (default 600: the score a head box needs, conf detect_head_threshold; below -T the model runs at it and the lower-scored persons are dropped), --detect-model-thr 300..950 (experiment E1: the model threshold, lower than -T; the lower-scored persons are only logged);
  * state in /tmp/akam2k_detect.state and one log line per transition. A detection failure never stops the streams.
  * MQTT / Home Assistant (mqtt_bind.c): off unless the card file /mnt/sdcard/akam/mqtt (--mqtt-conf) exists and has
@@ -84,6 +84,7 @@
 #include "video.h"
 #include "zlive.h"
 #include "zones.h"
+#include "detpub.h"
 #include "button_logic.h"
 #include "hal_sys.h"
 #include "rtp_clock.h"
@@ -107,13 +108,6 @@ static long ms_since_start(void)
 /* RAM copy of every log line (the stdout log goes to the card file, which is absent card-less): two tmpfs segments /tmp/akam2k_main.log and /tmp/akam2k_main.log.1, written in turn, each capped
  * at A2K_RAMLOG_MAX; the segment headers carry a sequence number so the order survives an app restart (ramlog.h, tested by tests/rot2k_ramlog_unit.c). tmpfs only, never flash. Read both: every line starts with its ms clock. */
 static struct a2k_ramlog g_ram = A2K_RAMLOG_INIT;
-
-void a2k_log_ram_set(const char *path, long max) /* tests: another file (path and path.1) / cap; closes the current one */
-{
-    pthread_mutex_lock(&g_log_mu);
-    a2k_ramlog_set(&g_ram, path, max);
-    pthread_mutex_unlock(&g_log_mu);
-}
 
 static void ramlog_put(const char *line, size_t n) { a2k_ramlog_put(&g_ram, line, n); }
 
@@ -547,7 +541,7 @@ int main(int argc, char **argv)
     a2k_vid_t vid_opt[A2K_VID_STREAMS], vid_base[A2K_VID_STREAMS];
     unsigned vid_set[A2K_VID_STREAMS] = { 0, 0 };
     int track_inv_pan = 1, track_inv_tilt = 0, scene_min = SC_MIN_DEFAULT;
-    int motion_on = 1, motion_sens = 5, motion_src = A2K_MOTION_DIFF, motion_md_pic = 1;
+    int motion_on = 0, motion_sens = 5, motion_src = A2K_MOTION_DIFF, motion_md_pic = 1;
     int ptz_on = 0, track_on = 0, button_long = BTN_LONG_DEFAULT_MS;
     struct tl_cfg tune;
     int track_debug = 0;
@@ -703,8 +697,14 @@ int main(int argc, char **argv)
     a2k_speaker_init(); /* before anything reaches the speaker engine: its conf dir and the opt-in default */
     a2k_log("akamd: port %d, main %d kbit/s, sub %d kbit/s, GOP %d, auth file %s, test limits: %d frames, %d s",
             port, cfg.main_kbps, cfg.sub_kbps, cfg.gop, auth, frames, seconds);
+    /* The picture channel (VI chn 16) is a service of its own: it runs for the person inference AND for the scene check (the boot proof that spares the
+     * motor a calibration), the drift reference and the motion detection, even when the person detection is off. */
+    cfg.det.frames = a2k_detect_frames_needed(&cfg.det, pcfg.scene_check, motion_on);
     a2k_log("akamd: detection %s, %d Hz, classify threshold %d, ON after %d, OFF after %d ms",
             cfg.det.enabled ? "on" : "off", cfg.det.hz, cfg.det.threshold, cfg.det.on_count, cfg.det.off_ms);
+    a2k_log("akamd: picture channel %s (person detection %s, scene check %s, motion %s)", cfg.det.frames ? "on" : "off", cfg.det.enabled ? "on" : "off",
+            pcfg.scene_check ? "on" : "off", motion_on ? "on" : "off");
+    a2k_dp_set_person_on(cfg.det.enabled);
     if (!cfg.det.enabled)
         cfg.snap.enabled = 0; /* a snapshot is taken when the person goes ON: no detection, no snapshot, no third encoder */
     if (cfg.det.enabled) {
@@ -767,7 +767,7 @@ int main(int argc, char **argv)
     (void)a2k_leds_start(led_mode, led_pat);
     /* PTZ: its own thread (calibration, motion); a bad ptz.conf or a missing motor is logged there and never stops the streams */
     a2k_ptz_set_notify(ptz_to_mqtt);
-    pcfg.scene_check = pcfg.scene_check && cfg.det.enabled; /* the detection channel is the only frame source */
+    pcfg.scene_check = pcfg.scene_check && cfg.det.frames; /* the picture channel (chn 16) is the only frame source; it runs whenever the scene check is wanted */
     a2k_scene_set_min(scene_min);
     a2k_scene_set_drift_ref(pcfg.drift_ref && pcfg.scene_check); /* the drift reference needs the detection frames like the scene check */
     /* motion detection (motion.h): the frame callback of the detection channel runs it, then the scene check */

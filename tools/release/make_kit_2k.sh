@@ -15,7 +15,7 @@
 #   --dropbear-dist DIR  dropbearmulti + BUILDINFO.txt (+ LICENSE.dropbear), default dist/dropbear
 #   --busybox FILE       the pinned static busybox, default tools/.cache/rot2k/<name>
 # Steps: proofs -> time64 gate on dropbearmulti (blocking) -> normalised tree -> MANIFEST.txt + SHA256SUMS ->
-# reproducible tarball -> SHA256SUMS next to it. Signing is a separate step (tools/release/sign_kit.sh).
+# reproducible tarball -> SHA256SUMS next to it. The release workflow attests it; no signature.
 #
 # Environment (all optional): SOURCE_DATE_EPOCH, AKAM_KIT_VERSION, AKAM_KIT_ALLOW_DIRTY=1 (marks kit_grade=test),
 # AKAM_KIT_CHECK_TIME32 (alternative gate command), SKIP_SOURCE_PROOFS=1 (skips the "built from the current sources"
@@ -76,7 +76,7 @@ fi
 [ "${AKAM_KIT_ALLOW_DIRTY:-0}" != 1 ] || KIT_GRADE="test"
 [ -z "${AKAM_KIT_CHECK_TIME32:-}" ] || KIT_GRADE="test"
 [ "${SKIP_SOURCE_PROOFS:-0}" != 1 ] || KIT_GRADE="test"
-VERSION="${AKAM_KIT_VERSION:-$(git -C "$ROOT" describe --always 2>/dev/null)}"
+VERSION="${AKAM_KIT_VERSION:-$(tr -d "[:space:]" <"$ROOT/tools/release/firmware_version" 2>/dev/null)-dev}"
 case "$VERSION" in '' | *[!A-Za-z0-9._+-]*) die "bad version string '$VERSION' (allowed: A-Z a-z 0-9 . _ + -)" ;; esac
 EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct)}"
 case "$EPOCH" in '' | *[!0-9]*) die "SOURCE_DATE_EPOCH must be an integer" ;; esac

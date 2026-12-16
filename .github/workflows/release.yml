@@ -1,0 +1,176 @@
+# Release: automatic, from the Conventional Commits. Two components, each with its own version, tag, CHANGELOG and release:
+#   firmware   tag firmware-vX.Y.Z   (everything but tools/assistant: src, platforms, firmware, the image tooling)
+#   assistant  tag assistant-vX.Y.Z   (tools/assistant)
+#
+# The whole procedure (see tools/release/README.md):
+#   1. Merge dev into main with a pull request, WITHOUT squash (each commit is a Conventional Commit). CI builds and checks.
+#   2. release-please keeps one release pull request per component that changed (version bump + CHANGELOG). Merging it
+#      creates the tag and a DRAFT release; this workflow then builds the assets from the tag, attests them (GitHub
+#      provenance, no key) and uploads them to the draft. The assistant release is published at once.
+#   3. Firmware only: the draft already holds every kit, the 2K one included (linked against stubs of the vendor libraries,
+#      proved identical to the golden). After the hardware checks, publish the draft on GitHub (one click).
+# Releases are not signed: SHA256SUMS (checked by the assistant) proves the download is intact, the attestation proves which
+# workflow built the file (gh attestation verify FILE --repo OWNER/REPO).
+#
+# Run it again: when a build or an upload failed after the tag exists, start this workflow by hand (Actions > release > Run workflow)
+# with the component (firmware or assistant) and the existing tag (firmware-vX.Y.Z / assistant-vX.Y.Z). It only rebuilds the assets of
+# that tag and uploads them again (same permissions, same attestation); release-please does not run, nothing is tagged or bumped.
+#
+# Repository settings: Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests". Required secret
+# RELEASE_PLEASE_TOKEN (a fine-grained token with Contents, Pull requests and Issues write; see tools/release/README.md): without it the release pull request is
+# opened by GITHUB_TOKEN, and GitHub does not start the CI on pull requests opened that way.
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      component:
+        description: Component whose assets are built and uploaded again
+        type: choice
+        options: [firmware, assistant]
+        required: true
+      tag:
+        description: "Existing tag of that component (firmware-vX.Y.Z or assistant-vX.Y.Z)"
+        type: string
+        required: true
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  please:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write # release-please creates its "autorelease: pending/tagged" labels; without them no tag is made
+    outputs:
+      firmware: ${{ steps.rp.outputs.release_created }}
+      firmware_tag: ${{ steps.rp.outputs.tag_name }}
+      assistant: ${{ steps.rp.outputs['tools/assistant--release_created'] }}
+      assistant_tag: ${{ steps.rp.outputs['tools/assistant--tag_name'] }}
+    steps:
+      - id: rp
+        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  # workflow_dispatch: the tag must exist, have a release, and belong to the component that was asked for.
+  rerun:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      firmware_tag: ${{ steps.check.outputs.firmware_tag }}
+      assistant_tag: ${{ steps.check.outputs.assistant_tag }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMPONENT: ${{ inputs.component }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          case "$COMPONENT" in
+            firmware | assistant) ;;
+            *) echo "bad component: $COMPONENT" >&2; exit 1 ;;
+          esac
+          if ! [[ "$TAG" =~ ^${COMPONENT}-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "the tag '$TAG' is not a $COMPONENT tag (expected ${COMPONENT}-vX.Y.Z)" >&2
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent || { echo "the tag '$TAG' does not exist" >&2; exit 1; }
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName >/dev/null || { echo "the tag '$TAG' has no release (release-please makes it with the tag)" >&2; exit 1; }
+          echo "${COMPONENT}_tag=$TAG" >>"$GITHUB_OUTPUT"
+
+  build-firmware:
+    needs: [please, rerun]
+    if: ${{ !cancelled() && !failure() && (needs.please.outputs.firmware == 'true' || needs.rerun.outputs.firmware_tag != '') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-assets.yml
+    with:
+      component: firmware
+      ref: ${{ needs.please.outputs.firmware_tag || needs.rerun.outputs.firmware_tag }}
+
+  build-assistant:
+    needs: [please, rerun]
+    if: ${{ !cancelled() && !failure() && (needs.please.outputs.assistant == 'true' || needs.rerun.outputs.assistant_tag != '') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-assets.yml
+    with:
+      component: assistant
+      ref: ${{ needs.please.outputs.assistant_tag || needs.rerun.outputs.assistant_tag }}
+
+  publish-firmware:
+    needs: [please, rerun, build-firmware]
+    if: ${{ !cancelled() && needs.build-firmware.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # upload to the draft release
+      id-token: write # provenance attestation
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: firmware-assets
+          path: assets
+      # SHA256SUMS itself is not attested; everything it lists is.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            assets/akam-kit-*.tar.xz
+            assets/akam-firmware-*-src.tar.gz
+      # The release stays a DRAFT until the hardware checks are done: publish it on GitHub by hand.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.please.outputs.firmware_tag || needs.rerun.outputs.firmware_tag }}
+        run: |
+          set -euo pipefail
+          (cd assets && sha256sum -c --quiet SHA256SUMS)
+          gh release upload "$TAG" assets/* --repo "$GITHUB_REPOSITORY" --clobber
+
+  publish-assistant:
+    needs: [please, rerun, build-assistant]
+    if: ${{ !cancelled() && needs.build-assistant.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: assistant-assets
+          path: assets
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: assets/akam-*
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.please.outputs.assistant_tag || needs.rerun.outputs.assistant_tag }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          (cd assets && sha256sum -c --quiet SHA256SUMS)
+          gh release upload "$TAG" assets/* --repo "$GITHUB_REPOSITORY" --clobber
+          if [ "$EVENT" = push ]; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          elif [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ]; then
+            # a rerun only publishes a release that is still a draft; it never moves "Latest" to an older tag
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+          fi

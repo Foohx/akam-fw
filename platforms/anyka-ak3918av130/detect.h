@@ -17,7 +17,8 @@
 #define A2K_DET_MODEL "/appfs/resource/model/model_0x0A00000D_V1.00.01.bin"
 
 struct a2k_detect_cfg {
-    int enabled;     /* 0/1 */
+    int enabled;     /* 0/1: the person inference on the NPU (conf detect). 0 = no NPU init, no model, no inference, no boxes */
+    int frames;      /* 0/1: the picture channel (VI chn 16) runs and feeds the frame callback (scene check, drift reference, motion) even with enabled 0: a light frame loop, no NPU. Implied by enabled */
     int hz;          /* 1..10 inferences per second */
     int threshold;   /* classify threshold 500..950 (stock 700) */
     int on_count;    /* K: consecutive positive inferences for ON */
@@ -32,11 +33,19 @@ struct a2k_detect_cfg {
     a2k_zones_t zones; /* optional detection zones (akam/zones): n = 0 is the whole image */
 };
 
-/* Defaults: enabled, 5 Hz, 700, K 2, M 3 s, no zone. */
+/* Defaults: person inference off, picture channel off (the caller turns it on for its consumers), 5 Hz, 700, K 2, M 3 s, no zone. */
 void a2k_detect_defaults(struct a2k_detect_cfg *c);
 /* Starts the thread (the NPU is initialised inside it). Returns 0, or -1 when it could not start (logged). Only call
  * after VI chn 16 is enabled and the encoders are running. */
 int a2k_detect_start(const struct a2k_detect_cfg *c);
+/* 1 when something needs the picture channel: the person inference, the scene check (boot proof, drift reference) or the motion detection. main.c sets cfg.frames with it. */
+int a2k_detect_frames_needed(const struct a2k_detect_cfg *c, int scene_check, int motion_on);
+#ifdef A2K_TEST_HOOKS /* host tests only (-DA2K_TEST_HOOKS): the two state readers are not compiled into the camera binary */
+/* 1 while the picture thread runs (person inference or frames only), 0 when it was never started. */
+int a2k_detect_running(void);
+/* 1 when the NPU inference thread (not only the picture loop) was started: enabled 1. */
+int a2k_detect_npu_wanted(void);
+#endif
 /* Before a2k_detect_start: a callback given the Y plane (A2K_DET_W x A2K_DET_H, NV12 luma, stride A2K_DET_W) of every frame the thread pulls,
  * before it is released (the scene check, scene.h). Must be cheap and never block. NULL = none. */
 void a2k_detect_set_frame_cb(void (*cb)(const uint8_t *y, unsigned w, unsigned h, unsigned stride));

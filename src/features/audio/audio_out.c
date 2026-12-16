@@ -435,7 +435,7 @@ int ao_open(audio_out_t *ao)
     ao->open_ms = ao->ops.now_us(ao->ops.user) / 1000;
     ao->last_audible_ms = ao->open_ms; /* auto: the amp idles off AO_AMP_HOLD_MS after open */
     ao->state = AO_IDLE;
-    printf("[ak_rtsp] audio_out: %s ready (%d Hz mono, %d x %d bytes, source %d, gain %d, amp %s)\n",
+    printf("[akamd] audio_out: %s ready (%d Hz mono, %d x %d bytes, source %d, gain %d, amp %s)\n",
            ao->dev_path, AO_RATE, AO_DRV_PERIODS, AO_PERIOD_BYTES, ao->source, ao->gain,
            amp_mode_name(ao->amp_mode));
     return 0;
@@ -818,6 +818,12 @@ static int            g_ao_started;
 static const char    *g_setup_dev;
 static const char    *g_setup_dir;
 static int            g_setup_enable;
+static int            g_setup_talk = 1;
+void audio_out_setup_talk(int default_talk)
+{
+    g_setup_talk = default_talk ? 1 : 0;
+}
+
 void audio_out_setup(const char *dev_path, const char *conf_dir, int default_enabled)
 {
     g_setup_dev = dev_path;
@@ -832,6 +838,7 @@ static void single_init(void)
     ao_cfg_t cfg = { g_setup_dev ? g_setup_dev : "", g_setup_dir ? g_setup_dir : "/tmp" };
     ao_init(&g_ao, &ops, &cfg);
     g_ao.enabled = g_setup_enable;
+    g_ao.talk_enable = g_setup_talk;
     ao_load_config(&g_ao);
 }
 
@@ -845,7 +852,7 @@ int audio_out_start(void)
 {
     audio_out_t *ao = single();
     if (ao_open(ao) < 0) {
-        printf("[ak_rtsp] audio_out: not active (%s), legacy silence playback\n",
+        printf("[akamd] audio_out: not active (%s), legacy silence playback\n",
                ao_state_name(ao->state));
         return -1;
     }

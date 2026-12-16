@@ -8,6 +8,8 @@ Status: **validated on 1 unit** (article `3225722`, label `SZ G26312`), card-les
 2026-11-23 (before the `akamd` rename); the build of the current tree is not flashed
 ([testing status](../../testing-status.md#which-build-the-hardware-results-come-from)). Step by step for both cameras: [install guide](../../install.md).
 
+Photos: to come, see [docs/images/cameras/lsc-rotatable-2k-ak3918av130](../../images/cameras/lsc-rotatable-2k-ak3918av130/README.md).
+
 ## Hardware
 
 | Item | Value |
@@ -69,7 +71,7 @@ The order matters. A stock 2K has no SSH, so the card comes first: it is what gi
 ```sh
 M=lsc-rotatable-2k-ak3918av130        # pass --model (the 2K commands refuse any other camera type)
 IP=CAMERA_IP                          # the address from step 2
-akam prepare-2k-sd --model $M                                    # 1. downloads and verifies the signed kit
+akam prepare-2k-sd --model $M                                    # 1. downloads and verifies the kit (SHA256SUMS)
 # 2. insert the card, power on, wait about 3 minutes
 akam backup-2k --model $M --ip $IP --out BACKUP_DIR              # 3. a new folder; read only
 akam seed-2k   --model $M --ip $IP                               # 4. once, before the flash
@@ -131,7 +133,7 @@ The `/config` partition (`mtd4`) keeps `/config/akam` (Wi-Fi, SSH key, API keys)
 
 ## Known limits
 
-- Saturation, denoise and white balance are implemented but **not yet validated on a camera** (the camera's own value until you set them; see [using the 2K](using-the-2k.md#7-speaker-two-way-audio-and-picture-settings)). The speaker is validated in part (beep and talk, 2026-11-23) and is off until you turn it on; there are no MQTT entities for it yet. No recording to microSD, no generic motion detection (person presence events only); the microphone track is opt-in. 5 GHz Wi-Fi is untested.
+- Saturation, denoise and white balance are implemented but **not yet validated on a camera** (the camera's own value until you set them; see [using the 2K](using-the-2k.md#7-speaker-two-way-audio-and-picture-settings)). The speaker is validated in part (beep and talk, 2026-11-23) and is off until you turn it on; there are no MQTT entities for it yet. Motion detection (position, heading and 8 directions) and the motion-aware search are implemented but host-tested only, not yet tried on a camera ([tracking](tracking.md#motion-detection-and-the-motion-aware-search)). No recording to microSD; the microphone track is opt-in. 5 GHz Wi-Fi is untested.
 - ONVIF on the 2K, MQTT, the signed API and the network settings were not all exercised on the camera: see
   [testing status](../../testing-status.md) and each page's status line.
 - The 2K commands of the assistant were never run on the real camera (`prepare-2k-sd`, `backup-2k`, `key-2k`, `seed-2k`, `appfs-build`, `appfs-flash`, `update`, `update --rollback`).

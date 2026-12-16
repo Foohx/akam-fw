@@ -48,7 +48,6 @@
 /* NOTE (stock capture, specs/image-day-night-leds.md): pub[0] is the longest exposure (= the sensor VTS, 2284 day at 15 fps, 3426 night; day VTS = 34260 / fps) and
  * pub[1] the SHORTEST (2 lines in the file): what ae_tuning_t calls exp_max is really exp_time_min; its
  * default 2 is the stock value, a larger one only raises the shortest exposure (brighter, never grainier). */
-#define AE_EXP_MAX        32767 /* unused */
 #define AE_POLL_BUF        4096 /* >= the 0x608 bytes of GET_3D_NR_STAT */
 #define AE_POLL_3DNR_TICKS   12 /* img.poll: ~0.8 s at the 66 ms tick (stock: 401 reads in 330 s) */
 #define AE_POLL_FPS_TICKS     8 /* img.poll: ~0.5 s (stock: 636 reads in 335 s) */

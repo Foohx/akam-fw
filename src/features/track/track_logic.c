@@ -73,7 +73,6 @@
 #define PACE_GAP_MS 1500   /* ... samples further apart restart the detector */
 #define PACE_SPAN_PCT 90   /* ... their positions span at most this % of the frame width (a person who leaves the view must be chased) */
 #define PACE_HOLD_MS 3000  /* ... the last one at most this long ago */
-#define PACE_ZONE_X10 20   /* ... the comfort zone is this x10 / 10 times wider while pacing */
 #define REV_GUARD_MS 700   /* continuous: per axis, the opposite direction is refused this long after the last command in the old one (a stop / a reversal: the geared head needs to come to rest) */
 #define REV_N 4            /* ... and after this many reversals ... */
 #define REV_WINDOW_MS_V 4000 /* ... inside this window ... */
@@ -658,7 +657,6 @@ static void hist_push(tl_t *t, const struct tl_box *b) {
 #define HEAD_MM 250        /* a head is about this tall: the jump threshold scales with it, so a close person (a big head) tolerates a bigger jump of the box top */
 #define BACK_WINDOW_MS 3000 /* a person lost within this long after a large move is searched for between the pose before it and the current one */
 #define SWEEP_DIV 4        /* continuous sweep back: speed divisor (~275 steps/s) */
-#define V_REF_DIV_MAX 20
 
 static void dw_push(tl_t *t, long v, int cut, int fh) {
     float jy = (float)t->cfg.meas_px * (float)t->cfg.gain_tilt / (float)fh, uy = (float)(t->cam_ry < 0 ? -t->cam_ry : t->cam_ry) * CAP_UNC_MS / 1000.0f;

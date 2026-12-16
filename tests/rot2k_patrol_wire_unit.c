@@ -175,7 +175,7 @@ static int f_save(const char *text, size_t len)
     return 1;
 }
 
-static const a2k_patrol_ops_t OPS = { f_info, f_limits, f_move, f_result, f_cancel, f_privacy, f_event, f_load, f_save, f_now, f_hold, f_travel };
+static const a2k_patrol_ops_t OPS = { f_info, f_limits, f_move, f_result, f_cancel, f_privacy, f_event, f_load, f_save, f_now, f_hold, f_travel, NULL };
 
 static void at_state(int state)
 {

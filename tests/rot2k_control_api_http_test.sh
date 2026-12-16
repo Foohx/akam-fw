@@ -1365,5 +1365,32 @@ req "$WID" "$WSEC" POST /akam/v1/actions/ptz.home
 want "the other actions are unaffected: ptz.home" 200 '"ok":true'
 stop_srv && ok "the ptz.vel server exits cleanly" || ko "ptz.vel server exit"
 
+# person tracking needs the person detection (detect=0 is the camera default): refused, said in the log, reads back 0; detect.enabled tells why
+DT=$WORK/pt
+mkdir -p "$DT"
+newkey "$DT" write ha
+WID=$KID
+WSEC=$KSEC
+newkey "$DT" admin tool
+AID=$KID
+ASEC=$KSEC
+mkdir -p "$DT/cfg"
+start_srv "$DT" --fast --no-person
+admin GET /akam/v1/settings/detect.enabled
+want "detect.enabled reads 0 with the person detection off" 200 '"value":"0"'
+req "$WID" "$WSEC" PATCH /akam/v1/settings '{"detect.enabled":true}'
+want "detect.enabled needs an admin key" 422 'scope'
+admin PATCH /akam/v1/settings '{"detect.enabled":true}'
+want "detect.enabled=1 is accepted with an admin key, for the next start of the app" 200 '"detect.enabled":\{"ok":true,"apply":"restart_component"'
+check "... and queued for the supervisor (akam.conf detect=)" grep -q 'detect.enabled=1' "$DT/cfg.req"
+req "$WID" "$WSEC" PATCH /akam/v1/settings '{"track.enabled":true}'
+want "track.enabled=1 is refused while the person detection is off" 422 '"track.enabled":\{"ok":false'
+req "$WID" "$WSEC" GET /akam/v1/settings/track.enabled
+want "... and it reads back 0" 200 '"value":"0"'
+check "... and the tracker was never switched on" bash -c "! grep -q 'track 1' '$DT/calls.log'"
+req "$WID" "$WSEC" PATCH /akam/v1/settings '{"track.enabled":false}'
+want "turning it off is always accepted" 200 '"track.enabled":\{"ok":true'
+stop_srv && ok "the no-person server exits cleanly" || ko "no-person server exit"
+
 echo "passed: $PASS, failed: $FAIL"
 [ "$FAIL" = 0 ]

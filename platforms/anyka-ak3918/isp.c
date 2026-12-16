@@ -72,7 +72,7 @@ int isp_load_sensor_conf(void)
     };
     ret = ioctl(g_subdev, ISP_SENSOR_INIT_IOCTL, &conf);
     if (ret < 0) perror("ISP_SENSOR_INIT_IOCTL");
-    else printf("[ak_rtsp] GC20C3 sensor programmed: %u regs\n", conf.reg_count);
+    else printf("[akamd] GC20C3 sensor programmed: %u regs\n", conf.reg_count);
 
 out:
     free(reg_table);
@@ -232,7 +232,7 @@ int isp_pipeline_init(void)
     int mods_sent = isp_send_modules(f, "isp_pipeline");
     fclose(f);
     if (mods_sent < 0) return -1;
-    printf("[ak_rtsp] ISP pipeline init OK (%d modules)\n", mods_sent);
+    printf("[akamd] ISP pipeline init OK (%d modules)\n", mods_sent);
     g_pipeline_ready = 1;
     return 0;
 }
@@ -317,7 +317,7 @@ int isp_pipeline_init_night(void)
     int mods_sent = isp_send_modules(f, "isp_pipeline_night");
     fclose(f);
     if (mods_sent < 0) return -1;
-    printf("[ak_rtsp] ISP NIGHT pipeline init OK (%d modules, subfile offset %ld)\n",
+    printf("[akamd] ISP NIGHT pipeline init OK (%d modules, subfile offset %ld)\n",
            mods_sent, subfile2_off);
     return 0;
 }

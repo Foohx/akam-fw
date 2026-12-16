@@ -74,7 +74,7 @@ integration's device when both are used). The MAC is part of the discovery messa
 | Speaker volume | number | `audio.out_volume` | 0 to 100 |
 | Brightness, Contrast, Saturation, Sharpness | number | `isp.*` | -50 to 50 |
 | Talk enabled | switch | `audio.talk_enable` | ON, OFF |
-| Image flip, Image mirror | switch | `image.flip`, `image.mirror` | ON, OFF (vertical, horizontal; saved on the camera; not yet hardware-validated on the 1080p) |
+| Image flip, Image mirror | switch | `image.flip`, `image.mirror` | ON, OFF (vertical, horizontal; saved on the camera; flip and mirror checked on a 1080p on 2026-11-24, the switches themselves not yet) |
 | Beep | button | `audio.out_test` | PRESS |
 | Day/night state | sensor | `night.state` | day, night |
 | Video viewers | sensor | `rtsp.clients` | count |
@@ -229,7 +229,7 @@ The broker address is an IPv4 address or a host name your DNS resolves (no mDNS)
 
 **What Home Assistant gets** (discovery only; the device is named after the camera and identified by its Wi-Fi MAC): person
 presence, last detection score, video viewers and the firmware version; one presence sensor per detection zone; a JPEG snapshot
-image when a person appears; the day/night state; the binary sensor **Motion** and the sensors **Motion direction** (none, up, up-right, right, down-right, down, down-left, left, up-left), **Motion heading** and **Motion angle** (degrees, 0 = up, 90 = right, clockwise) and **Motion distance** (0 centre .. 100 border), all in the picture you see and `unknown` while nothing moves (the 1080p has them too, on by default there like the 2K); the diagnostic system sensors; the status LED and IR LED selects and the LED
+image when a person appears; the day/night state; the binary sensor **Motion** and the sensors **Motion direction** (none, up, up-right, right, down-right, down, down-left, left, up-left), **Motion heading** and **Motion angle** (degrees, 0 = up, 90 = right, clockwise) and **Motion distance** (0 centre .. 100 border), all in the picture you see and `unknown` while nothing moves (the 1080p has them too; motion detection is off by default on both cameras); the diagnostic system sensors; the status LED and IR LED selects and the LED
 rule patterns; the PTZ buttons and position sensors; the video settings (bit rate, frame rate, ...); the controls of person
 tracking (switch, pan-only switch), the zone and tracking-area texts; the front button as an event and as device triggers; and
 the three picture switches **Image flip**, **Image mirror** and **Ceiling mount** (host-tested only, not verified on the camera:

@@ -4,10 +4,10 @@
 #   firmware/lsc-indoor-1080p-ak3918/image/assemble_from_kit.sh --backup-dir DIR --kit KIT --out DIR [options]
 #
 #   --backup-dir DIR   your backup (mtdblock0.bin ... mtdblock7.bin); never modified
-#   --kit KIT          akam-kit-<model>-<version>.tar.xz (with SHA256SUMS next to it) or an extracted kit (a directory needs --allow-unsigned)
+#   --kit KIT          akam-kit-<model>-<version>.tar.xz (with SHA256SUMS next to it) or an extracted kit (a directory needs --allow-dir)
 #   --out DIR          where the image, its .sha256 and build_report.txt are written
 # Options passed to firmware/lsc-indoor-1080p-ak3918/image/build_image.sh --kit:
-#   --allow-unsigned, --allow-test-kit, --recheck-time64, --comp gzip|xz,
+#   --allow-dir, --allow-test-kit, --recheck-time64, --comp gzip|xz,
 #   --allow-unknown-stock-comp, --i-understand-untested
 #
 # What it does: unpacks mtdblock7.bin (the stock APP squashfs) with unsquashfs as a normal
@@ -17,7 +17,7 @@
 # File owners: the image is built with -all-root (mksquashfs), so the owner ids of the stock tree
 # (often 1000, lost when unpacking as a normal user) do not matter. Device nodes cannot be
 # created without root: if the stock APP has any, this script refuses (run it as root).
-# Only squashfs-tools and the tools the kit verifier needs (tar, xz, ssh-keygen) are required.
+# Only squashfs-tools and the tools the kit verifier needs (tar, xz) are required.
 # The stock files are proprietary: they stay in a temporary directory and in OUT/app_patched/
 # (the build tree); never publish them.
 set -euo pipefail
@@ -35,7 +35,7 @@ while [ $# -gt 0 ]; do
         --kit) [ $# -ge 2 ] || usage; KIT=$2; shift ;;
         --out) [ $# -ge 2 ] || usage; OUT=$2; shift ;;
         --comp) [ $# -ge 2 ] || usage; PASS+=(--comp "$2"); shift ;;
-        --allow-unsigned | --allow-test-kit | --recheck-time64 | --allow-unknown-stock-comp | --i-understand-untested) PASS+=("$1") ;;
+        --allow-dir | --allow-test-kit | --recheck-time64 | --allow-unknown-stock-comp | --i-understand-untested) PASS+=("$1") ;;
         -h | --help) usage ;;
         *) echo "unknown argument: $1" >&2; usage ;;
     esac

@@ -286,7 +286,7 @@ static int setup_rtp_transport(Client *self, SmolRTSP_Context *ctx, const SmolRT
             self->rtcp_channel = interleaved->rtcp_channel;
             *out_rtcp_channel = interleaved->rtcp_channel;
 
-            printf("[ak_rtsp] Transport: TCP interleaved (RTP ch %d, RTCP ch %d)\n",
+            printf("[akamd] Transport: TCP interleaved (RTP ch %d, RTCP ch %d)\n",
                    (int)interleaved->rtp_channel, (int)interleaved->rtcp_channel);
 
             SmolRTSP_Transport t = smolrtsp_transport_tcp(
@@ -312,14 +312,14 @@ static int setup_rtp_transport(Client *self, SmolRTSP_Context *ctx, const SmolRT
                 inet_ntop(AF_INET, &((struct sockaddr_in *)&self->addr)->sin_addr,
                           ip_str, sizeof(ip_str));
             }
-            printf("[ak_rtsp] Transport: UDP client %s RTP:%u RTCP:%u\n",
+            printf("[akamd] Transport: UDP client %s RTP:%u RTCP:%u\n",
                    ip_str, client_port->rtp_port, client_port->rtcp_port);
 
             void *ip = smolrtsp_sockaddr_ip((struct sockaddr *)&self->addr);
             *out_rtp_fd = smolrtsp_dgram_socket(self->addr.ss_family, ip,
                                                  client_port->rtp_port);
             if (*out_rtp_fd < 0) {
-                printf("[ak_rtsp] Failed to create UDP RTP socket\n");
+                printf("[akamd] Failed to create UDP RTP socket\n");
                 smolrtsp_respond_internal_error(ctx);
                 return -1;
             }
@@ -337,7 +337,7 @@ static int setup_rtp_transport(Client *self, SmolRTSP_Context *ctx, const SmolRT
                 getsockname(*out_rtcp_fd, (struct sockaddr *)&local_addr, &local_len) == 0)
                 local_rtcp_port = ntohs(((struct sockaddr_in *)&local_addr)->sin_port);
 
-            printf("[ak_rtsp] Local UDP: RTP:%u RTCP:%u\n", local_rtp_port, local_rtcp_port);
+            printf("[akamd] Local UDP: RTP:%u RTCP:%u\n", local_rtp_port, local_rtcp_port);
 
             SmolRTSP_Transport t = smolrtsp_transport_udp(*out_rtp_fd);
             *out_transport = SmolRTSP_RtpTransport_new(t, payload_ty, clock_rate);
@@ -478,7 +478,7 @@ static int setup_bc_udp(Client *self, SmolRTSP_Context *ctx, uint16_t cl_rtp, ui
     }
     self->bc_rtcp_fd = rfd;
     self->bc_tcp = false;
-    printf("[ak_rtsp] Transport (backchannel): UDP client RTP:%u RTCP:%u, local RTP:%u\n",
+    printf("[akamd] Transport (backchannel): UDP client RTP:%u RTCP:%u, local RTP:%u\n",
            cl_rtp, cl_rtcp, port);
     smolrtsp_header(ctx, SMOLRTSP_HEADER_TRANSPORT,
         "RTP/AVP/UDP;unicast;client_port=%u-%u;server_port=%u-%u",
@@ -513,7 +513,7 @@ static int setup_backchannel(Client *self, SmolRTSP_Context *ctx, const SmolRTSP
             self->bc_tcp = true;
             self->bc_rtp_ch = interleaved->rtp_channel;
             self->bc_rtcp_ch = interleaved->rtcp_channel;
-            printf("[ak_rtsp] Transport (backchannel): TCP interleaved (RTP ch %d, RTCP ch %d)\n",
+            printf("[akamd] Transport (backchannel): TCP interleaved (RTP ch %d, RTCP ch %d)\n",
                    (int)interleaved->rtp_channel, (int)interleaved->rtcp_channel);
             smolrtsp_header(ctx, SMOLRTSP_HEADER_TRANSPORT,
                 "RTP/AVP/TCP;unicast;interleaved=%d-%d",
@@ -648,7 +648,7 @@ static void Client_play(VSelf, SmolRTSP_Context *ctx, const SmolRTSP_Request *re
             talk_begin(talk_global(), client_ip(self, ip, sizeof(ip))) == 0) {
             self->bc_playing = true;
         } else {
-            printf("[ak_rtsp] backchannel: not started (no longer available or the speaker is busy)\n");
+            printf("[akamd] backchannel: not started (no longer available or the speaker is busy)\n");
             if (!media) { /* a talk-only session has nothing else to offer */
                 respond_backchannel_unsupported(ctx);
                 return;
@@ -660,7 +660,7 @@ static void Client_play(VSelf, SmolRTSP_Context *ctx, const SmolRTSP_Request *re
         tx_pace_init(&self->pace); /* a new PLAY starts with a clean pacing state */
         lat_stat_init(&self->lat);
         if (self->is_tcp && net_tx_queue_enable(&self->tx, TX_QUEUE_BYTES) < 0)
-            printf("[ak_rtsp] no memory for the TCP send queue: this client keeps blocking writes\n");
+            printf("[akamd] no memory for the TCP send queue: this client keeps blocking writes\n");
         if (self->nal_transport) {
             self->need_idr = true;
             self->idr_wait_frames = 0;
@@ -740,7 +740,7 @@ static SmolRTSP_ControlFlow Client_before(VSelf, SmolRTSP_Context *ctx,
     const char *method = CharSlice99_alloca_c_str(req->start_line.method);
     char uri[256];
     rtsp_auth_redact_uri(CharSlice99_alloca_c_str(req->start_line.uri), uri, sizeof(uri));
-    printf("[ak_rtsp] %s %s CSeq=%u\n", method, uri, req->cseq);
+    printf("[akamd] %s %s CSeq=%u\n", method, uri, req->cseq);
 
     CharSlice99 auth = CharSlice99_empty();
     bool have_auth = find_authorization(&req->header_map, &auth);
@@ -749,7 +749,7 @@ static SmolRTSP_ControlFlow Client_before(VSelf, SmolRTSP_Context *ctx,
                     have_auth ? auth.len : 0, rtp_mono_us(), &r);
     if (r.log[0]) {
         char ip[INET6_ADDRSTRLEN];
-        printf("[ak_rtsp] %s (client %s)\n", r.log, client_ip(self, ip, sizeof(ip)));
+        printf("[akamd] %s (client %s)\n", r.log, client_ip(self, ip, sizeof(ip)));
     }
     if (r.verdict == RTSP_AUTH_ALLOW) return SmolRTSP_ControlFlow_Continue;
 
@@ -769,7 +769,7 @@ static void Client_after(VSelf, ssize_t ret, SmolRTSP_Context *ctx,
     VSELF(Client);
     (void)ctx; (void)req;
     if (ret < 0) {
-        printf("[ak_rtsp] Failed to respond to client\n");
+        printf("[akamd] Failed to respond to client\n");
         self->tx_fail = true; /* the response did not reach the peer */
     }
 }
@@ -891,7 +891,7 @@ static int send_video_frame(Client *client)
         }
         /* Unexpected error — drop this client, encoder keeps running */
         perror("VENC_IOCTL_GET_STREAM");
-        fprintf(stderr, "[ak_rtsp] GET_STREAM errno=%d, dropping client\n", errno);
+        fprintf(stderr, "[akamd] GET_STREAM errno=%d, dropping client\n", errno);
         return -1;
     }
 
@@ -910,7 +910,7 @@ static int send_video_frame(Client *client)
     /* Per-frame lines only while the 8091 DEBUG mode is on (about 2 lines per 2 s otherwise, for ever):
      * every I-frame, and a heartbeat every ~10s (150 frames at 15fps) */
     if ((req.frame_type_raw == FRAME_TYPE_I || frame_count % 150 == 0) && control_debug_on())
-        printf("[ak_rtsp] frame#%d type=%s len=%d ts=%u\n",
+        printf("[akamd] frame#%d type=%s len=%d ts=%u\n",
                frame_count,
                req.frame_type_raw == FRAME_TYPE_I ? "I" :
                req.frame_type_raw == FRAME_TYPE_P ? "P" : "B",
@@ -921,7 +921,7 @@ static int send_video_frame(Client *client)
     static unsigned prev_cap_frames;
     if (g_vclock.frames - prev_cap_frames >= 150) {
         if (prev_cap_us != 0 && control_debug_on())
-            printf("[ak_rtsp] vclock: %.3f fps over the last %u frames, "
+            printf("[akamd] vclock: %.3f fps over the last %u frames, "
                    "capture estimate trails the fetch by %lld us\n",
                    (g_vclock.frames - prev_cap_frames) * 1e6 /
                        (double)(capture_us - prev_cap_us),
@@ -958,7 +958,7 @@ static int send_video_frame(Client *client)
     uint64_t window_elapsed_ms = ms_ts - bitrate_window_start_ms;
     if (window_elapsed_ms >= bitrate_window_target_ms) {
         double kbps = (double)(bitrate_window_bytes * 8) / (double)window_elapsed_ms;
-        printf("[ak_rtsp] bitrate: %.0f kbps (%d frames, %llu bytes over %llums, ~2 GOPs)\n",
+        printf("[akamd] bitrate: %.0f kbps (%d frames, %llu bytes over %llums, ~2 GOPs)\n",
                kbps, bitrate_window_frames,
                (unsigned long long)bitrate_window_bytes,
                (unsigned long long)window_elapsed_ms);
@@ -1015,7 +1015,7 @@ static int send_video_frame(Client *client)
             if (tx_pace_wire_len((size_t)req.len) > qcap + kcap &&
                 (last_big_ms == 0 || now_ms - last_big_ms >= TX_PACE_LOG_MS)) {
                 last_big_ms = now_ms;
-                printf("[ak_rtsp] frame of %d bytes cannot fit the TCP send room (%zu bytes): video is skipped\n",
+                printf("[akamd] frame of %d bytes cannot fit the TCP send room (%zu bytes): video is skipped\n",
                        req.len, qcap + kcap);
             }
         }
@@ -1026,7 +1026,7 @@ static int send_video_frame(Client *client)
         if (pv == TX_PACE_DROP_CLIENT && !client->drop_reason)
             client->drop_reason = ev.drop_reason; /* the client loop ends the session after this frame */
         if (ev.log_enter && ev.entered)
-            printf("[ak_rtsp] client link slow (%zu bytes unsent%s): dropping video until the next keyframe\n",
+            printf("[akamd] client link slow (%zu bytes unsent%s): dropping video until the next keyframe\n",
                    backlog, ev.lag ? ", backlog standing too long" : "");
         log_recovered = ev.log_leave && ev.left && pv == TX_PACE_SEND;
         if (log_recovered) client->pace_recovered = ev.run_skipped;
@@ -1041,7 +1041,7 @@ static int send_video_frame(Client *client)
                     (void)send_one_nalu(client, g_params.pps, g_params.pps_len, rtp_ts, false);
             }
         } else if (++client->idr_wait_frames > video_gop_frames() * 2) {
-            printf("[ak_rtsp] no I-frame within %d frames, starting anyway\n",
+            printf("[akamd] no I-frame within %d frames, starting anyway\n",
                    client->idr_wait_frames);
             client->need_idr = false;
         } else {
@@ -1065,7 +1065,7 @@ static int send_video_frame(Client *client)
             (void)tx_pace_no_room(&client->pace, pace_backlog, ms_ts_now(), &ev);
             ctl_sys_note_video_skipped();
             if (ev.log_enter && ev.entered)
-                printf("[ak_rtsp] client link slow (TCP send queue full): dropping video until the next keyframe\n");
+                printf("[akamd] client link slow (TCP send queue full): dropping video until the next keyframe\n");
         } else {
             ctl_sys_note_video_frame(req.len);
             if (client->is_tcp) {
@@ -1074,11 +1074,11 @@ static int send_video_frame(Client *client)
                 size_t lbl;
                 lat_stat_add(&client->lat, rtp_mono_us() - fetch_us, pace_backlog, ms_ts_now());
                 if (lat_stat_take(&client->lat, ms_ts_now(), &ln, &lavg, &lmax, &lbl))
-                    printf("[ak_rtsp] frame age at send avg %ld ms max %ld ms over %lu frames, unsent backlog max %zu bytes\n",
+                    printf("[akamd] frame age at send avg %ld ms max %ld ms over %lu frames, unsent backlog max %zu bytes\n",
                            lavg, lmax, ln, lbl);
             }
             if (log_recovered)
-                printf("[ak_rtsp] client link recovered: dropped %u frames, video resumed\n", client->pace_recovered);
+                printf("[akamd] client link recovered: dropped %u frames, video resumed\n", client->pace_recovered);
         }
     }
 
@@ -1346,7 +1346,7 @@ static int in_on_message(void *user, const char *data, size_t len)
             rtsp_idle_talk_activity(c->idle, rtp_mono_us());
         }
     } else {
-        printf("[ak_rtsp] Request parse failed (%zu bytes), answering 400\n", len);
+        printf("[akamd] Request parse failed (%zu bytes), answering 400\n", len);
         send_error_reply(c->client, 400, "Bad Request", data, len);
     }
     return c->client->drop_reason != NULL || c->client->tx_fail;
@@ -1531,7 +1531,7 @@ void handle_client(int client_fd, struct sockaddr_storage *client_addr,
     {
         static const char *const names[] = { "disabled", "enabled (Digest)",
                                              "INVALID credentials file, refusing all" };
-        printf("[ak_rtsp] Client connected, RTSP authentication %s\n",
+        printf("[akamd] Client connected, RTSP authentication %s\n",
                names[rtsp_auth_db_refresh(&g_auth)]);
         ctl_sys_note_rtsp_auth((int)rtsp_auth_db_mode(&g_auth));
     }
@@ -1665,7 +1665,7 @@ void handle_client(int client_fd, struct sockaddr_storage *client_addr,
                  * device failed) ends a running talk: the switch is the way to
                  * cut off a talker. A video stream in the same connection stays. */
                 if (client.bc_playing && !audio_out_talk_available()) {
-                    printf("[ak_rtsp] backchannel: talk switched off or speaker unavailable, ending it\n");
+                    printf("[akamd] backchannel: talk switched off or speaker unavailable, ending it\n");
                     bc_stop(&client);
                     if (!client.is_playing) {
                         client.drop_reason = "talk is no longer available";
@@ -1700,7 +1700,7 @@ void handle_client(int client_fd, struct sockaddr_storage *client_addr,
             send_rtcp_reports(&client); /* no-op for tracks not yet SETUP, or off-interval */
             int stall_ms = net_tx_take_stall(&client.tx);
             if (stall_ms >= TX_RESYNC_STALL_MS && client.is_tcp) {
-                printf("[ak_rtsp] client slow: TCP write stalled %d ms, "
+                printf("[akamd] client slow: TCP write stalled %d ms, "
                        "resuming video at the next keyframe\n", stall_ms);
                 if (client.nal_transport) {
                     client.need_idr = true;
@@ -1715,7 +1715,7 @@ void handle_client(int client_fd, struct sockaddr_storage *client_addr,
         }
     }
 
-    printf("[ak_rtsp] Dropping client: %s\n",
+    printf("[akamd] Dropping client: %s\n",
            client.drop_reason ? client.drop_reason : "loop ended");
     /* TEARDOWN: the 200 OK (and the tail of the queue) should be out before the socket closes; the loop left
      * as soon as the request was handled. Bounded, and only while the connection is healthy. */
@@ -1736,5 +1736,5 @@ void handle_client(int client_fd, struct sockaddr_storage *client_addr,
     rtsp_busy_close_all(&busy);
     net_tx_queue_free(&client.tx);
     close(client_fd);
-    printf("[ak_rtsp] Client connection closed\n");
+    printf("[akamd] Client connection closed\n");
 }

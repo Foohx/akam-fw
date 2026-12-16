@@ -115,6 +115,8 @@ int main(void)
     CHECK(a2k_cfgreg_ntp_ok("pool.ntp.org") && a2k_cfgreg_ntp_ok("a.b c.d 1.2.3.4") && !a2k_cfgreg_ntp_ok("a b c d") && !a2k_cfgreg_ntp_ok("-x") && !a2k_cfgreg_ntp_ok("a..b") && !a2k_cfgreg_ntp_ok("a b ") && !a2k_cfgreg_ntp_ok("a  b") && !a2k_cfgreg_ntp_ok("x_y"), "the NTP grammar");
     CHECK(one(&r, AKEY_ADMIN, "ntp.servers", "pool.ntp.org time.example.net") == 200 && one(&r, AKEY_ADMIN, "ntp.servers", "") == 200 && one(&r, AKEY_ADMIN, "ntp.servers", "a.b c.d e.f g.h") != 200, "ntp.servers rows");
     CHECK(one(&r, AKEY_ADMIN, "audio.mic_enable", "1") == 200 && one(&r, AKEY_ADMIN, "audio.mic_enable", "2") != 200, "audio.mic_enable");
+    CHECK(one(&r, AKEY_ADMIN, "detect.enabled", "1") == 200 && one(&r, AKEY_ADMIN, "detect.enabled", "2") != 200 && one(&r, AKEY_WRITE, "detect.enabled", "1") != 200, "detect.enabled: a bool, admin key");
+    CHECK(streg_find(&r, "detect.enabled")->def[0] == '0' && streg_find(&r, "detect.enabled")->apply == AP_RESTART_COMPONENT, "person detection is opt-in and read at the next start");
     CHECK(streg_find(&r, "audio.mic_enable")->def[0] == '0' && streg_find(&r, "mqtt.enabled")->def[0] == '0' && streg_find(&r, "onvif.enabled")->def[0] == '0', "microphone, MQTT and ONVIF are opt-in");
     CHECK(one(&r, AKEY_ADMIN, "rtsp.auth", "on") != 200 && one(&r, AKEY_ADMIN, "cfg.apply", "ok") != 200, "the state rows are read only");
     {

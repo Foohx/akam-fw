@@ -82,7 +82,7 @@ static void load(const char *path)
     char buf[128], *save = NULL, *line;
     size_t n;
     FILE *f = fopen(path, "r");
-    g_enabled = 1; /* on by default (verified on a camera 2026-12-09); a saved "enabled=0" turns it off */
+    g_enabled = 0; /* off by default (every feature is off but SSH and RTSP); a saved "enabled=1" turns it on */
     g_sens = 5;
     if (!f) return;
     n = fread(buf, 1, sizeof buf - 1, f);
@@ -271,16 +271,6 @@ int ak1080_motion_set_sensitivity(int s, int persist)
     }
     pthread_mutex_unlock(&g_mu);
     return rc;
-}
-
-int ak1080_motion_get_enabled(void)
-{
-    int v;
-    if (!g_ready) ak1080_motion_init(NULL, NULL);
-    pthread_mutex_lock(&g_mu);
-    v = g_enabled;
-    pthread_mutex_unlock(&g_mu);
-    return v;
 }
 
 int ak1080_motion_get_sensitivity(void)

@@ -29,6 +29,8 @@ fi
 # the wiring is present (static checks): the frame callback chain, the rows, the conf keys
 check "main.c runs the motion step in the detection frame callback and chains the scene check" grep -q 'a2k_motion_set_chain' "$PLATFORM_2K/main.c"
 check "settings rows motion.enabled motion.sensitivity motion.active motion.dir motion.angle motion.dist motion.heading motion.x motion.y motion.source track.search exist" bash -c "for k in motion.enabled motion.sensitivity motion.active motion.dir motion.angle motion.dist motion.heading motion.x motion.y motion.source track.search; do grep -q \"row(\\\"\$k\\\"\" '$FW_2K/settings.c' || exit 1; done"
+check "motion.enabled is off by default on the 2K (settings row, motion init and the app's own default)" bash -c "grep -q 'row(\"motion.enabled\", ST_BOOL, 0, 0, NULL, \"0\"' '$FW_2K/settings.c' && grep -q 'int motion_on = 0,' '$PLATFORM_2K/main.c'"
+check "the scene check no longer depends on the person detection: main.c keeps it with the picture channel (cold_check must keep asking the scene)" bash -c "grep -q 'pcfg.scene_check && cfg.det.frames' '$PLATFORM_2K/main.c' && ! grep -q 'scene_check && cfg.det.enabled' '$PLATFORM_2K/main.c'"
 check "the supervisor passes the motion and search conf keys" bash -c "for k in motion motion_sensitivity motion_source motion_md_frame track_search track_pass_s track_pass_home_s track_search_cooldown_s track_reacq_s; do grep -q \"^            \$k)\" '$FW_2K/boot/card/akam/own_app_run.sh' || exit 1; done"
 
 if [ "$FAILS" -ne 0 ]; then

@@ -1,16 +1,17 @@
 # Changelog
 
 All notable changes to Akam are listed here, in the style of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-The project has two kinds of releases with their own versions and tags, both starting at 0.1.0:
+The project has two components with their own versions and tags: the **firmware** (`firmware-vX.Y.Z`: the camera kits, one per
+model, and the source) and the **assistant** (`assistant-vX.Y.Z`: the `akam` program for Linux, macOS and Windows; the bash wizard
+`./akam` ships with the source and follows the assistant version). From 0.1.0 on the versions, the tags and the entries of this file
+are written by release-please from the Conventional Commits (the firmware in this file, the assistant in
+`tools/assistant/CHANGELOG.md`). release-please adds each release as a new section above the previous ones; the 0.1.0 section
+it writes lists the commits made after the first release was prepared. The two sections headed "Before 0.1.0" at the bottom
+are the hand-written description of everything that came before (what 0.1.0 contains as a whole), kept as written. Their
+headings start with `[` so that release-please inserts its entries above them: keep that form. The development history before
+the first release is in the git log.
 
-- **Firmware** (`firmware-vX.Y.Z`): the camera firmware kits, one per camera model, and the source.
-- **Assistant** (`assistant-vX.Y.Z`): the `akam` program for Linux, macOS and Windows. The bash wizard `./akam` ships
-  with the source and follows the assistant version; it is kept for the 1080p on Linux until the Go program's install has run on a camera, then it will be removed (new features go to the Go program only; the [wizard guide](docs/wizard_guide.md) lists its differences).
-
-The text under each heading is what `tools/release/make_release.sh` puts in the release notes. The development
-history before the first release is in the git log.
-
-## [firmware 0.1.0] - unreleased
+## [Before 0.1.0, firmware] - hand-written description of the first release
 
 First public release of the Akam camera firmware, with a kit for each of two models, both Anyka AK3918AV130:
 
@@ -63,7 +64,7 @@ unless a line says 2K; the 2K has its own sections below.
   network: it listens on the camera's own loopback (the SSH helper scripts use it there). An opt-in (`control.lan`, assistant:
   `control-port open`) opens it to the LAN for monitoring tools; it stays read-only from the network. Host-tested only: the
   closed default has not been checked on a camera yet ([checklist C](docs/hardware-test-checklists.md)).
-- One kit per camera model (`akam-kit-<model>-X.Y.Z.tar.xz`), signed, with the fingerprints of the stock firmware it was
+- One kit per camera model (`akam-kit-<model>-X.Y.Z.tar.xz`), checked with `SHA256SUMS` and the build attestation (releases are not signed), with the fingerprints of the stock firmware it was
   validated against. The kit holds Akam's own files only, never a camera image.
 
 - **Image flip, mirror and ceiling mount** (host-tested only, **not yet tried on a 1080p**): settings `image.flip`, `image.mirror`, `image.ceiling`, the same names as the 2K,
@@ -75,10 +76,10 @@ unless a line says 2K; the 2K has its own sections below.
 
 - **Motion detection and a motion-aware search for a lost person** (host-tested only, **not yet tried on a camera**): a coarse motion grid on the picture (frame differencing of the detection plane, no extra
   channel, the vendor statistics optional) gives the rows `motion.active`, `motion.dir` (left / right / up / down in the picture you see, also with flip, mirror or ceiling), `motion.x`, `motion.y`,
-  `motion.source`, the settings `motion.enabled` (on) and `motion.sensitivity`, an event, and the Home Assistant entities **Motion** and **Motion direction**. The head's own moves, orientation changes, day / night
+  `motion.source`, the settings `motion.enabled` (off by default) and `motion.sensitivity`, an event, and the Home Assistant entities **Motion** and **Motion direction**. The head's own moves, orientation changes, day / night
   switches and stream restarts never count. New `track.search motion` (the default; `legacy` stays selectable through the API, `akam.conf` and the assistant): when the person is lost, one short look toward where they went or toward new motion, a passer-by gets one
   look then goes home after 3 s, a 30 s cooldown, no scans and no sweeps, never near a soft limit; in the bench the motor travel of a pass-by drops by 77 to 91 % at the same tracking score, at the cost of not
-  searching for someone who stands outside the view. The 1080p has no motion detection yet (parity item).
+  searching for someone who stands outside the view. The 1080p has the same motion detection, off by default.
 - **2K boot scene check: threshold 0.85 and a new setting** (host-tested only, **not yet tried on a camera**): the default `ptz_scene_min` goes from 0.90 to 0.85 (a real boot with an unmoved head scored 0.899; the recorded negatives score under 0.5 and a head shifted by 3 px is refused whatever the score). The new API setting `ptz.scene_min` (0.80 to 0.99, an option of the assistant, saved only when you change it, used at the next boot check) overrides the `ptz_scene_min` key of `akam.conf` once set. The assistant also lists `track.search`, `motion.enabled` and `motion.sensitivity`. [Details](docs/porting/lsc-rotatable-2k/tracking.md#motion-detection-and-the-motion-aware-search)
 - **Lower video latency on `/stream0`** (camera side validated on 2026-11-23: frame age at send avg about 5 ms, max about 20 ms; glass to glass not yet measured with a stopwatch; measured before: about 2 s glass to glass at 2304x1296, 10 fps, 3000 kbit/s on a weak Wi-Fi): a joining client starts only
   on a keyframe younger than 300 ms, a client that falls behind skips to the newest keyframe instead of playing the backlog, the TCP send buffer is 64 KiB (was 256 KiB; also on the 1080p), and the
@@ -114,8 +115,8 @@ unless a line says 2K; the 2K has its own sections below.
 - Card-less operation: Akam runs from the flash (the appfs partition is rewritten, U-Boot and the kernel never), no SD card
   needed. An Akam SD card inserted at power-up overrides the flash and is the rescue path.
 - Two RTSP streams (`/stream0` 2304x1296, `/stream1` 640x360), optional Digest login, optional microphone track.
-- Pan/tilt, presets, patrol, home, soft limits and drift correction; NPU person detection (on by default) and person
-  tracking (**off by default**, `track=1`); front button actions and image zones; day/night and LEDs.
+- Pan/tilt, presets, patrol, home, soft limits and drift correction; NPU person detection and person
+  tracking (both **off by default**, `detect=1`, `track=1`); front button actions and image zones; day/night and LEDs.
 - The same signed API (port 8092), ONVIF with pan/tilt and WS-Discovery (port 8000) and MQTT with Home Assistant discovery,
   opt-in. ONVIF, MQTT and the full API suite are host-tested only; PTZ API actions were used on the camera.
 - Wi-Fi country and band settings (off by default; 5 GHz untested).
@@ -137,15 +138,15 @@ All features, with their default and how well each one is tested: [features](doc
 
 - Validated on two 1080p cameras and one 2K camera. Anything else may not work or may brick the camera; the installer
   warns and a different flash layout is refused ([compatible cameras](docs/compatible-cameras.md)).
-- 2K: the speaker and two-way audio are validated in part (beep and talk), the new picture settings (saturation, denoise, white balance) are not validated on a camera; no recording to microSD, no generic motion detection (person presence events only); no
+- 2K: the speaker and two-way audio are validated in part (beep and talk), the new picture settings (saturation, denoise, white balance) are not validated on a camera; no recording to microSD; no
   `akam restore-2k` command, back to stock is a manual procedure
   ([back to stock](docs/porting/lsc-rotatable-2k/README.md#back-to-stock)); open ports of the card-less image are not
   confirmed by a port scan.
 - MQTT, the watchdog and several settings are host-tested only, and the image builder built into the assistant was
   never flashed. The evidence, test by test: [testing status](docs/testing-status.md).
-- 1080p: one RTSP client at a time; no motion detection, no recording to microSD.
+- 1080p: one RTSP client at a time; motion detection exists but is off by default; no recording to microSD.
 
-## [assistant 0.1.0] - unreleased
+## [Before 0.1.0, assistant] - hand-written description of the first release
 
 First public release of `akam`, a single static program that guides you through putting Akam on a supported camera and
 managing it afterwards. It downloads the firmware kit of your camera model itself and checks its checksum and signature.
@@ -168,11 +169,14 @@ managing it afterwards. It downloads the firmware kit of your camera model itsel
   Host-tested only: the 2K beep and talk were checked on 2026-11-23 with a curl helper and `akam-talk`, not with these commands.
   The stream password comes from `AKAM_RTSP_PASSWORD`, `--password-file`, the secret kept in this camera's config (only when saved for the same user) or is typed.
 - LSC Rotatable 2K commands, **host-tested only** (fake camera, fake SD card; never run on a real camera): `backup-2k` (six
-  partitions, read only, double read), `prepare-2k-sd` (the first-install card from the signed kit; disables the rescue telnet by
+  partitions, read only, double read), `prepare-2k-sd` (the first-install card from the verified kit (SHA256SUMS); disables the rescue telnet by
   default, `--rescue-telnet` keeps it), `seed-2k` (copies the card's Wi-Fi and SSH key into `/config/akam` before the flash),
   `key-2k` (the API key of the assistant), `appfs-build` and `appfs-flash` (build and write the appfs image, rehearsal by default,
   typed confirmation), `update` and `update --rollback` (one flow with a rehearsal, read-back check and the previous image kept).
   These commands exist only in the Go program, not in the bash wizard `./akam`.
+- `akam config show --reveal [--all | --global] [--yes]` (and Configs > "Show the passwords and Wi-Fi" in the menu): shows the
+  Wi-Fi, the video password, the MQTT password and the model and address of one, every or the global config, on the screen
+  only, after a question. The assistant now keeps the passwords you choose for each camera in a private file (mode 600).
 
 Details of what it does: [assistant guide](docs/assistant.md).
 

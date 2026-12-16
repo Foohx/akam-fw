@@ -21,9 +21,8 @@ You need a PC (Linux is the tested system; macOS and Windows build but have neve
 USB reader, a 2.4 GHz Wi-Fi network, and wisely a 3.3 V USB-UART adapter as a safety net.
 
 1. Download `akam-<os>-<arch>` from the [assistant releases](https://github.com/Foohx/akam-fw/releases?q=assistant-v)
-   together with `SHA256SUMS` and `SHA256SUMS.sig`.
-2. Check it (SHA256 and signature): [check the download](assistant.md#check-the-download). The release key is in the
-   [README](../README.md#release-signing-key).
+   together with `SHA256SUMS`.
+2. Check it (SHA256, and the GitHub provenance attestation if you want): [check the download](assistant.md#check-the-download).
 3. Make it runnable and rename it `akam` (the pages say `akam`): `chmod +x akam-linux-amd64 && mv akam-linux-amd64 akam`
    (Windows and macOS warnings: [unsigned binaries](assistant.md#unsigned-binaries)).
 4. `akam doctor` checks your computer and changes nothing. `akam help` lists every command and `--dry-run` rehearses any of them.
@@ -34,7 +33,7 @@ checkout, 1080p only) will be retired; the [wizard guide](wizard_guide.md) descr
 ## 3. 1080p
 
 Run `akam` and follow the menu, one step after the other. The nine steps: check the computer, get the kit, prepare the backup
-card, find the camera, back up all 8 partitions (read only, twice, verified), build the image from your own backup plus the signed
+card, find the camera, back up all 8 partitions (read only, twice, verified), build the image from your own backup plus the checked
 kit, prepare the flash card, flash, verify. Every risky step shows a red box and defaults to No, and you replug the power
 yourself. What each step does: [wizard guide](wizard_guide.md#what-the-wizard-does).
 
@@ -54,7 +53,7 @@ The order matters: a stock 2K has no SSH, so the card comes first. Each command 
 
 ```sh
 M=lsc-rotatable-2k-ak3918av130; IP=CAMERA_IP
-akam prepare-2k-sd --model $M                                # 1. the first-install card (signed kit, SSH key, Wi-Fi)
+akam prepare-2k-sd --model $M                                # 1. the first-install card (kit checked against SHA256SUMS, SSH key, Wi-Fi)
 # 2. insert the card, power on, wait about 3 minutes, find the camera's address (router list, or akam find-camera)
 akam backup-2k   --model $M --ip $IP --out BACKUP_DIR        # 3. six partitions, read only, each read twice
 akam seed-2k     --model $M --ip $IP                         # 4. Wi-Fi and SSH key into /config/akam, once

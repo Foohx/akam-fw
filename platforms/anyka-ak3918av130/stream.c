@@ -132,22 +132,6 @@ void a2k_frame_unref(a2k_stream_t *s, a2k_frame_t *f)
         free(f);
 }
 
-int a2k_stream_latest_key(a2k_stream_t *s, uint64_t *seq)
-{
-    int ok = 0;
-    uint64_t q, oldest;
-    pthread_mutex_lock(&s->mu);
-    oldest = s->head > A2K_RING ? s->head - A2K_RING : 0;
-    for (q = s->head; q > oldest; q--)
-        if (s->ring[(q - 1) % A2K_RING]->key) {
-            *seq = q - 1;
-            ok = 1;
-            break;
-        }
-    pthread_mutex_unlock(&s->mu);
-    return ok;
-}
-
 /* Newest keyframe in the ring with seq >= from and age <= max_age_us (mutex held). */
 static int newest_key_locked(const a2k_stream_t *s, uint64_t from, int64_t now_us, int64_t max_age_us, uint64_t *seq)
 {

@@ -10,7 +10,7 @@
  * the PICTURE the user sees: angles and directions are in the picture, ceiling mount included. A change of the orientation or of the day / night mode (the IR cut, the
  * exposure) changes the whole picture: the HAL `signature` tells it and the detection is masked for 3 s with a fresh reference.
  *
- * SETTINGS: motion.enabled (default 1, verified on a camera: docs/porting/lsc-1080p/motion.md) and motion.sensitivity 1..10 (default 5), saved in
+ * SETTINGS: motion.enabled (default 0, off like every feature but SSH and RTSP; verified on a camera when on: docs/porting/lsc-1080p/motion.md) and motion.sensitivity 1..10 (default 5), saved in
  * /etc/config/akam/motion ONLY when the user changes them (never periodically); the detection state lives in RAM. */
 #include <stdint.h>
 
@@ -54,7 +54,6 @@ void ak1080_motion_step(int64_t now_ms);
 /* The user settings. persist 1 = saved (only when the value changed); 0 = RAM only. -1 on a bad value or a failed save. */
 int ak1080_motion_set_enabled(int on, int persist);
 int ak1080_motion_set_sensitivity(int s, int persist);
-int ak1080_motion_get_enabled(void);
 int ak1080_motion_get_sensitivity(void);
 void ak1080_motion_info(struct ak1080_motion_info *out);
 /* Told of every change of active / direction and, at most twice a second, of a heading / angle / distance moved by 15 or more (never blocks, runs on the detection thread). */

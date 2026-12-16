@@ -58,7 +58,7 @@ static int has_line(const char *p, const char *needle)
 int main(void)
 {
     struct a2k_ramlog r = A2K_RAMLOG_INIT;
-    char base[300], p0[320], p1[320], dir[256];
+    char base[600], p0[620], p1[620], dir[512];
     int lo0, hi0, lo1, hi1;
     const char *tmp = getenv("TMPDIR");
     snprintf(dir, sizeof dir, "%s/ramlog_unit_XXXXXX", tmp && *tmp ? tmp : ".");
@@ -81,7 +81,7 @@ int main(void)
 
     /* an app restart: a new process (the ring forgets its state, the files stay) continues on the NEWER segment. A clean case: segment 0 is full (older), segment 1 holds the newest lines and has room. */
     {
-        char b2[320], q0[340], q1[340];
+        char b2[600], q0[620], q1[620];
         long q0_before;
         snprintf(b2, sizeof b2, "%s/log2", dir);
         snprintf(q0, sizeof q0, "%s", b2);
@@ -115,6 +115,38 @@ int main(void)
     a2k_ramlog_set(&r, base, 1000);
     unlink(p0);
     unlink(p1);
+
+    /* long paths (a deep TMPDIR, a long state folder): a path that fits is used whole, one that does not is refused, never cut short */
+    {
+        char lp[700], lp1[704], toolong[704];
+        size_t room = A2K_RAMLOG_PATH - 3 - strlen(dir) - 1; /* the longest file name that still fits as "path.1" */
+        CHECK(strcmp(r.path[0], base) == 0 && strcmp(r.path[1], p1) == 0, "setup: the ring points at the short path");
+        if (room >= 8 && room <= 250) {
+            snprintf(lp, sizeof lp, "%s/", dir);
+            memset(lp + strlen(lp), 'l', room);
+            lp[strlen(dir) + 1 + room] = 0;
+            snprintf(lp1, sizeof lp1, "%s.1", lp);
+            CHECK(strlen(lp) == A2K_RAMLOG_PATH - 3, "setup: the long path is the longest accepted one");
+            CHECK(a2k_ramlog_set(&r, lp, 1000) == 0 && strcmp(r.path[0], lp) == 0 && strcmp(r.path[1], lp1) == 0, "a path of the longest accepted length is kept whole, with its .1 twin");
+            put_n(&r, 0, 30, "L");
+            CHECK(fsize(lp) > 0 && fsize(lp1) > 0 && fsize(lp) <= 1000 && fsize(lp1) <= 1000, "the long path is written, both segments, within the cap");
+            a2k_ramlog_set(&r, base, 1000);
+            unlink(lp);
+            unlink(lp1);
+            snprintf(toolong, sizeof toolong, "%sX", lp);
+            CHECK(a2k_ramlog_set(&r, toolong, 1000) == -1, "a path one character too long is refused");
+        } else {
+            printf("  skip - the TMPDIR is too long or too short to build a path of the limit length\n");
+        }
+        memset(toolong, 'a', sizeof toolong - 1);
+        toolong[sizeof toolong - 1] = 0;
+        CHECK(a2k_ramlog_set(&r, toolong, 1000) == -1, "a path far over the limit is refused");
+        CHECK(strcmp(r.path[0], base) == 0 && strcmp(r.path[1], p1) == 0 && r.max == 1000, "a refused path leaves the ring as it was (nothing cut short)");
+        put_n(&r, 0, 3, "S");
+        CHECK(fsize(p0) > 0 && fsize(toolong) < 0, "and the lines still go to the previous path");
+        unlink(p0);
+        unlink(p1);
+    }
     rmdir(dir);
     printf("rot2k ramlog unit: %d failed\n", fails);
     return fails ? 1 : 0;

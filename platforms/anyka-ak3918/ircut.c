@@ -117,16 +117,16 @@ int ircut_init(void)
 
     /* Reset pulse: home solenoid to a known position (once per boot). */
     if (access("/tmp/ircut_has_reset_flag", F_OK) != 0) {
-        printf("[ak_rtsp] ircut: reset pulse — night\n");
+        printf("[akamd] ircut: reset pulse — night\n");
         ircut_set_state(1);
         usleep(50000);
-        printf("[ak_rtsp] ircut: reset pulse — day\n");
+        printf("[akamd] ircut: reset pulse — day\n");
         ircut_set_state(0);
         FILE *f = fopen("/tmp/ircut_has_reset_flag", "w");
         if (f) fclose(f);
     }
 
-    printf("[ak_rtsp] ircut: init done — day mode, IR LED off\n");
+    printf("[akamd] ircut: init done — day mode, IR LED off\n");
     return 0;
 }
 
@@ -167,7 +167,7 @@ void ircut_switch(int night)
     int led = night && g_ir_allowed;
     gpio_set(IR_LED_GPIO, led);
     pthread_mutex_unlock(&g_ir_lock);
-    printf("[ak_rtsp] ircut: switched to %s mode (IR LED %s)\n",
+    printf("[akamd] ircut: switched to %s mode (IR LED %s)\n",
            night ? "NIGHT" : "DAY", led ? "on" : "off");
 }
 
@@ -189,7 +189,7 @@ void ircut_ir_led_probe(int off)
     g_ir_probe = off ? 1 : 0;
     if (g_ir_night) {
         gpio_set(IR_LED_GPIO, g_ir_allowed && !g_ir_probe);
-        printf("[ak_rtsp] ircut: IR LED probe %s (IR LED %s)\n", off ? "start" : "end",
+        printf("[akamd] ircut: IR LED probe %s (IR LED %s)\n", off ? "start" : "end",
                (g_ir_allowed && !g_ir_probe) ? "on" : "off");
     }
     pthread_mutex_unlock(&g_ir_lock);

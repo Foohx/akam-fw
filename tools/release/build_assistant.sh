@@ -15,7 +15,7 @@
 # and a second machine's run, before the first public release).
 #
 # Environment (all optional):
-#   AKAM_VERSION          version shown by `akam version` (default: git describe --always)
+#   AKAM_VERSION          version shown by `akam version` (default: tools/assistant/version.txt)
 #   SOURCE_DATE_EPOCH     timestamp of the archives (default: commit date of HEAD)
 #   AKAM_ALLOW_DIRTY=1    build from a dirty tree (never for a release)
 #   AKAM_ALLOW_ANY_GO=1   accept a Go other than the pinned one (never for a release)
@@ -59,7 +59,7 @@ if [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ] && [ "${AKAM_ALLOW_
 fi
 EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct)}"
 case "$EPOCH" in '' | *[!0-9]*) die "SOURCE_DATE_EPOCH must be a number of seconds" ;; esac
-VERSION="${AKAM_VERSION:-$(git -C "$ROOT" describe --always 2>/dev/null || echo dev)}"
+VERSION="${AKAM_VERSION:-$(tr -d "[:space:]" <"$ROOT/tools/assistant/version.txt" 2>/dev/null || echo dev)}"
 export VERSION
 BUILD="$ROOT/tools/assistant/build.sh"
 TARGETS="${AKAM_TARGETS:-linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64}"
@@ -68,7 +68,7 @@ export AKAM_TARGETS="$TARGETS"
 # --- build (build.sh refuses an unpinned Go) -----------------------------------------------------
 case "$OUT" in /*) ;; *) die "--out must be an absolute path" ;; esac
 mkdir -p "$OUT"
-rm -f "$OUT"/akam-* "$OUT"/SHA256SUMS "$OUT"/SHA256SUMS.sig "$OUT"/LICENSE "$OUT"/THIRD_PARTY_NOTICES.md
+rm -f "$OUT"/akam-* "$OUT"/SHA256SUMS "$OUT"/LICENSE "$OUT"/THIRD_PARTY_NOTICES.md
 log "version $VERSION, SOURCE_DATE_EPOCH $EPOCH, targets: $TARGETS"
 "$BUILD" notices >/dev/null || die "THIRD_PARTY_NOTICES.md does not list every linked module (build.sh notices)"
 "$BUILD" flat "$OUT"

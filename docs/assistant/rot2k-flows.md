@@ -11,9 +11,9 @@ Two commands, only for a model of kind `cardless-appfs` (pass `--model lsc-rotat
 
 * `akam appfs-build --backup-dir DIR [--kit FILE|DIR] [--version X.Y.Z] [--out DIR]` builds the appfs image **in this program** (Linux, macOS and
   Windows, no `mksquashfs`, no shell) from **your own `mtd3.bin`** and the 2K kit. The kit is verified exactly like the one of
-  `prepare-2k-sd` and `update`: `--kit FILE` is the signed `.tar.xz` of the release (checksum, signature, archive layout, model),
-  with no `--kit` the newest release (or `--version`) is downloaded over HTTPS and its signature is mandatory, and `--kit DIR`
-  (an unpacked folder, no signature to check) is for a kit you made yourself (`--allow-unsigned` for a development kit). It is the port of `firmware/lsc-rotatable-2k-ak3918av130/image/build_appfs.sh`:
+  `prepare-2k-sd` and `update`: `--kit FILE` is the `.tar.xz` of the release with its `SHA256SUMS` next to it (checksum, archive layout, model),
+  with no `--kit` the newest release (or `--version`) is downloaded over HTTPS and checked against its `SHA256SUMS`, and `--kit DIR`
+  (an unpacked folder, checked against no `SHA256SUMS`) is for a kit you made yourself (`--allow-dir`). It is the port of `firmware/lsc-rotatable-2k-ak3918av130/image/build_appfs.sh`:
   the stock appfs with one `init.sh` branch changed (no override card: start Akam from flash; the SD override modes,
   the recovery, stay stock code), the Akam payload under `/appfs/akam`, `bin/yy_cam` replaced by a launcher of the stub.
   Its proofs are those of the script (binaries match their BUILDINFO, ARM, uClibc, pinned busybox, symcheck, dropbear
@@ -34,7 +34,7 @@ Two commands, only for a model of kind `cardless-appfs` (pass `--model lsc-rotat
 * **Recovery.** The Akam SD card inserted at power-up overrides the flashed boot (stock `debug` mode of `init.sh`). Only a
   half-written `mtd3` needs UART (`sf write`) or a CH341A.
 
-**The 2K kit** (a directory; the signed tarball is opened by `internal/kit` first). It holds only Akam code, never a vendor
+**The 2K kit** (a directory; the tarball, checked against its `SHA256SUMS`, is opened by `internal/kit` first). It holds only Akam code, never a vendor
 file: `MANIFEST.txt` (`model`, `kind=cardless-appfs`, `akam_version`, `source_commit`, `kit_grade`, exactly one
 `time64_gate=pass`), `SHA256SUMS` (every other file, checked: any mismatch, missing or extra file refuses the kit),
 `appfs/overlay/` (`own_app_stub.sh own_app_run.sh common.sh decloud.sh start_ssh.sh akam_net.sh akam_api_key.sh
@@ -42,7 +42,7 @@ akam_flash_boot.sh akam_ntp.sh akam_hostname.sh`) and `appfs/bin/` (`akamd`, `ak
 `dropbearmulti`, `dropbearmulti.BUILDINFO`, the pinned static `busybox`). The vendor part of the image comes from your backup.
 Optional, all hashed in `SHA256SUMS`: `card/` (`yy_debug.ini akam_boot.sh akam/enable_local.sh akam/restore_param.sh`, all or none:
 the files of the first-install SD card that are not in `appfs/`), `supported_hardware.txt` and `licenses/*`. The kit is built by
-`tools/release/make_kit_2k.sh` (reproducible tarball, `tests/kit2k_test.sh`), signed like the 1080p one, and verified by the same
+`tools/release/make_kit_2k.sh` (reproducible tarball, `tests/kit2k_test.sh`), listed in the `SHA256SUMS` of the firmware release like the 1080p one, and verified by the same
 `internal/kit` code with the 2K layout (`appfs.KitLayout`) before `appfs.LoadKit` applies the 2K checks.
 
 ## Install and update of the 2K from the assistant (`prepare-2k-sd`, `update`)
@@ -50,7 +50,7 @@ the files of the first-install SD card that are not in `appfs/`), `supported_har
 Same on Linux, macOS and Windows, no bash. The journey and the status of each step are in
 [assistant/install-update-journey.md](install-update-journey.md).
 
-* `akam prepare-2k-sd [--kit FILE] [--device DEV]` writes the first-install card **from the signed kit** (newest release when no
+* `akam prepare-2k-sd [--kit FILE] [--device DEV]` writes the first-install card **from the kit** (checked against its `SHA256SUMS`) (newest release when no
   `--kit`): the card-less Akam boots from it with **no flash write** and removing it undoes everything. It asks your SSH public key
   and your Wi-Fi (stored on the card as a hex SSID and the 256-bit PSK, never the password), shows the red-box confirmation naming
   the device, formats MBR + FAT32 and **verifies every file by sha256 after the write**. **The card disables the rescue
@@ -126,9 +126,9 @@ Same on Linux, macOS and Windows, no bash. The journey and the status of each st
      on; equal to the current one, the pending record is dropped; neither, it refuses and shows both hashes. `--current-image
      FILE` is recorded only after a live step (a) compared it with a fresh dump of `mtd3`, never before. After a verified update
      the work folder keeps no dump (the Wi-Fi configuration dump, `mtd4`, is never kept).
-  A kit that is **downloaded** (newest release or `--version`) must be signed: a release without `SHA256SUMS.sig` is refused, and
-  `--allow-unsigned` only covers a local `--kit FILE`. A development kit (`kit_grade=test`) is accepted only as a local folder
-  with `--kit DIR --allow-unsigned`, with a warning. `appfs-flash --execute` records the image it wrote (after its verified
+  A kit that is **downloaded** (newest release or `--version`) must match the `SHA256SUMS` of its release: a release without it, or a file that
+  differs, is refused. A development kit (`kit_grade=test`) is accepted only as a local folder
+  with `--kit DIR --allow-dir`, with a warning. `appfs-flash --execute` records the image it wrote (after its verified
   read-back) so that the first `update` has a current image.
   `--rollback` flashes the previous image with exactly the same steps. `--card` updates from an SD-card boot instead of card-less
   (a dry run replaces the rehearsal), `--force` allows a downgrade, `--yes` answers the rehearsal question and the typed question

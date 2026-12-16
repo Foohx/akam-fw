@@ -32,7 +32,7 @@ default), not by a different name. "8091 name" is the key the text port has alwa
 | `isp.nr2` | int 0..4 (spatial luma noise reduction, the 2K's row and scale: N = the NR2 strength at 100 + 50 N percent, i.e. 150, 200, 250, 300 %; 0 = the camera's own table) | 0 | live | `isp.nr2` | `isp_nr_ctl.c` (knob `img.nr2d`), `/etc/config/akam/picture` (`nr2=`) |
 | `img.wb` | `conf\|manual` (white balance: the stock block of `sensor_isp.conf`, or Akam's own) | `conf` | live | `img.wb` | `imgq.c`, `/etc/config/akam/image` |
 | `audio.out_volume` | int 0..100 | 100 | live | `audio.out_volume` | `audio_out.c`, `/etc/config/akam/audio_out` |
-| `audio.out_enable`, `audio.talk_enable` | bool | 1, 1 | live (`audio.out_enable` 1 answers `restart_component` when the device cannot be opened now) | `audio.out_enable`, `audio.talk_enable` | same |
+| `audio.out_enable`, `audio.talk_enable` | bool | 0, 0 (opt-in) | live (`audio.out_enable` 1 answers `restart_component` when the device cannot be opened now) | `audio.out_enable`, `audio.talk_enable` | same |
 | `audio.mic_enable` | bool (off = no audio track in the stream) | 0 | restart_component (read at start) | `audio.mic_enable` | same |
 | `control.lan` | bool: the text port 8091 listens on the LAN too | 0 | restart_component (bound when `akamd` starts) | none (registry only) | `control.c`, `/etc/config/akam/control_lan` (file present = on; written only on a change) |
 | `image.flip`, `image.mirror`, `image.ceiling` | bool 0\|1 (vertical, horizontal, both; ceiling reads 1 only while both are on) | 0 | live (sensor readout flip through ISP tunnel command `0x40044979`, no restart) | the same names (rows with no old 8091 name; local only, a network write in DEBUG mode is refused) | `image_orient.c`, `/etc/config/akam/orient` (written only on a change, removed when both are off). **Not yet hardware-validated** |
@@ -41,7 +41,7 @@ default), not by a different name. "8091 name" is the key the text port has alwa
 | `video0.gop` | int 1..4 (key frame interval in SECONDS; the 2K row is in frames) | 2 | restart_component | `video.gop_cfg` | same |
 | `video0.min_qp`, `video0.max_qp` | int 10..51, `min_qp < max_qp` over the whole PATCH | 28, 43 | restart_component | `video.minqp_cfg`, `video.maxqp_cfg` | same |
 | `onvif.enabled` | bool | 0 | live (the service is reloaded) | `ONVIF reload` after editing the flag file | `onvif_cfg.c`; keeps the saved port (default 80); enabling is refused unless the service can start (the stream password is set, as `akam_onvif.sh` refuses) and the previous file is put back |
-| `motion.enabled` | bool: motion detection on the TD luma plane | 1 (on by default, like the 2K; verified on a camera 2026-12-09) | live | none (registry only) | `motion.c`, `/etc/config/akam/motion` (`enabled=`, `sensitivity=`, written only when you change a value) |
+| `motion.enabled` | bool: motion detection on the TD luma plane | 0 (off by default, like the 2K, enabled when the image is prepared or through the API; verified on a camera 2026-12-09) | live | none (registry only) | `motion.c`, `/etc/config/akam/motion` (`enabled=`, `sensitivity=`, written only when you change a value) |
 | `motion.sensitivity` | int 1..10 | 5 | live | none (registry only) | same file |
 | `mqtt.enabled` | bool | 0 | live (the service is reloaded) | `MQTT reload` | `mqtt_svc.c`; flips `enabled=` in an existing valid `/etc/config/akam/mqtt` only: no file = refused (configure the broker with `akam_mqtt.sh` first); the password never goes through the API |
 

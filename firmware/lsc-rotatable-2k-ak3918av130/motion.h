@@ -44,9 +44,8 @@ int a2k_motion_md_read(void *buf, unsigned n);
 void a2k_motion_set_md_frame(int picture);
 /* The frame callback of the detection channel (a2k_detect_set_frame_cb). */
 void a2k_motion_frame(const uint8_t *y, unsigned w, unsigned h, unsigned stride);
-/* Live settings (API motion.enabled / motion.sensitivity); get returns the current value. */
+/* Live settings (API motion.enabled / motion.sensitivity). */
 void a2k_motion_set_enabled(int on);
-int a2k_motion_get_enabled(void);
 void a2k_motion_set_sensitivity(int s);
 int a2k_motion_get_sensitivity(void);
 void a2k_motion_info(struct a2k_motion_info *out);

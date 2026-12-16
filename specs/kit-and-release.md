@@ -2,7 +2,7 @@
 
 Akam ships as a **kit** of its own files plus PC-side assistant binaries. The kit never contains a camera image or any
 vendor content. The user's PC combines the kit with the user's own backup to build the image locally. This file covers the
-kit, its checksums and signature, how the installer verifies it, how the image is assembled from it, the release
+kit, its checksums, how the installer verifies it, how the image is assembled from it, the release
 pipeline, and the size budgets.
 
 Status: **host-tested only**. No release is published yet. A kit built from a development tree is stamped
@@ -66,31 +66,30 @@ installer and a kit; the model decides which camera a kit is for.
   `xz -9e -T1`. Two separate compilations of `akamd` are not byte-identical because it embeds a build number and
   timestamp.
 
-## 2. Checksums and signature
+## 2. Checksums, provenance
 
-A release has **one** `SHA256SUMS` (sorted, `sha256sum` format) covering all its files, and **one** signature
-`SHA256SUMS.sig`. A firmware release lists every model's kit, the source tarball and the licences; an assistant release
-lists the six binaries and their archives and the licences. A single release cannot hold two files named `SHA256SUMS`, so
-the kit check looks up only the kit's own line.
+A release has **one** `SHA256SUMS` (sorted, `sha256sum` format) covering all its files. A firmware release lists every
+model's kit, the source tarball and the licences; an assistant release lists the six binaries and their archives and the
+licences. A single release cannot hold two files named `SHA256SUMS`, so the kit check looks up only the kit's own line.
 
-- Signature: `ssh-keygen -Y sign -n akam-release` with a dedicated Ed25519 release key kept outside the repository
-  (`sign_kit.sh` refuses a key inside it and never reads or copies it).
-- Trust: `tools/release/allowed_signers` in `ssh-keygen` format, principal and namespace both `akam-release`:
-  `akam-release namespaces="akam-release" ssh-ed25519 AAAA... akam-release`. The Go assistant embeds a copy; a test fails
-  when the two differ. The public key is also quoted in the README and the release notes so it can be cross-checked from
-  another channel.
+- **No signature key.** Nothing is signed by a key kept by the maintainer. `SHA256SUMS` (checked by the assistant and by
+  `verify_kit.sh`) proves the download is intact; it comes from the same place as the kit, so it does not prove who made it.
+- **Provenance.** The release workflow attests every file it builds with `actions/attest-build-provenance` (GitHub signs a
+  statement "this file was built by workflow W from commit C", no key to keep). Check it with
+  `gh attestation verify FILE --repo OWNER/REPO`. The Rotatable 2K kit is built by CI like the 1080p one: its program links the
+  camera's own vendor libraries, which cannot be in CI, so it is linked against stubs of them (names of the exported symbols
+  only, `platforms/anyka-ak3918av130/toolchain/stubs/symbols.txt`), and the build is refused unless every binary equals
+  `tests/golden/rot2k_app.golden`, which was made with the real libraries (the proof that the stub link gives the same bytes).
 
 ## 3. Verification by the installer (`get-kit`, `verify_kit.sh`)
 
-`get-kit` downloads `akam-kit-<model>-X.Y.Z.tar.xz`, `SHA256SUMS` and `SHA256SUMS.sig` from the GitHub release
-`firmware-vX.Y.Z` (HTTPS only; `SHA256SUMS` and the signature are limited to 1 MiB), or uses `--kit FILE`. The model is the
+`get-kit` downloads `akam-kit-<model>-X.Y.Z.tar.xz` and `SHA256SUMS` from the GitHub release
+`firmware-vX.Y.Z` (HTTPS only; `SHA256SUMS` is limited to 1 MiB), or uses `--kit FILE`. The model is the
 camera's recorded model (or `--model`); without `--version` the newest firmware release that has a kit for it is used.
 `verify_kit.sh` (bash 3.2 compatible; nothing from the kit is executed) then checks, for a tarball:
 
 1. The tarball's sha256 matches its line in `SHA256SUMS`.
-2. `SHA256SUMS.sig` verifies against `allowed_signers`. An **invalid** signature always fails. No signature fails too unless
-   `--allow-unsigned` is given (a loud warning is printed either way).
-3. The archive is listed first (only regular files, directories and the two Dropbear links; names limited to
+2. The archive is listed first (only regular files, directories and the two Dropbear links; names limited to
    `A-Z a-z 0-9 . _ + - /`; no absolute or `..` paths; no duplicates; sane modes and total size), then extracted into a
    private temporary directory, and checked as in directory mode. The tarball is copied there first, so what is hashed,
    listed and extracted is one and the same file.
@@ -98,12 +97,11 @@ camera's recorded model (or `--model`); without `--version` the newest firmware 
 Directory mode: the kit's own `SHA256SUMS` and `MANIFEST.txt` must agree with every file (content, mode, link target), with
 nothing missing or extra; `kit_format` supported; one valid `model`, matching the archive directory and the `model=` header
 of `supported_hardware.txt`; `time64_gate=pass`; `kit_grade=release` (`--allow-test-kit` otherwise);
-`supported_hardware.txt` present. A directory cannot be authenticated, so it needs `--allow-unsigned`.
+`supported_hardware.txt` present. A directory is checked against no `SHA256SUMS`, so the assistant and `build_image.sh` need `--allow-dir` for it.
 
-Options: `--allowed-signers FILE`, `--sums FILE`, `--sig FILE`, `--allow-unsigned`, `--expect-sha256 HEX` (at least 8 hex
+Options: `--sums FILE`, `--expect-sha256 HEX` (at least 8 hex
 digits, cross-checked against the release notes), `--expect-model ID` (the kit must be for that camera model),
-`--allow-test-kit`, `--extract-to DIR`. Exit: 0 verified, 1 failed, 2 usage or missing tool, 3 unsigned without
-`--allow-unsigned` (everything else fine).
+`--allow-test-kit`, `--extract-to DIR`. Exit: 0 verified, 1 failed, 2 usage or missing tool.
 
 After the kit is verified, image assembly runs ([installer.md](installer.md) section 6): `firmware/lsc-indoor-1080p-ak3918/image/assemble_from_kit.sh`
 calls `build_image.sh --kit`, which verifies the kit again, fingerprints the user's stock APP against
@@ -141,50 +139,54 @@ model.
 
 ## 5. Release pipeline
 
-Two release families, tags `firmware-vX.Y.Z` and `assistant-vX.Y.Z`, versions independent. Nothing in the pipeline publishes
-by itself: `make_release.sh` never signs, tags or uploads, and `publish.sh draft` never signs or publishes.
-There is no CI; everything runs on the maintainer's Linux machine, and `tools/ci/local_check.sh` is the local
-equivalent (shellcheck, every `tests/*_test.sh`, tracked-file hygiene; it prints `LOCAL CHECK: OK (N tests, M skipped)`).
+Everything is automatic and driven by the Conventional Commits (`feat:`, `fix:`, `feat!:` ...). Two components, each with its
+own version, tag, CHANGELOG and release, both decided by [release-please](https://github.com/googleapis/release-please)
+(`release-please-config.json`, `.release-please-manifest.json`):
 
-| Step | Tool | Result |
-|---|---|---|
-| Release key (once) | `ssh-keygen -t ed25519`, then one commit adding the key to `allowed_signers` and the assistant's embedded copy, and quoting it in the README and release notes | Trust anchor |
-| Prepare the commit | Set the version of the family (`tools/release/firmware_version`; or `var version` in `tools/assistant/cmd/akam/main.go` and `AKAM_WIZARD_VERSION` in `./akam`); write the `CHANGELOG.md` section `## [<family> X.Y.Z]`; review `tools/release/models/` and the two notes templates; push to `origin/main` | Clean tree, tag not yet existing |
-| Build | `tools/release/make_release.sh firmware X.Y.Z` and/or `assistant X.Y.Z` | `dist/release/<family>-vX.Y.Z/` and `<family>-vX.Y.Z-notes.md` |
-| Hardware check | Build an image from each kit (not a development tree); flash one validated camera of that model with a verified stock backup and a UART adapter at hand; run `verify`. Assistant: run the binary against a camera | Real results go into the `CHANGELOG.md` section |
-| Draft | `tools/release/publish.sh draft dist/release/<family>-vX.Y.Z` | Draft release with every file except the signature, sha256 checked against the local files |
-| Sign and publish | `tools/release/publish.sh sign-and-publish dist/release/firmware-vX.Y.Z dist/release/assistant-vX.Y.Z` | Signed (`sign_kit.sh`, passphrase asked by `ssh-keygen`), checked (`--check-signed`), signature uploaded, assets compared again, published; the assistant release is "Latest", the firmware release is not |
+| Component | Paths | Tag | Version file | Changelog |
+|---|---|---|---|---|
+| firmware | everything but `tools/assistant` (src, platforms, firmware, the image tooling) | `firmware-vX.Y.Z` | `tools/release/firmware_version` | `CHANGELOG.md` |
+| assistant | `tools/assistant` | `assistant-vX.Y.Z` | `tools/assistant/version.txt` (the bash wizard `./akam` reads it) | `tools/assistant/CHANGELOG.md` |
 
-`make_release.sh <family> X.Y.Z` refuses: a dirty tree, a bad version, an existing tag of that family, a default version of
-the family that is not `X.Y.Z`, a placeholder or missing key, an embedded `allowed_signers` that differs, a `CHANGELOG.md`
-without the section, a directory that already holds a signature, and the build overrides (`AKAM_ALLOW_ANY_GO`,
-`AKAM_STRIP`, `ZIG`, `AKAM_TARGETS`, ...). The combined single-tag mode no longer exists.
+A component is released only when a commit of its paths asks for it (`feat`, `fix`, a breaking change; `docs`, `test`, `chore`,
+`ci` never release). The workflows:
 
-- *firmware*: runs `make_kit.sh --model <id>` (`AKAM_KIT_VERSION=X.Y.Z`) for every file of `tools/release/models/`, and
-  gathers (`gather_release.sh`) the kits, `akam-firmware-X.Y.Z-src.tar.gz` (`git archive`), `LICENSE`,
-  `THIRD_PARTY_NOTICES.md` and `SHA256SUMS`; runs `verify_kit.sh --allow-unsigned` on every kit.
-- *assistant*: runs `build_assistant.sh` (`AKAM_VERSION=X.Y.Z`) and gathers the six binaries and archives
+- `.github/workflows/ci.yml`, on every pull request: the checks of the changed paths (job `changes`), and, for a pull request to
+  `main`, `pr-firmware` and `pr-assistant` (reusable workflow `build-assets.yml`): the 1080p kit with its golden reproducibility
+  check (`tests/golden/lsc-indoor-1080p-ak3918.sha256`), the 2K kit (linked against stubs of the vendor libraries, with its golden
+  check `tests/golden/rot2k_app.golden`, `tools/ci/repro_check_rot2k.sh --stubs`), the six assistant binaries, attached to the run
+  as artifacts.
+- `.github/workflows/release.yml`, on every push to `main`: release-please opens (or updates) one release pull request per
+  component that changed. Merging it creates the tag and a DRAFT release; the workflow then builds the assets from the tag
+  (`make_release.sh <component>`), attests them and uploads them to the draft. The assistant release is published at once
+  ("Latest"). The firmware release stays a draft, with every kit (the 2K one included) and `SHA256SUMS`, until the maintainer
+  publishes it on GitHub after the hardware checks.
+- `tools/release/build_kit_2k.sh`, called by `make_release.sh firmware`: fetches the pinned uClibc toolchain, builds the link stubs
+  (`toolchain/make_stubs.sh`) from the symbol list, links `akamd` and the helpers, refuses unless they equal the golden, builds
+  dropbear and the kit (`make_kit_2k.sh`) and checks it (`verify_kit.sh`). No vendor file is needed; the image of a camera
+  (appfs with the user's own vendor libraries) is still assembled on the user's machine.
+
+The compatibility between the two: the assistant downloads the newest firmware release it can use, not the same number. Two
+rules, both checked by tests: the assistant refuses a kit whose `kit_format` it does not know (a newer firmware needing a newer
+assistant: "update the assistant"), and it ignores firmware releases older than `MinFirmware` (`tools/assistant/internal/kit/compat.go`,
+raised by hand when an old kit stops working with the new assistant; a test requires it not to exceed the firmware version
+of the tree).
+
+`make_release.sh <component>` refuses: a dirty tree, a version file that is not `X.Y.Z` and the build overrides
+(`AKAM_ALLOW_ANY_GO`, `AKAM_STRIP`, `ZIG`, `AKAM_TARGETS`, ...). `--stamp S` builds a pull request (everything stamped `S`);
+`--test` is a development run stamped `X.Y.Z-test` (`kit_grade=test`, `TEST_BUILD_NOT_PUBLISHABLE.txt`).
+
+- *firmware*: runs `make_kit.sh --model <id>` for every native-app model of `tools/release/models/` and gathers
+  (`gather_release.sh`) the kits, `akam-firmware-X.Y.Z-src.tar.gz` (`git archive`), `LICENSE`, `THIRD_PARTY_NOTICES.md` and
+  `SHA256SUMS`; runs `verify_kit.sh` on every kit.
+- *assistant*: runs `build_assistant.sh` and gathers the six binaries and archives
   (`akam-linux-amd64`, `akam-linux-arm64`, `akam-darwin-amd64`, `akam-darwin-arm64`, `akam-windows-amd64.exe`,
   `akam-windows-arm64.exe`; `.tar.gz` for Linux and macOS, `.zip` for Windows, holding `akam[.exe]`, `LICENSE`,
   `THIRD_PARTY_NOTICES.md`), `LICENSE`, `THIRD_PARTY_NOTICES.md` and `SHA256SUMS`.
 
-Both check every line, refuse any camera image or dump (`*.squashfs`, `*.sqfs`, `*.bin`, `*.img`, `mtd*`), and write the
-release notes (template per family, filled with the version, date, key, kit list and the matching `CHANGELOG.md` section).
-`make_release.sh <family> X.Y.Z --test` is a development run: any version string and a dirty tree are allowed, everything is
-stamped `X.Y.Z-test`, the directory holds `TEST_BUILD_NOT_PUBLISHABLE.txt`, and `sign_kit.sh` and `publish.sh` refuse it.
-
-`--check-signed` (run by `publish.sh sign-and-publish`, or alone: `make_release.sh --check-signed <family> X.Y.Z`) verifies that
-the signature checks against `allowed_signers`, that the embedded copy is identical, every `SHA256SUMS` line, that the notes
-have no placeholder left and quote the key, and, for the assistant, that all six binaries contain the key and that
-`akam-linux-amd64 version` reports `X.Y.Z` (on a Linux amd64 host); for the firmware, that every kit and the source tarball
-come from the current commit, that the notes quote each kit sha256 and that `verify_kit.sh` accepts every kit without
-`--allow-unsigned`.
-
-`publish.sh` needs the `gh` CLI. It refuses a tree that is dirty, a release not built from the current `origin/main` commit
-(the notes record the commit), a test build and an already published release. The release key has a passphrase and never
-leaves the maintainer's PC: an agent prepares everything up to the draft, the maintainer runs `sign-and-publish`.
-
-A published release is never modified: a problem means a new version. Never attach a firmware image or a dump.
+Both check every line and refuse any camera image or dump (`*.squashfs`, `*.sqfs`, `*.bin`, `*.img`, `mtd*`). The release
+notes are the release-please changelog entry. A published release is never modified: a problem means a new version. Never
+attach a firmware image or a dump.
 
 ### Pinned toolchain
 
@@ -221,6 +223,6 @@ not used.
 
 ## 7. Tests
 
-`tests/kit_test.sh`, `release_test.sh`, `publish_test.sh` (a fake `gh`), `build_from_kit_test.sh`, `build_firmware_test.sh`, `bootstrap_test.sh`,
+`tests/kit_test.sh`, `release_test.sh`, `rot2k_stubs_test.sh` (the 2K link against stubs equals the golden), `build_from_kit_test.sh`, `build_firmware_test.sh`, `bootstrap_test.sh`,
 `dropbear_patch_test.sh`, `time32_shim_test.sh`, `assistant_test.sh` (six targets, size, reproducibility on two targets),
 `readme_links_test.sh`.

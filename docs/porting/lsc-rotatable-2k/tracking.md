@@ -588,7 +588,7 @@ and it must work with the picture flipped or mirrored. Host-tested only; **nothi
 - **Masks (no false motion).** The head moving (the position counters change, or the position is unknown) and 0.7 s after; an orientation change (3 s, the reference dropped; frames of both orientations are in
   flight) and the settle window that a day / night switch opens; a gap of 2 s in the frames (stream restart) or a size change (the next frame is only a reference); a global change (more than 55 % of the
   cells at once, or a shift of the whole picture above 12 levels: light, exposure, IR cut): masked 2 s. Tested for each.
-- **Rows and events.** `motion.enabled` (default on), `motion.sensitivity` (1-10, 5); read-only `motion.active`, `motion.dir` (8 names), `motion.angle`, `motion.dist`, `motion.heading`, `motion.x`, `motion.y` (percent, -1 when idle), `motion.source`; an event
+- **Rows and events.** `motion.enabled` (default off), `motion.sensitivity` (1-10, 5); read-only `motion.active`, `motion.dir` (8 names), `motion.angle`, `motion.dist`, `motion.heading`, `motion.x`, `motion.y` (percent, -1 when idle), `motion.source`; an event
   `{"type":"motion","data":{"active":true,"dir":"right","heading":88,"angle":71,"dist":40,"x":40,"y":55}}` on each change of active / direction and, at most twice a second, when the heading, the angle or the distance moved by 15 or more;
   Home Assistant binary sensor `Motion` and sensors `Motion direction`, `Motion heading`, `Motion angle` (degrees) and `Motion distance` (%) (always announced, OFF / none / unknown while disabled). `akam.conf`: `motion`, `motion_sensitivity`, `motion_source`, `motion_md_frame`.
 

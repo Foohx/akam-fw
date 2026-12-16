@@ -37,7 +37,7 @@ mode=$(cat "$CAM/mode" 2>/dev/null || echo normal)
 echo "LOG [leds] something the port pushes by itself"
 while IFS= read -r line; do
     set -- $line
-    echo "LOG [ak_rtsp] noise before $1"
+    echo "LOG [akamd] noise before $1"
     key=${2:-}
     case $1:$key in
         GET:led.status | GET:night.ir_led | GET:led.state)

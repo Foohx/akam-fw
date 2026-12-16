@@ -263,6 +263,7 @@ static void test_audio_lan(void)
     const char *state[] = { "audio.out_state", "audio.out_underruns", "audio.out_drops", "led.state", "net.wifi_rate" };
     for (unsigned i = 0; i < sizeof state / sizeof state[0]; i++) CHECK(streg_find(r, state[i]) && !(streg_find(r, state[i])->access & ST_ACC_WRITE), "read-only row %s", state[i]);
     CHECK(!strcmp(get("audio.out_volume"), "100") && !strcmp(get("audio.out_enable"), "1") && !strcmp(get("audio.mic_enable"), "0"), "audio values come from the module");
+    CHECK(!strcmp(streg_find(r, "audio.out_enable")->def, "0") && !strcmp(streg_find(r, "audio.talk_enable")->def, "0") && !strcmp(streg_find(r, "audio.mic_enable")->def, "0"), "speaker, talk and microphone are off by default (opt-in)");
     CHECK(!strcmp(get("audio.out_state"), "idle") && !strcmp(get("audio.out_underruns"), "3") && !strcmp(get("led.state"), "solid"), "audio and LED state");
     CHECK(!strcmp(get("net.wifi_rate"), "-1000000") || get("net.wifi_rate")[0] == '<', "wifi_rate is a number or unknown");
     CHECK(!strcmp(ctl_set("audio.out_volume", "40", 1), "OK audio.out_volume=40") && g_audio_vol == 40 && !strcmp(get("audio.out_volume"), "40"), "volume");
@@ -429,15 +430,16 @@ static void test_motion(void)
     snprintf(path, sizeof path, "%s/motion", g_root);
     ak1080_motion_init(&g_mhw, path);
     ak1080_motion_set_notify(mnotify);
-    CHECK(!strcmp(get("motion.enabled"), "1") && !strcmp(get("motion.sensitivity"), "5") && access(path, F_OK) != 0, "motion: on (the default since the 1080p verification of 2026-12-09) and sensitivity 5 without a saved file, nothing written");
+    CHECK(!strcmp(get("motion.enabled"), "0") && !strcmp(get("motion.sensitivity"), "5") && access(path, F_OK) != 0, "motion: off (every feature is off by default but SSH and RTSP) and sensitivity 5 without a saved file, nothing written");
     CHECK(!strcmp(get("motion.active"), "0") && !strcmp(get("motion.dir"), "none") && !strcmp(get("motion.angle"), "-1") && !strcmp(get("motion.dist"), "-1") &&
           !strcmp(get("motion.heading"), "-1") && !strcmp(get("motion.x"), "-1") && !strcmp(get("motion.source"), "diff"), "motion: the state rows are none / -1 before any motion");
-    /* off by the user (saved: enabled=0 is the only way the default is overridden): a step reads nothing, nothing happens */
-    CHECK(!strcmp(ctl_set("motion.enabled", "0", 1), "OK motion.enabled=0") && !strcmp(slurp("motion"), "enabled=0\nsensitivity=5\n"), "motion.enabled=0 saved");
+    /* off by default: a step reads nothing, nothing happens, nothing is written */
     mplane(100, 60); ak1080_motion_step(T); T += 200;
     mplane(140, 60); ak1080_motion_step(T); T += 200;
-    CHECK(!strcmp(get("motion.active"), "0"), "motion off: no detection");
+    CHECK(!strcmp(get("motion.active"), "0") && access(path, F_OK) != 0, "motion off (the default): no detection, nothing written");
     /* enabling and the sensitivity: saved on a user change only, with the bounds of the row */
+    CHECK(!strcmp(ctl_set("motion.enabled", "1", 1), "OK motion.enabled=1") && !strcmp(slurp("motion"), "enabled=1\nsensitivity=5\n"), "motion.enabled=1 saved (the user turns it on)");
+    CHECK(!strcmp(ctl_set("motion.enabled", "0", 1), "OK motion.enabled=0") && !strcmp(slurp("motion"), "enabled=0\nsensitivity=5\n"), "motion.enabled=0 saved (the user turns it off again)");
     CHECK(!strcmp(ctl_set("motion.enabled", "1", 1), "OK motion.enabled=1") && !strcmp(slurp("motion"), "enabled=1\nsensitivity=5\n"), "motion.enabled=1 saved (back on)");
     CHECK(!strcmp(ctl_set("motion.sensitivity", "8", 1), "OK motion.sensitivity=8") && !strcmp(slurp("motion"), "enabled=1\nsensitivity=8\n"), "motion.sensitivity=8 saved");
     unlink(path);
@@ -499,7 +501,7 @@ static void test_motion(void)
     CHECK(!strcmp(get("motion.enabled"), "1") && !strcmp(get("motion.sensitivity"), "3"), "the saved file is read at start");
     put("motion", "enabled=7\nsensitivity=99\njunk\n");
     ak1080_motion_init(&g_mhw, path);
-    CHECK(!strcmp(get("motion.enabled"), "1") && !strcmp(get("motion.sensitivity"), "5"), "an invalid file: defaults (on, 5)");
+    CHECK(!strcmp(get("motion.enabled"), "0") && !strcmp(get("motion.sensitivity"), "5"), "an invalid file: defaults (off, 5)");
     ak1080_motion_set_notify(NULL);
 }
 

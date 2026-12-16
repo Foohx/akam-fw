@@ -359,19 +359,47 @@ static void *slow_server(void *arg)
 }
 
 /* Send one line, return the reply (LOG lines removed). */
+/* Sends one command and returns the non-LOG reply lines. LOG lines (the forwarded stdout) may be interleaved before, between or after the reply and, after a flood, may be a long backlog: they are
+ * consumed as they stream in (never counted against the reply buffer) and the wait does not end on a quiet 150 ms while LOG lines were still arriving and no reply line has been seen: a loaded
+ * host that delays the log thread must not turn the backlog into a lost reply. The reply ends at the first quiet 150 ms after it started; the overall wait is bounded (15 s). */
 static void ask(int fd, const char *line, char *out, size_t cap)
 {
-    char buf[8192], l[300];
+    char carry[8192], raw[4096], l[300];
+    size_t cn = 0;
+    int got = 0, seen_log = 0;
+    struct timespec t0;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
     snprintf(l, sizeof(l), "%s\n", line);
-    if (write(fd, l, strlen(l)) < 0) { out[0] = '\0'; return; }
-    slurp(fd, buf, sizeof(buf), 150, NULL);
     out[0] = '\0';
-    char *save = NULL;
-    for (char *t = strtok_r(buf, "\n", &save); t; t = strtok_r(NULL, "\n", &save)) {
-        if (!strncmp(t, "LOG ", 4)) continue;
-        if (strlen(out) + strlen(t) + 2 >= cap) break;
-        strcat(out, t);
-        strcat(out, "\n");
+    if (write(fd, l, strlen(l)) < 0) return;
+    for (;;) {
+        struct pollfd p = { fd, POLLIN, 0 };
+        if (poll(&p, 1, 150) <= 0) {
+            if (!got && seen_log && ms_since(&t0) < 15000) continue;
+            break;
+        }
+        ssize_t r = read(fd, raw, sizeof(raw));
+        if (r <= 0) break;
+        for (ssize_t i = 0; i < r; i++) {
+            char c = raw[i];
+            if (c != '\n') {
+                if (cn < sizeof(carry) - 1) carry[cn++] = c;
+                continue;
+            }
+            carry[cn] = '\0';
+            if (!strncmp(carry, "LOG ", 4)) {
+                seen_log = 1;
+            } else if (strlen(out) + cn + 2 < cap) {
+                strcat(out, carry);
+                strcat(out, "\n");
+                got = 1;
+            }
+            cn = 0;
+        }
+    }
+    if (cn > 0) { /* an unterminated last line */
+        carry[cn] = '\0';
+        if (strncmp(carry, "LOG ", 4) && strlen(out) + cn + 2 < cap) { strcat(out, carry); strcat(out, "\n"); }
     }
 }
 

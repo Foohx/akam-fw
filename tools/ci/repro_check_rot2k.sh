@@ -8,6 +8,11 @@
 #   tools/ci/repro_check_rot2k.sh              build once, compare with the golden (exit 1 on any difference)
 #   tools/ci/repro_check_rot2k.sh --twice      build twice from clean and require both builds identical (stability)
 #   tools/ci/repro_check_rot2k.sh --update     write the golden from a (twice-checked) build
+#   tools/ci/repro_check_rot2k.sh --stubs      (first argument, alone or before --twice) link against the LINK STUBS made from
+#                                              toolchain/stubs/symbols.txt instead of the camera's libraries (no vendor file, no CAMERA_LIBC):
+#                                              the golden must match too (this is what CI builds). When your real libraries are present,
+#                                              also checks that the symbol list is still what they export. Nothing is written to dist/.
+#                                              Skipped (exit 0, "skip:") when the uClibc toolchain is not fetched.
 # Needs: tools/.toolchain (platforms/anyka-ak3918av130/toolchain/fetch_toolchain.sh), dist/rot2k-app/vendor (platforms/anyka-ak3918av130/toolchain/prepare_vendor.sh), third_party/smolrtsp, and
 # CAMERA_LIBC=<libuClibc-1.0.31.so from your own camera backup> (default: .local/rootfs/lib/libuClibc-1.0.31.so).
 set -euo pipefail
@@ -19,13 +24,36 @@ GOLDEN=$REPO/tests/golden/rot2k_app.golden
 TC=$REPO/tools/.toolchain/armv5-eabi--uclibc--stable-2018.11-1
 SMOLRTSP=${SMOLRTSP:-$REPO/third_party/smolrtsp}
 CAMERA_LIBC=${CAMERA_LIBC:-$REPO/.local/rootfs/lib/libuClibc-1.0.31.so}
+stubs=0
+if [ "${1:-}" = --stubs ]; then stubs=1; shift; fi
 mode=once
 case "${1:-}" in --twice) mode=twice ;; --update) mode=update ;; "") ;; *) echo "usage: $0 [--twice|--update]" >&2; exit 2 ;; esac
+MAKE_VARS=()
+if [ "$stubs" = 1 ]; then
+    [ "$mode" != update ] || { echo "repro_check_rot2k: --stubs never writes the golden" >&2; exit 2; }
+    [ -x "$TC/bin/arm-linux-gcc" ] || { echo "skip: the 2K uClibc toolchain is not fetched (platforms/anyka-ak3918av130/toolchain/fetch_toolchain.sh)"; exit 0; }
+    STUBDIR=$REPO/build/stubs-check
+    OUT=$REPO/build/rot2k-stubs-check
+    rm -rf "$STUBDIR"
+    bash "$APP/toolchain/make_stubs.sh" "$STUBDIR" >&2
+    CAMERA_LIBC=$STUBDIR/libuClibc-1.0.31.so
+    # PUBLISH_DIR: never touch dist/rot2k-app (it may hold your real build)
+    MAKE_VARS=(VENDOR="$STUBDIR" CAMERA_LIBC_STUB=1 OUT="$OUT" PUBLISH_DIR="$REPO/build/rot2k-stubs-dist")
+    # The list must still be what the real libraries export (only when they are here).
+    realv=$REPO/dist/rot2k-app/vendor/appfs/lib
+    reallibc=${REAL_CAMERA_LIBC:-$REPO/.local/rootfs/lib/libuClibc-1.0.31.so}
+    if [ -d "$realv" ] && [ -f "$reallibc" ]; then
+        STUB_LIST_OUT=$REPO/build/stubs-check.symbols bash "$APP/toolchain/make_symbol_list.sh" "$realv" "$reallibc" >&2
+        cmp -s "$REPO/build/stubs-check.symbols" "$APP/toolchain/stubs/symbols.txt" || {
+            echo "repro_check_rot2k: toolchain/stubs/symbols.txt is out of date with your real libraries: run toolchain/make_symbol_list.sh" >&2; exit 1; }
+        echo "repro_check_rot2k: the symbol list matches your real libraries" >&2
+    fi
+fi
 [ -f "$CAMERA_LIBC" ] || { echo "repro_check_rot2k: set CAMERA_LIBC=<libuClibc-1.0.31.so> (not found: $CAMERA_LIBC)" >&2; exit 2; }
 
 build_and_hash() {
     rm -rf "$OUT"
-    make -C "$APP" poc3-dist SMOLRTSP="$SMOLRTSP" CAMERA_LIBC="$CAMERA_LIBC" >&2
+    make -C "$APP" poc3-dist SMOLRTSP="$SMOLRTSP" CAMERA_LIBC="$CAMERA_LIBC" "${MAKE_VARS[@]}" >&2
     # the golden keys keep their old short names; the files are akamd (key rtsp) and akam-{sntp,mic,led}
     echo "rtsp=$(sha256sum "$OUT/akamd" | cut -d' ' -f1)"
     for b in sntp mic led; do echo "$b=$(sha256sum "$OUT/akam-$b" | cut -d' ' -f1)"; done

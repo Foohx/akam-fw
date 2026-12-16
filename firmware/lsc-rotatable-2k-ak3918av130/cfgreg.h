@@ -8,6 +8,7 @@
  *
  * Rows (all need an admin key, none is persisted by the registry, all apply at the next restart of the app):
  *   audio.mic_enable      bool    akam.conf audio=       (opt-in, default off)
+ *   detect.enabled        bool    akam.conf detect=      (person detection on the NPU, opt-in, default off; person tracking needs it)
  *   mqtt.enabled/host/port/user   the file mqtt             mqtt.password: WRITE-ONLY, the file mqtt_pass
  *   onvif.enabled/port    akam.conf onvif= / onvif_port=  (needs a stream password)
  *   rtsp.user             the user of rtsp.conf ("" = no password)   rtsp.password: WRITE-ONLY, becomes the Digest HA1 of rtsp.conf
@@ -20,7 +21,7 @@
 
 #include "settings_reg.h"
 
-#define A2K_CFGREG_N 13
+#define A2K_CFGREG_N 14
 
 extern const st_def_t a2k_cfgreg_defs[A2K_CFGREG_N];
 

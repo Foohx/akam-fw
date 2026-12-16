@@ -3,7 +3,8 @@
 # Run ./akam help. All logic lives in tools/wizard/lib/*.sh; this file only dispatches.
 set -euo pipefail
 
-AKAM_WIZARD_VERSION=${AKAM_WIZARD_VERSION:-0.1.0}
+AKAM_WIZARD_VERSION=${AKAM_WIZARD_VERSION:-$(tr -d "[:space:]" <"$(dirname "${BASH_SOURCE[0]:-$0}")/tools/assistant/version.txt" 2>/dev/null || true)}
+AKAM_WIZARD_VERSION=${AKAM_WIZARD_VERSION:-dev}
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Experimental native binary (tools/assistant): AKAM_USE_BIN=1 ./akam ARGS... runs it with the same
@@ -140,7 +141,7 @@ Options:
   --kit FILE         use a local kit (tarball with SHA256SUMS next to it, or folder)
   --version X.Y.Z    firmware release to download for get-kit (required; see the firmware releases on GitHub)
   --model ID         camera model of the kit (default: the camera model found by backup, or the only model)
-  --allow-unsigned   accept a kit without a signature (checksum only)
+  --allow-dir        accept a kit FOLDER you built yourself (a tarball is checked against SHA256SUMS)
   --expect-sha256 H  require the kit sha256 to start with H (from the release notes)
   --backup-dir DIR   your backup folder (mtdblock0.bin ... mtdblock7.bin)
   --backup-copy DIR  also copy the backup folder to DIR (another medium) and check the copy
@@ -178,7 +179,7 @@ It never reboots or power-cycles the camera.
 EOF
 }
 
-OPT_KIT="" OPT_MODEL="" OPT_VERSION="" OPT_ALLOW_UNSIGNED="" OPT_EXPECT_SHA256="" OPT_BACKUP_DIR=""
+OPT_KIT="" OPT_MODEL="" OPT_VERSION="" OPT_ALLOW_DIR="" OPT_EXPECT_SHA256="" OPT_BACKUP_DIR=""
 OPT_OUT="" OPT_COMP="" OPT_ALLOW_UNKNOWN_COMP="" OPT_DEVICE="" OPT_PUBKEY="" OPT_SSID=""
 OPT_PROFILE="" OPT_BUILD=0
 OPT_CAMERA="" OPT_IP="" OPT_IDENTITY="" OPT_IMAGE="" OPT_BACKUP_COPY="" OPT_MANUAL_TELNET=0 OPT_PLAIN=0
@@ -191,7 +192,7 @@ while [ $# -gt 0 ]; do
         --dry-run) DRY=1 ;;
         --no-color) export NO_COLOR=1 ;;
         --plain) OPT_PLAIN=1 ;;
-        --allow-unsigned) OPT_ALLOW_UNSIGNED=1 ;;
+        --allow-dir) OPT_ALLOW_DIR=1 ;;
         --allow-unknown-stock-comp) OPT_ALLOW_UNKNOWN_COMP=1 ;;
         --kit) need_val "$1" $#; OPT_KIT=$2; shift ;;
         --version) need_val "$1" $#; OPT_VERSION=$2; shift ;;

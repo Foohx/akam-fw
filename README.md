@@ -23,24 +23,22 @@ VPN into the home network) instead of a vendor cloud. Being comfortable with a c
 
 Two cameras, one project: same Akam core, each with its own hardware features.
 
-| | LSC Indoor 1080p | LSC Rotatable 2K (Dual Band) |
-|---|---|---|
-| Identify it | article `3215672.3`, label `SI D26228` | article `3225722`, label `SZ G26312` |
-| SoC | Anyka AK3918AV130 | Anyka AK3918AV130 |
-| Model id | `lsc-indoor-1080p-ak3918` (same chip as the 2K; the id suffix is historical, see [SoCs](docs/socs.md)) | `lsc-rotatable-2k-ak3918av130` |
-| Works on | 2 units | 1 unit (runs with no SD card since 2026-11-15) |
-| Akam is written to | the APP flash partition (`mtd7`) | the appfs flash partition (`mtd3`); runs with **no SD card** |
-| Installed with | the `akam` program | the `akam` program |
-| Docs | [1080p](docs/porting/lsc-1080p/README.md) | [2K](docs/porting/lsc-rotatable-2k/README.md) |
+| Camera | Article | SI code | Status |
+|---|---|---|---|
+| LSC Smart Indoor 1080p | `3215672.3` | SI `D26228` | validated on 2 units ([1080p page](docs/porting/lsc-1080p/README.md)) |
+| LSC Smart Rotatable Camera 2K (Dual Band) | `3225722` | SZ `G26312` | validated on 1 unit, runs with no SD card since 2026-11-15 ([2K page](docs/porting/lsc-rotatable-2k/README.md)) |
+| LSC Smart Indoor 1080p | `3215672.2` | SI `B26101` / `C26101` | untested |
+| any other camera | | | not supported |
 
-Which build was tested on which camera, and what is checked on hardware or only by host tests: [testing status](docs/testing-status.md). The
-2K runs a build from 2026-11-23 (before the `akamd` rename); the 1080p build of this tree has not been flashed yet.
-Install: [install guide](docs/install.md).
+The codes are on the back of the camera body, under the LSC logo (photos of the boxes and cameras: to come, in
+[docs/images/cameras](docs/images/cameras/README.md); photos of the board: [hacking guide](docs/hacking.md#photos-of-the-board)).
+Model ids, SoC and the flash partition Akam is written to: [models](docs/models.md) (both cameras use the Anyka AK3918AV130
+chip; the 1080p id suffix is historical, see [SoCs](docs/socs.md)). Install: [install guide](docs/install.md). 5 GHz on the 2K is
+untested. See [compatible cameras](docs/compatible-cameras.md) and the [porting template](docs/porting/TEMPLATE-new-camera.md).
 
-The codes are on the back of the camera body, under the LSC logo (photos: [hacking guide](docs/hacking.md#photos-of-the-board)).
-5 GHz on the 2K is untested. Other revisions (for example `3215672.2`) are untested; any other
-camera is not supported. See [compatible cameras](docs/compatible-cameras.md) and the
-[porting template](docs/porting/TEMPLATE-new-camera.md).
+Which build was tested on which camera, and what is checked on hardware or only by host tests: [testing status](docs/testing-status.md).
+The 2K runs a build from 2026-11-23 (before the `akamd` rename); the 1080p cameras ran builds of 2026-11-24 and 2026-12-09 (motion
+checks), none of them the exact tree of this release.
 
 ## Before and after
 
@@ -52,12 +50,12 @@ camera is not supported. See [compatible cameras](docs/compatible-cameras.md) an
 | Cloud account, phone app | required | not needed |
 | Local video | none by default (an RTSP server is in the image, switched off) | RTSP H.264 1080p, port 554 (microphone opt-in) |
 | ONVIF, MQTT, Home Assistant | ONVIF service present but switched off; no MQTT | opt-in |
-| Talk through the speaker | through the vendor app | ONVIF backchannel (`akam talk`, go2rtc, Frigate) |
+| Talk through the speaker | through the vendor app | ONVIF backchannel (`akam talk`, go2rtc, Frigate); off until you turn on the speaker and talk (`akam audio on`, `akam audio talk on`, the options screen or the API) |
 | Telnet and FTP | launched by the stock start script | launch lines disabled, killed if started (checked every 60 s) |
 | SSH | no | key only |
 | Vendor updates | yes | gone |
-| Picture orientation | not offered | flip, mirror, ceiling mount (`image.flip`, `image.mirror`, `image.ceiling`; not yet tried on this camera) |
-| Not provided | | pan/tilt (no motor), recording to microSD, a second stream (`/stream1` is the same picture as `/stream0`, on purpose); motion detection with an angle is on by default ([details](docs/porting/lsc-1080p/motion.md)) |
+| Picture orientation | not offered | flip, mirror, ceiling mount (`image.flip`, `image.mirror`, `image.ceiling`; flip and mirror checked on the camera on 2026-11-24, ceiling not yet) |
+| Not provided | | pan/tilt (no motor), recording to microSD, a second stream (`/stream1` is the same picture as `/stream0`, on purpose); motion detection with an angle is off by default (enabled from the options screen or the API, `motion.enabled`), checked on the camera on 2026-12-09 ([details](docs/porting/lsc-1080p/motion.md)) |
 
 **LSC Rotatable 2K**
 
@@ -70,11 +68,13 @@ camera is not supported. See [compatible cameras](docs/compatible-cameras.md) an
 | Pan/tilt, person detection | cloud app only | API, ONVIF, MQTT and button; NPU person detection and tracking (tracking off by default) |
 | Picture orientation | not offered | flip, mirror, ceiling mount (flip and mirror checked on the camera on 2026-11-22; ceiling tracking not yet) |
 | Speaker and two-way audio | through the vendor app | ONVIF backchannel on the stream, speaker volume and gain (beep and talk over TCP checked on the camera on 2026-11-23; volume, go2rtc and Frigate not yet; off until you turn the speaker on) |
-| Saturation, denoise, white balance, backlight strength, spatial noise reduction | not offered | settings like the 1080p's plus `isp.wdr` and `isp.nr2` for a backlit scene (host-tested only, not yet tried on the camera) |
+| Saturation, denoise, white balance, backlight strength, spatial noise reduction | not offered | settings like the 1080p's plus `isp.wdr` and `isp.nr2` for a backlit scene (saturation and sharpness checked on the camera on 2026-11-24; white balance `manual` is refused after it gave a blue picture; `isp.wdr` and `isp.nr2` effects not yet judged on the 2K) |
 | SSH | no | key only |
 | Vendor updates | yes | the stock update tool is kept but inert |
 | Boot | internal flash | internal flash, no SD card needed |
-| Not provided | | generic motion detection (person presence events only), recording to microSD |
+| Motion detection | cloud app only | position, heading and 8 directions, off by default (enabled when the image is prepared or through the API), with a motion-aware search for a lost person (host-tested only, not yet tried on the camera) |
+| Long press on the button | not offered | closes the camera: the lens tucks into the base (park pose `1275:50`, never against the stop); a second long press opens it (host-tested only, not yet tried on the camera) |
+| Not provided | | recording to microSD |
 
 What each row's evidence is (validated on a camera, or host-tested only): [features](docs/features.md),
 [testing status](docs/testing-status.md).
@@ -119,7 +119,7 @@ You need the camera, a 2.4 GHz Wi-Fi network (5 GHz on the 2K is untested), a mi
 but optional: a 3.3 V USB-UART adapter as a safety net. Full walk-through for both cameras: **[install guide](docs/install.md)**.
 
 1. **Download and check `akam`**, one program for both cameras, from the
-   [assistant releases](https://github.com/Foohx/akam-fw/releases?q=assistant-v) (SHA256 and signature:
+   [assistant releases](https://github.com/Foohx/akam-fw/releases?q=assistant-v) (SHA256 and build provenance:
    [check the download](docs/assistant.md#check-the-download)). It is experimental: host-tested, with only the parts listed in
    [testing status](docs/testing-status.md) run on real cameras. Install from Linux; a first install from macOS or Windows has
    never been done.
@@ -132,11 +132,11 @@ but optional: a 3.3 V USB-UART adapter as a safety net. Full walk-through for bo
 Update: `akam update`. Rollback: `akam restore` (1080p, your stock APP backup; never rehearsed on hardware) or
 `akam update --rollback` (2K, previous Akam image); back to stock on the 2K: [back to stock](docs/porting/lsc-rotatable-2k/README.md#back-to-stock).
 Releases: [assistant](https://github.com/Foohx/akam-fw/releases?q=assistant-v) and
-[firmware kits](https://github.com/Foohx/akam-fw/releases?q=firmware-v) (signed, one per camera model; the program downloads
+[firmware kits](https://github.com/Foohx/akam-fw/releases?q=firmware-v) (one per camera model; the program downloads
 and verifies the right one). `akam help` lists every command. More: [assistant](docs/assistant.md),
 [using Akam](docs/using_akam.md), [troubleshooting](docs/troubleshooting.md).
 
-The old bash wizard (`./akam` in a source checkout, 1080p, Linux) will be retired once the Go program's install has run on a
+The old bash wizard (`./akam` in a source checkout, 1080p, Linux) is kept in 0.1 and removed in 0.2, once the Go install has run on a
 camera; new features go to the Go program only.
 
 ## Integrations
@@ -194,7 +194,7 @@ cameras:
 - On the 2K: pan/tilt from an ONVIF app, **track a person**, patrol presets, bind the button to actions.
 - Script anything with the **signed API** and its event feed.
 
-Planned, not implemented: TLS for MQTT, more camera models, motion events and recording. Open gaps: [specs/roadmap.md](specs/roadmap.md); history:
+Planned, not implemented: TLS for MQTT, more camera models and recording. Open gaps: [specs/roadmap.md](specs/roadmap.md); history:
 [CHANGELOG](CHANGELOG.md).
 
 ## Documentation
@@ -209,16 +209,11 @@ template asks for what is needed; how to [report your camera](docs/compatible-ca
 [porting template](docs/porting/TEMPLATE-new-camera.md) and [CONTRIBUTING](CONTRIBUTING.md). Never attach a backup,
 dump or image to an issue.
 
-## Release signing key
+## Checking a release
 
-Releases are signed with this key (ssh-keygen, namespace and principal `akam-release`); the assistant refuses a kit
-it cannot verify against it. Fingerprint `SHA256:Az0SyH/Aoi3ZY/mtaIdM5qnfvJhmOite9qvZDIN3dCM`:
-
-```
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC2qtKAhTkbHvkklqSiZAdGqq98kQiMmRzoOIBlmjPG1 akam-release
-```
-
-How to check a download: [docs/assistant.md](docs/assistant.md).
+Releases are not signed with a key. Each release has a `SHA256SUMS` file (the assistant checks every kit against it), and GitHub
+keeps a build provenance attestation for the files its workflow builds: `gh attestation verify FILE --repo Foohx/akam-fw`.
+How to check a download: [docs/assistant.md](docs/assistant.md#check-the-download).
 
 ## License
 

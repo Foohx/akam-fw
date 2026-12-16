@@ -28,6 +28,17 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 cd "$REPO" || exit 2
 
+# Work files stay in the repository's own ignored .build/, never in /tmp. The backup-folder guard refuses a folder inside a
+# git work tree: .build is the ceiling for git (like GIT_CEILING_DIRECTORIES in git(1)), so the tests' temporary folders
+# are not "inside the repository" while the rest of the tree still is.
+TMPDIR=${TMPDIR:-$REPO/.build/tmp}
+mkdir -p "$TMPDIR"
+export TMPDIR
+case ":${GIT_CEILING_DIRECTORIES:-}:" in
+    *":$REPO/.build:"*) ;;
+    *) export GIT_CEILING_DIRECTORIES="${GIT_CEILING_DIRECTORIES:+$GIT_CEILING_DIRECTORIES:}$REPO/.build" ;;
+esac
+
 # shellcheck source=tools/lib/host.sh
 . "$REPO/tools/lib/host.sh"
 

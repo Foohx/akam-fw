@@ -89,6 +89,7 @@ static void test_compare(void)
     view(&cur, 78, 38, 1.0, 0, 1);
     CHECK(sc_decide(&r, &cur, 0, SC_MIN_DEFAULT, &s) == SC_MATCH, "shifted by -2 px (both axes): match");
     view(&cur, 83, 40, 1.0, 0, 0);
+    CHECK(strstr(sc_mismatch_why(&r, &cur, SC_MIN_DEFAULT), "alignment is invalid"), "shifted by 3 px: the reason names the invalid correlation peak, not a score");
     CHECK(sc_decide(&r, &cur, 0, SC_MIN_DEFAULT, &s) == SC_MISMATCH, "shifted by 3 px: beyond the tolerance (2 px), mismatch");
     view(&cur, 86, 40, 1.0, 0, 0);
     CHECK(sc_decide(&r, &cur, 0, SC_MIN_DEFAULT, &s) == SC_MISMATCH, "shifted by 6 px: beyond the search, mismatch");
@@ -99,6 +100,7 @@ static void test_compare(void)
     make_scene(99);
     view(&cur, 80, 40, 1.0, 0, 1);
     CHECK(sc_decide(&r, &cur, 0, SC_MIN_DEFAULT, &s) == SC_MISMATCH && s < 500, "a different scene: mismatch");
+    CHECK(strstr(sc_mismatch_why(&r, &cur, SC_MIN_DEFAULT), "alignment is invalid"), "a different scene: the reason names the invalid correlation peak");
     make_scene(7);
     view(&cur, 80, 40, 0.6, 20, 1);
     CHECK(sc_decide(&r, &cur, 0, SC_MIN_DEFAULT, &s) == SC_MATCH && s >= 950, "global lighting change (gain 0.6, offset 20): ZNCC still matches");
@@ -382,6 +384,7 @@ static void test_boot(void)
     fresh();
     view(&F.th, 95, 40, 1.0, 0, 1);
     CHECK(BOOT() == SC_MISMATCH && strstr(F.log, "scene differs") && strstr(F.log, "calibrating"), "the head was turned: mismatch, calibrate, logged");
+    CHECK(strstr(F.log, "alignment is invalid"), "...and the log names the real cause (the correlation peak), not only a score");
     fresh();
     memset(F.th.px, 100, sizeof F.th.px);
     CHECK(BOOT() == SC_LOW_DETAIL_CUR, "a uniform live view: low detail, calibrate");
@@ -469,7 +472,7 @@ static void test_boot(void)
         }
         CHECK(BOOT() == SC_REPETITIVE, "offset views that are repetitive themselves are ignored");
         if (load_file("ptz_home_night_lamp.gray", &night) == 0)
-            CHECK(sc_has_detail(&night) && !sc_repetitive(&night, SC_MIN_DEFAULT), "the real home view of the lamp night (fixture): informative, usable as a stored view");
+            CHECK(sc_has_detail(&night) && !sc_repetitive(&night, SC_MIN_DEFAULT), "the home view of the lamp night (fixture): informative, usable as a stored view");
     }
     fresh();
     F.ref.rep = -1;
@@ -535,11 +538,10 @@ static void test_boot(void)
     CHECK(BOOT() == SC_LOW_DETAIL_CUR && F.nstore <= 1 && F.ref.boots == 3, "a refused boot does not touch the counter (at most the screened verdict is stored back)");
 }
 
-/* ---- the REAL wall: tests/fixtures/scene/wall_80x48.gray is the 80x48 luma thumbnail (the one the app computes: box filter of the 320x192 detection
- * frame) of the home view of the Rotatable 2K: a close white plastered wall, a window edge at the right, a blue cloth at the bottom right
- * (1152x648 snapshot -> 320x192 area filter -> sc_downscale_y). The reference taken on this view was refused at commit by the old 8-of-12 rule
- * ("too few image blocks match on their own", score 0.991). The derived views are synthetic: a shift of whole thumbnail pixels (edge clamped), a
- * gain / offset, white noise, an IR-like vignette, a blur (the same wall without relief). */
+/* ---- the wall fixture: tests/fixtures/scene/wall_80x48.gray is an 80x48 luma thumbnail (the size the app computes: box filter of the 320x192 detection
+ * frame), SYNTHETIC, written by tests/fixtures/scene/gen_scene_fixtures.py (fixed seed): low-contrast plaster that only just rises above the sensor
+ * noise, a window with a mullion at the right, a dark cloth below it. The derived views are synthetic too: a shift of whole thumbnail pixels (edge
+ * clamped), a gain / offset, white noise, an IR-like vignette, a blur (the same wall without relief). */
 static sc_thumb_t wall;
 
 static int load_wall(void)
@@ -576,7 +578,7 @@ static void wview(sc_thumb_t *t, int dx, int dy, double gain, double off, double
         }
 }
 
-/* The same wall without any relief: the least-squares plane through the plaster area of the real thumbnail (no window, no cloth, no wall edge),
+/* The same wall without any relief: the least-squares plane through the plaster area of the wall thumbnail (no window, no cloth, no wall edge),
  * extended over the whole image: its real brightness and illumination gradient, none of its texture. */
 static void blurred(sc_thumb_t *t)
 {
@@ -607,12 +609,10 @@ static int verdict(const sc_thumb_t *ref, const sc_thumb_t *cur, int *score)
     return sc_decide(&r, cur, 0, SC_MIN_DEFAULT, score ? score : &s);
 }
 
-/* ---- illumination robustness: the real dusk pair + synthetic lighting changes. ----
- * tests/fixtures/scene/ptz_dusk_lamp_ref.gray is the home reference the camera wrote at dusk with a lamp on (the stored thumbnail of
- * /config/akam/ptz.scene), ptz_dusk_now.gray the thumbnail of the same view after a cold boot (head not moved) a few minutes later: the window got
- * darker, the lamp flattened the plaster relief. The old rule refused it ("too few of the detailed image blocks match", 5 of 12 blocks above 0.80
- * on their own: the plaster blocks, which are barely above the sensor noise, and the window / cloth blocks, which changed, voted against).
- * The now frame was rebuilt from a stream-1 snapshot (640x360 area filtered to 320x192, then sc_downscale_y), the reference is the stored one. */
+/* ---- illumination robustness: the dusk pair + synthetic lighting changes. ----
+ * tests/fixtures/scene/ptz_dusk_lamp_ref.gray (synthetic, gen_scene_fixtures.py) is a home reference taken at dusk with a lamp on,
+ * ptz_dusk_now.gray the same view (head not moved) a few minutes later: the window darker, the lamp flattening most of the plaster relief
+ * (its weak blocks are pooled, not voted one by one). The wall fixture is deliberately ANOTHER view: it is the "other scene" of this section. */
 static int load_file(const char *name, sc_thumb_t *t)
 {
     char path[512];
@@ -649,21 +649,25 @@ static void test_lighting(void)
     sc_cmp_t c;
     int s, i, k, bad, tot;
     static const int shifts[][2] = { { 3, 0 }, { -3, 0 }, { 0, 3 }, { 0, -3 }, { 4, 2 }, { 6, 0 }, { 0, 6 }, { -9, 4 }, { 12, 0 }, { 0, 14 }, { 20, 8 } };
-    printf("== illumination robustness (real dusk pair, lamp, window, IR-like flat light)\n");
+    printf("== illumination robustness (dusk pair, lamp, window, IR-like flat light)\n");
     if (load_file("ptz_dusk_lamp_ref.gray", &ref) || load_file("ptz_dusk_now.gray", &now) || load_wall() != 0) {
         CHECK(0, "fixtures ptz_dusk_lamp_ref.gray / ptz_dusk_now.gray / wall_80x48.gray present");
         return;
     }
     sc_compare(&ref, &now, SC_MIN_DEFAULT, &c);
-    printf("  info: real pair: both %d, vote %d, SAME %d, MOVED %d, neutral %d (weak %d, mean %d), doubt %d, shift %d,%d, score %d\n", c.both, c.vote_n, c.matched, c.moved, c.neutral,
+    printf("  info: dusk pair: both %d, vote %d, SAME %d, MOVED %d, neutral %d (weak %d, mean %d), doubt %d, shift %d,%d, score %d\n", c.both, c.vote_n, c.matched, c.moved, c.neutral,
            c.weak_n, c.weak_mean, c.doubt, c.shift_x, c.shift_y, c.score);
-    CHECK(verdict(&ref, &now, &s) == SC_MATCH && s >= SC_MIN_DEFAULT - SC_MEAN_SLACK, "the real dusk pair (head not moved, window darker, lamp flattening the plaster): MATCH");
+    CHECK(verdict(&ref, &now, &s) == SC_MATCH && s >= SC_MIN_DEFAULT - SC_MEAN_SLACK, "the dusk pair (head not moved, window darker, lamp flattening the plaster): MATCH");
     CHECK(c.peak_ok && c.shift_x == 0 && c.shift_y == 0 && c.matched >= SC_SAME_BLOCKS_MIN && c.moved <= 1, "...the common displacement is zero, at least 4 blocks peak at zero shift, at most one block votes a displacement");
     CHECK(verdict(&now, &ref, &s) == SC_MATCH, "...and the other way round (the dusk view as the reference)");
     {
         static char dl[700];
         sc_diag_text(&ref, &now, SC_MIN_DEFAULT, "test", 1, dl, sizeof dl);
-        CHECK(strstr(dl, "SAME 5") && strstr(dl, "shift 0,0") && strstr(dl, "repetitive 0") && strstr(dl, "det fff"), "the diagnosis line carries the block masks, the comparison and the repetitive verdict");
+        {
+            char same[16];
+            snprintf(same, sizeof same, "SAME %d", c.matched); /* the SAME count is the one sc_compare reports for this pair (a literal 5 for the camera frames this pair replaces) */
+            CHECK(c.matched >= SC_SAME_BLOCKS_MIN && strstr(dl, same) && strstr(dl, "shift 0,0") && strstr(dl, "repetitive 0") && strstr(dl, "det fff"), "the diagnosis line carries the block masks, the comparison and the repetitive verdict");
+        }
     }
     {
         /* a global gain / contrast change of the now frame (AE, WDR): the jump ratio is normalised by the median block-energy ratio */
@@ -674,7 +678,7 @@ static void test_lighting(void)
                 cur.px[x] = clamp8(128 + gains[gi] * (now.px[x] - 128.0));
             nok += verdict(&ref, &cur, &s) == SC_MATCH;
         }
-        CHECK(nok == 5, "the real dusk pair with a global gain of 0.8 .. 1.5 on the now frame (about the mid gray): still a match");
+        CHECK(nok == 5, "the dusk pair with a global gain of 0.8 .. 1.5 on the now frame (about the mid gray): still a match");
         rng = 77;
         for (gi = 0; gi < 100; gi++) {
             for (x = 0; x < SC_N; x++)
@@ -682,7 +686,7 @@ static void test_lighting(void)
             nn++;
             nz += verdict(&ref, &cur, &s) == SC_MATCH;
         }
-        CHECK(nz == nn, "the real dusk pair + 0.5 gray levels of extra sensor noise: 100 of 100 match");
+        CHECK(nz == nn, "the dusk pair + 0.5 gray levels of extra sensor noise: 100 of 100 match");
     }
     CHECK(!sc_repetitive(&ref, SC_MIN_DEFAULT) && !sc_repetitive(&now, SC_MIN_DEFAULT) && sc_has_detail(&ref), "...neither is a repetitive texture");
     {
@@ -695,9 +699,9 @@ static void test_lighting(void)
                 cur.px[i] = clamp8(ref.px[i] + 0.5 * gauss_());
             fl += sc_repetitive(&cur, SC_MIN_DEFAULT);
         }
-        CHECK(fl == 0, "the real home view + 0.5 gray levels of noise, 60 draws: never flagged repetitive (was 12 of 60 before the lobe bridge)");
+        CHECK(fl == 0, "the home view + 0.5 gray levels of noise, 60 draws: never flagged repetitive (was 12 of 60 before the lobe bridge)");
     }
-    /* the real pair, moved: the head is turned by one thumbnail-pixel step beyond the tolerance or more (edge clamped), with the real lighting change on top */
+    /* the dusk pair, moved: the head is turned by one thumbnail-pixel step beyond the tolerance or more (edge clamped), with the lighting change on top */
     tot = bad = 0;
     for (i = 0; i < (int)(sizeof shifts / sizeof shifts[0]); i++) {
         int sx = shifts[i][0], sy = shifts[i][1], x, y;
@@ -714,18 +718,18 @@ static void test_lighting(void)
             bad += verdict(&ref, &cur, &s) == SC_MATCH;
         }
     }
-    CHECK(tot == 33 && bad == 0, "the real dusk pair with the head moved by 3..20 thumbnail px (also with a further gain / offset, and the reference against itself shifted): 0 of 33 accepted");
-    for (k = 0; k < 4; k++) { /* mirrored, flipped, the other real view, a rotated sampling */
+    CHECK(tot == 33 && bad == 0, "the dusk pair with the head moved by 3..20 thumbnail px (also with a further gain / offset, and the reference against itself shifted): 0 of 33 accepted");
+    for (k = 0; k < 4; k++) { /* mirrored, flipped, the other view, a rotated sampling */
         int x, y;
         for (y = 0; y < SC_H; y++)
             for (x = 0; x < SC_W; x++)
                 cur.px[y * SC_W + x] = k == 0 ? now.px[y * SC_W + SC_W - 1 - x] : k == 1 ? now.px[(SC_H - 1 - y) * SC_W + x] : k == 2 ? wall.px[y * SC_W + x] : now.px[x % SC_H * SC_W + y % SC_W];
         CHECK(verdict(&ref, &cur, &s) != SC_MATCH, k == 0 ? "the dusk view mirrored: refused" : k == 1 ? "the dusk view flipped: refused" : k == 2 ? "a pixel-shuffled copy: refused" : "a transposed sampling: refused");
     }
-    /* synthetic lighting changes on the real wall (reference: the wall under flat daylight, noise 1.0) */
+    /* synthetic lighting changes on the wall fixture (reference: the wall under flat daylight, noise 1.0) */
     rng = 31;
     lamp_view(&ref, 1.0, 0, 0.0, 1.0, 1.0, 1.0);
-    CHECK(sc_has_detail(&ref), "the synthetic reference (the real wall) has detail");
+    CHECK(sc_has_detail(&ref), "the synthetic reference (the wall fixture) has detail");
     lamp_view(&cur, 1.0, 0, 0.0, 1.0, 1.0, 1.0);
     CHECK(verdict(&ref, &cur, &s) == SC_MATCH, "control: same view, other noise: match");
     lamp_view(&cur, 1.0, 0, 1.0, 1.0, 1.0, 1.0);
@@ -757,7 +761,7 @@ static void test_lighting(void)
     for (i = 0; i < (int)(sizeof shifts / sizeof shifts[0]); i++) {
         double g[3] = { 1.0, 0.55, 1.0 }, lp[3] = { 0.0, 0.5, 1.0 }, wd[3] = { 1.0, 0.7, 0.5 }, rl[3] = { 1.0, 1.0, 0.6 };
         for (k = 0; k < 3; k++) {
-            wview(&cur, shifts[i][0], shifts[i][1], 1.0, 0, 0, 0); /* the shifted real wall, then the lighting on top */
+            wview(&cur, shifts[i][0], shifts[i][1], 1.0, 0, 0, 0); /* the shifted wall, then the lighting on top */
             {
                 sc_thumb_t sh = cur;
                 int x, y;
@@ -818,7 +822,7 @@ static void test_real_wall(void)
     sc_thumb_t ref, cur, flat, other;
     sc_cmp_t c;
     int s, i, ok_noise = 0, ok_exp = 0, rej_shift3 = 0, rej_shift6 = 0;
-    printf("== real wall frame (low contrast plaster, window edge, blue cloth)\n");
+    printf("== wall frame (low contrast plaster, window edge, blue cloth)\n");
     if (load_wall() != 0) {
         CHECK(0, "fixture tests/fixtures/scene/wall_80x48.gray present");
         return;
@@ -880,7 +884,7 @@ static void test_real_wall(void)
         flat.px[i] = clamp8(flat.px[i] + gauss_() * 1.5);
     CHECK(!sc_has_detail(&flat), "the same wall without relief (the plane through its plaster) + noise: no detail, nothing to prove");
     CHECK(verdict(&flat, &flat, &s) == SC_LOW_DETAIL_REF && verdict(&ref, &flat, &s) == SC_LOW_DETAIL_CUR && verdict(&flat, &ref, &s) == SC_LOW_DETAIL_REF,
-          "flat reference, flat current view, flat vs real: never a match");
+          "flat reference, flat current view, flat vs wall: never a match");
     for (i = 0; i < SC_N; i++)
         other.px[i] = clamp8(150 + gauss_() * 2);
     CHECK(!sc_has_detail(&other) && verdict(&other, &other, &s) == SC_LOW_DETAIL_REF, "a fully flat image: no detail, refused");
@@ -1123,7 +1127,7 @@ static void test_repetitive(void)
         for (x = 0; x < SC_W; x++)
             t.px[y * SC_W + x] = clamp8(128 + 50 * (((x % 8) < 4) ^ ((y % 8) < 4) ? 1 : -1) + gauss_());
     CHECK(sc_has_detail(&t) && sc_repetitive(&t, SC_MIN_DEFAULT), "a 8 px tile lattice: repetitive");
-    CHECK(load_wall() == 0 && !sc_repetitive(&wall, SC_MIN_DEFAULT), "the real wall is not repetitive");
+    CHECK(load_wall() == 0 && !sc_repetitive(&wall, SC_MIN_DEFAULT), "the wall fixture is not repetitive");
     make_scene(7);
     view(&t, 80, 40, 1.0, 0, 0);
     CHECK(!sc_repetitive(&t, SC_MIN_DEFAULT), "an ordinary textured synthetic scene is not repetitive");
@@ -1172,7 +1176,7 @@ static void test_residuals(void)
         others += sc_repetitive(&t, SC_MIN_DEFAULT);
     }
     CHECK(others == 0, "20 ordinary textured scenes: none flagged");
-    CHECK(load_wall() == 0 && !sc_repetitive(&wall, SC_MIN_DEFAULT) && !sc_repetitive(&wall, 800), "the real wall fixture: not flagged (also at the lowest configurable threshold)");
+    CHECK(load_wall() == 0 && !sc_repetitive(&wall, SC_MIN_DEFAULT) && !sc_repetitive(&wall, 800), "the wall fixture fixture: not flagged (also at the lowest configurable threshold)");
     /* M2: a noisier live view (sigma 2 against the clean reference) must still match: the strongly-detailed one-sided vote uses the larger noise */
     if (load_wall() == 0) {
         sc_ref_t rr;
@@ -1185,7 +1189,7 @@ static void test_residuals(void)
                 u.px[x] = clamp8(wall.px[x] + gauss_() * 2.0);
             ok += sc_decide(&rr, &u, 0, SC_MIN_DEFAULT, &sc) == SC_MATCH;
         }
-        CHECK(ok >= 36, "the real wall against itself + noise (sigma 2): still a match (at least 36 of 40)");
+        CHECK(ok >= 36, "the wall fixture against itself + noise (sigma 2): still a match (at least 36 of 40)");
     }
     /* R1: a block STRONGLY detailed on one side counts against the match whatever the other side shows there (it was ignored in the borderline
      * band, 1.5 to 3 x the noise, of the other side: a scene present in one image and nearly gone in the other must not be waved through) */
@@ -1289,13 +1293,13 @@ static void test_drift(void)
     sc_ref_t r;
     sc_drift_t d;
     int srcs, k, dx, dy, nwall = 0, nok = 0, ntot = 0, wrong = 0, nrecal = 0, nfar = 0, nok0 = 0;
-    printf("== drift check (sc_drift): real fixtures shifted by 0..10 thumbnail px\n");
+    printf("== drift check (sc_drift): fixtures shifted by 0..10 thumbnail px\n");
     if (load_file("ptz_dusk_lamp_ref.gray", &dref) || load_file("ptz_dusk_now.gray", &dnow) || load_wall() != 0) {
         CHECK(0, "fixtures present");
         return;
     }
     rng = 4242;
-    for (srcs = 0; srcs < 2; srcs++) { /* the real dusk pair (lamp reference, live view of another light) and the real wall (with sensor noise) */
+    for (srcs = 0; srcs < 2; srcs++) { /* the dusk pair (lamp reference, live view of another light) and the wall fixture (with sensor noise) */
         const sc_thumb_t *refimg = srcs ? &wall : &dref, *live = srcs ? &wall : &dnow;
         static const int grid[][2] = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { -1, 1 }, { 2, 0 }, { 0, -2 }, { 3, -4 }, { -3, 2 }, { 4, 4 }, { -5, 0 }, { 0, 5 }, { 6, 0 }, { 0, -6 }, { 6, 6 }, { -6, -6 }, { 1, 5 } };
         mkref(&r, refimg, 0);
@@ -1334,9 +1338,9 @@ static void test_drift(void)
     }
     printf("   info: zero shift OK %d of 2, shifts 1..6 proven exactly %d of %d, beyond 6 px: recal %d of %d, wrong proofs %d\n", nok0, nok, ntot - 2, nrecal, nfar, wrong);
     CHECK(wrong == 0, "no shifted view is ever proven at the WRONG displacement (0 wrong proofs over every shift, 0..10 px)");
-    CHECK(nok0 == 2, "the unshifted real views: OK (zero displacement)");
-    CHECK(nwall == 15, "the real wall: all 15 displacements of 1..6 px (both axes, both signs, diagonals) are measured exactly");
-    CHECK(nok >= nwall + 3, "the real dusk pair (another light, a lamp, the window): some shifted views are measured exactly too; the rest (blocks cut by the shift) are refused with a recalibration, never wrong");
+    CHECK(nok0 == 2, "the unshifted views: OK (zero displacement)");
+    CHECK(nwall == 15, "the wall fixture: all 15 displacements of 1..6 px (both axes, both signs, diagonals) are measured exactly");
+    CHECK(nok >= nwall + 3, "the dusk pair (another light, a lamp, the window): some shifted views are measured exactly too; the rest (blocks cut by the shift) are refused with a recalibration, never wrong");
     CHECK(nrecal == nfar, "7..10 px: always a recalibration verdict (beyond the correctable range), never a shift");
     /* gating: another day/night mode, no reference, a featureless live view, an ambiguous reference */
     mkref(&r, &dref, 0);

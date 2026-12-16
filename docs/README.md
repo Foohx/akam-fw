@@ -6,7 +6,7 @@ The pages below are for details, integration, development, or when something goe
 
 ## User docs
 
-- [Compatible cameras](compatible-cameras.md): is my camera supported, how to report a new one.
+- [Compatible cameras](compatible-cameras.md): is my camera supported, how to report a new one ([photos](images/cameras/README.md), to come).
 - [Install guide](install.md), both cameras; [the `akam` program](assistant.md) (download, check, tested platforms); the old
   bash wizard, to be retired: [wizard guide](wizard_guide.md).
 - [Using Akam day to day](using_akam.md), both cameras: commands, settings, ports, updates. 2K specifics (pan/tilt, files):
@@ -62,7 +62,7 @@ Historical plans and studies: [docs/archive](archive/README.md). Project history
   status says which: [testing status](testing-status.md).
 - **Validated on a camera**: run on a real camera, with the build named in the testing status.
 - **Golden**: a recorded expected output that a test compares against; it is regenerated only when the output is meant to change.
-- **Kit**: the signed archive of one camera model (`akam-kit-<model>-X.Y.Z.tar.xz`) that holds only Akam code; the program
+- **Kit**: the archive of one camera model (checked against `SHA256SUMS`) (`akam-kit-<model>-X.Y.Z.tar.xz`) that holds only Akam code; the program
   downloads and verifies it. Your image is assembled on your computer from the kit and your own backup.
 - **Image**: the file written to the camera's flash (APP on the 1080p, appfs on the 2K).
 - **APP, appfs**: the flash partition Akam replaces (`mtd7` on the 1080p, `mtd3` on the 2K). **Card-less**: the 2K boots Akam

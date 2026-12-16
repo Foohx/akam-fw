@@ -27,6 +27,7 @@ static struct {
     unsigned cur_ticket, pt_next, pt_done;  /* patrol move tickets: running, last issued, last finished */
     int pt_rc;                  /* HAL_PTZ_* of the last finished patrol move */
     void (*cmd_hook)(int kind); /* a manual command was accepted (atomic stores only: called under the lock) */
+    unsigned cmd_seq;           /* counts the manual commands accepted (same places as cmd_hook): a patrol move that was decided before one is refused */
     int64_t end_ms;             /* CLOCK_MONOTONIC ms of the last motion end */
     a2k_ptz_info_t info;
     int cal_mode, privacy_opt;
@@ -1751,7 +1752,9 @@ static int manual_hold_active_locked(void) { return manual_hold_locked(); }
 /* Queue under the lock. A nudge is refused unless idle (never queues, never cancels); any other command replaces the pending one and cancels the running motion.
  * A patrol move (patrol = 1) is accepted only while the controller is completely idle (it never preempts anything, 1 = busy, retry); a manual command
  * (hook >= 0) tells the patrol hook once it is accepted. */
-static int submit2(int kind, int a, int b, int sp, int patrol, unsigned *ticket, int hook)
+/* since: for a patrol move, the cmd_seq the patrol read (a2k_ptz_info_t.cmd_seq) before it decided; a manual command accepted since makes the move refused (-1): the patrol is being stopped and must not
+ * undo that command (a park that completed meanwhile would be left again). NULL = no fence. */
+static int submit2(int kind, int a, int b, int sp, int patrol, unsigned *ticket, int hook, const unsigned *since)
 {
     int rc = -1;
     pthread_mutex_lock(&G.mu);
@@ -1760,6 +1763,10 @@ static int submit2(int kind, int a, int b, int sp, int patrol, unsigned *ticket,
     if (!patrol)
         __atomic_store_n(&g_hook_abort, 1, __ATOMIC_SEQ_CST); /* any command or tracker nudge: a check / capture in progress gives way */
     if (G.running && !G.stop && !G.starting) {
+        if (patrol && since && *since != G.cmd_seq) {
+            pthread_mutex_unlock(&G.mu);
+            return 1; /* busy: the patrol asks again next tick, and its command hook has stopped it by then */
+        }
         if (patrol && (G.busy || G.pend.kind != K_NONE)) {
             pthread_mutex_unlock(&G.mu);
             return 1;
@@ -1804,8 +1811,11 @@ static int submit2(int kind, int a, int b, int sp, int patrol, unsigned *ticket,
             if (kind != K_NUDGE)
                 hal_ptz_cancel(G.hp);
         }
-        if (!patrol && hook >= 0 && G.cmd_hook)
-            G.cmd_hook(hook);
+        if (!patrol && hook >= 0) {
+            G.cmd_seq++;
+            if (G.cmd_hook)
+                G.cmd_hook(hook);
+        }
         pthread_cond_signal(&G.cv);
         rc = 0;
     }
@@ -1813,7 +1823,7 @@ static int submit2(int kind, int a, int b, int sp, int patrol, unsigned *ticket,
     return rc;
 }
 
-static int submit(int kind, int a, int b, int sp, int hook) { return submit2(kind, a, b, sp, 0, NULL, hook); }
+static int submit(int kind, int a, int b, int sp, int hook) { return submit2(kind, a, b, sp, 0, NULL, hook, NULL); }
 
 void a2k_ptz_set_cmd_hook(void (*fn)(int kind))
 {
@@ -1861,7 +1871,7 @@ int a2k_ptz_speeds(int *min, int *max, int *def)
     return rc;
 }
 
-static int goto_checked(int pan, int tilt, int speed, int patrol, unsigned *ticket, int hook)
+static int goto_checked(int pan, int tilt, int speed, int patrol, unsigned *ticket, int hook, const unsigned *since)
 {
     uint32_t a, b, c, d;
     if (speed != 0 && (speed < HAL_PTZ_SPEED_MIN || speed > HAL_PTZ_SPEED_MAX))
@@ -1873,12 +1883,14 @@ static int goto_checked(int pan, int tilt, int speed, int patrol, unsigned *tick
         if (a2k_ptz_park(&pp, &pt) != 0 || (abs(pan - pp) <= A2K_PTZ_PARK_TOL && abs(tilt - pt) <= A2K_PTZ_PARK_TOL))
             return -1;
     }
-    return submit2(K_GOTO, pan, tilt, speed, patrol, ticket, hook);
+    return submit2(K_GOTO, pan, tilt, speed, patrol, ticket, hook, since);
 }
 
-int a2k_ptz_goto(int pan, int tilt, int speed) { return goto_checked(pan, tilt, speed, 0, NULL, A2K_PTZ_HOOK_GOTO); }
+int a2k_ptz_goto(int pan, int tilt, int speed) { return goto_checked(pan, tilt, speed, 0, NULL, A2K_PTZ_HOOK_GOTO, NULL); }
 
-int a2k_ptz_patrol_goto(int pan, int tilt, int speed, unsigned *ticket) { return goto_checked(pan, tilt, speed, 1, ticket, -1); }
+int a2k_ptz_patrol_goto(int pan, int tilt, int speed, unsigned *ticket) { return goto_checked(pan, tilt, speed, 1, ticket, -1, NULL); }
+
+int a2k_ptz_patrol_goto_since(int pan, int tilt, int speed, unsigned *ticket, unsigned cmd_seq) { return goto_checked(pan, tilt, speed, 1, ticket, -1, &cmd_seq); }
 
 int a2k_ptz_patrol_result(unsigned ticket, int *rc)
 {
@@ -2062,6 +2074,7 @@ int a2k_ptz_vel_manual(int sx, int sy, int dx, int dy, int lease_ms)
             hal_ptz_cancel(G.hp);
         pthread_cond_signal(&G.cv);
     }
+    G.cmd_seq++;
     if (G.cmd_hook)
         G.cmd_hook(A2K_PTZ_HOOK_NUDGE); /* a manual command: it stops a patrol (atomic stores only) */
     pthread_mutex_unlock(&G.mu);
@@ -2086,8 +2099,11 @@ int a2k_ptz_manual_stop(void)
                 G.vel_seq++;
             }
             hal_ptz_cancel(G.hp);
-            if (G.cur_patrol && G.cmd_hook)
-                G.cmd_hook(A2K_PTZ_HOOK_NUDGE); /* the stop was aimed at a patrol move: the patrol ends */
+            if (G.cur_patrol) {
+                G.cmd_seq++;
+                if (G.cmd_hook)
+                    G.cmd_hook(A2K_PTZ_HOOK_NUDGE); /* the stop was aimed at a patrol move: the patrol ends */
+            }
         }
     }
     pthread_mutex_unlock(&G.mu);
@@ -2114,6 +2130,7 @@ void a2k_ptz_info(a2k_ptz_info_t *out)
 {
     pthread_mutex_lock(&G.mu);
     *out = G.info;
+    out->cmd_seq = G.cmd_seq;
     pthread_mutex_unlock(&G.mu);
 }
 

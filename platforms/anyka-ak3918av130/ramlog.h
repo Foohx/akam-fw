@@ -9,6 +9,7 @@
 #include <string.h>
 
 #define A2K_RAMLOG_MAX 65536
+#define A2K_RAMLOG_PATH 256 /* size of each path buffer: a base path of at most 253 characters ("path.1" and the NUL must fit) */
 
 struct a2k_ramlog {
     FILE *f;
@@ -16,14 +17,17 @@ struct a2k_ramlog {
     long sz, max;
     unsigned long seq;
     int started; /* the first write of this process chose its segment */
-    char path[2][96];
+    char path[2][A2K_RAMLOG_PATH];
 };
 
 #define A2K_RAMLOG_INIT { NULL, 0, 0, A2K_RAMLOG_MAX, 0, 0, { "/tmp/akam2k_main.log", "/tmp/akam2k_main.log.1" } }
 
-/* closes the current file and points the ring at another pair (tests) / the same one again (a new "process") */
-static inline void a2k_ramlog_set(struct a2k_ramlog *r, const char *path, long max)
+/* closes the current file and points the ring at another pair (tests) / the same one again (a new "process"). A path that does not fit (path.1 must fit in A2K_RAMLOG_PATH) is refused with -1 and the
+ * ring is left as it was: a path is never cut short, which would log into another file. Returns 0 when the ring was moved. */
+static inline int a2k_ramlog_set(struct a2k_ramlog *r, const char *path, long max)
 {
+    if (!path || strlen(path) + 3 > sizeof r->path[1]) /* ".1" and the NUL */
+        return -1;
     if (r->f)
         fclose(r->f);
     r->f = NULL;
@@ -34,6 +38,7 @@ static inline void a2k_ramlog_set(struct a2k_ramlog *r, const char *path, long m
     snprintf(r->path[0], sizeof r->path[0], "%s", path);
     snprintf(r->path[1], sizeof r->path[1], "%s.1", path);
     r->max = max > 0 ? max : A2K_RAMLOG_MAX;
+    return 0;
 }
 
 /* the sequence number of a segment file: its header line, 0 when absent / not ours */

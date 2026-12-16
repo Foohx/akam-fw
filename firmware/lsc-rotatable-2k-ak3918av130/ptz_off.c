@@ -148,6 +148,12 @@ int a2k_ptz_patrol_goto(int pan, int tilt, int speed, unsigned *ticket)
     return -1;
 }
 
+int a2k_ptz_patrol_goto_since(int pan, int tilt, int speed, unsigned *ticket, unsigned cmd_seq)
+{
+    (void)cmd_seq;
+    return a2k_ptz_patrol_goto(pan, tilt, speed, ticket);
+}
+
 int a2k_ptz_patrol_result(unsigned ticket, int *rc)
 {
     (void)ticket;

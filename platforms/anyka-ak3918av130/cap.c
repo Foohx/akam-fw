@@ -481,7 +481,7 @@ int a2k_cap_start(const struct a2k_cap_cfg *cfg, a2k_stream_t *s[2])
             goto fail;
     }
 
-    if (cfg->det.enabled) {
+    if (cfg->det.enabled || cfg->det.frames) {
         /* The stock third channel (id 16, 320x192, 20 fps, depth 2), set up before enable_dev like chn 0/1 (PoC-4). A
          * refusal only switches the detection off: the two streams go on. */
         memset(&da16, 0, sizeof da16);

@@ -60,7 +60,7 @@ static int64_t real_now(void)
 int a2k_patrol_run_start(void)
 {
     static const a2k_patrol_ops_t ops = { a2k_ptz_info, real_limits, real_move, a2k_ptz_patrol_result, a2k_ptz_patrol_cancel, a2k_ptz_privacy_active,
-                                          a2k_api_event, real_load, real_save, real_now, a2k_ptz_scene_pending, a2k_ptz_travel };
+                                          a2k_api_event, real_load, real_save, real_now, a2k_ptz_scene_pending, a2k_ptz_travel, a2k_ptz_patrol_goto_since };
     a2k_patrol_init(&ops);
     a2k_ptz_set_cmd_hook(a2k_patrol_note_cmd);
     if (a2k_patrol_thread_start() != 0) {

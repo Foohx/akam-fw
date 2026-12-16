@@ -47,7 +47,7 @@ mode=$(cat "$CAM/mode" 2>/dev/null || echo normal)
 echo "LOG [control] something the port pushes by itself"
 while IFS= read -r line; do
     set -- $line
-    echo "LOG [ak_rtsp] noise before $1"
+    echo "LOG [akamd] noise before $1"
     key=${2:-}
     case $key in
         video.bitrate_cfg | video.fps_cfg | video.gop_cfg | video.minqp_cfg | video.maxqp_cfg | video.cfg_pending | video.bitrate | video.fps_actual) ;;

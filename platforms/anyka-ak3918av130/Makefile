@@ -9,6 +9,9 @@
 #   toolchain/fetch_toolchain.sh                    # once: pinned uClibc toolchain into tools/.toolchain
 #   toolchain/prepare_vendor.sh ~/akam-backup-...   # once: vendor .so from YOUR backup into dist/rot2k-app/vendor
 #   make -C platforms/anyka-ak3918av130 poc3-dist CAMERA_LIBC=<libuClibc-*.so of your backup>   # or: make poc0 poc2 poc4 (probes/)
+# Without any vendor file (CI): toolchain/make_stubs.sh builds link stubs from toolchain/stubs/symbols.txt; the root `make 2k-stubs` links
+# against them (poc3-dist VENDOR=<stubs> CAMERA_LIBC=<stub libc> CAMERA_LIBC_STUB=1). akamd is byte for byte the one linked against the real
+# libraries (tools/ci/repro_check_rot2k.sh --stubs).
 # What is specific to a camera model is NOT here: the model-only compile flags (MODEL_CFLAGS), the helper programs (HELPERS and their rules), the vendor
 # library directory and the publish directory are in firmware/<MODEL>/model.mk.
 #
@@ -149,6 +152,9 @@ APP := akamd
 HELPER_BINS := $(foreach h,$(HELPERS),$(word 2,$(subst :, ,$(h))))
 ALL_BINS := $(APP) $(HELPER_BINS)
 CAMERA_LIBC ?=
+# Set (to 1) when VENDOR and CAMERA_LIBC are the LINK STUBS of toolchain/make_stubs.sh instead of the camera's own libraries (CI, no vendor
+# file): BUILDINFO.txt then says link_stubs=1 and camera_libc_sha256 is the hash of the stub. The resulting akamd has the same bytes.
+CAMERA_LIBC_STUB ?=
 poc3-symcheck: $(addprefix $(OUT)/,$(ALL_BINS))
 	@test -f "$(CAMERA_LIBC)" || { echo "pass CAMERA_LIBC=<libuClibc-*.so taken from your own camera backup>"; exit 1; }
 	@for b in $(ALL_BINS); do $(TC)/bin/arm-linux-readelf --dyn-syms $(OUT)/$$b | awk '$$7=="UND"{print $$8}' | sed 's/@.*//' | grep -v -E '^(ak_|_ITM|__deregister_frame_info|__register_frame_info|$$)'; done | sort -u >$(OUT)/.und
@@ -179,6 +185,7 @@ poc3-dist: poc3-symcheck
 	    echo "$${k}_size=$$(stat -c %s $(OUT)/$$b)"; \
 	  done; \
 	  echo "camera_libc_sha256=$$(sha256sum $(CAMERA_LIBC) | cut -d' ' -f1)"; \
+	  $(if $(CAMERA_LIBC_STUB),echo "link_stubs=1";) \
 	} >$(OUT)/BUILDINFO.txt
 	@mkdir -p $(PUBLISH_DIR)
 	@cp $(addprefix $(OUT)/,$(ALL_BINS)) $(OUT)/BUILDINFO.txt $(PUBLISH_DIR)/

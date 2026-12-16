@@ -254,6 +254,13 @@ static int track_set(const char *key, const char *val, st_apply_t *eff)
     (void)eff;
     if (!t)
         return ST_E_SETTER;
+    /* The tracker is fed by the person inference: with detect=0 (the default) it would be "on" and never move. Refuse it (the API answers
+     * "setter") and say why in the log; the value read back stays 0. Off is always accepted. The saved settings loaded at boot go through the
+     * same setter, so a saved track.enabled=1 is not applied (and counted as failed) while the person detection is off. */
+    if (strcmp(val, "1") == 0 && !a2k_dp_person_on()) {
+        a2k_log("track: not enabled, person tracking needs person detection (akam.conf detect=1)");
+        return ST_E_SETTER;
+    }
     a2k_track_set_enabled(t, strcmp(val, "1") == 0);
     a2k_log("track: person tracking %s (API)", strcmp(val, "1") == 0 ? "on" : "off");
     return 0;
@@ -920,6 +927,8 @@ static int cfgb_get(const char *key, char *out, size_t cap)
     }
     if (strcmp(key, "audio.mic_enable") == 0)
         return puts_(out, cap, cfg_kv("akam.conf", "audio", v, sizeof v) && !strcmp(v, "1") ? "1" : "0");
+    if (strcmp(key, "detect.enabled") == 0) /* the configured value (akam.conf); the running one is a2k_dp_person_on(), the same after the restart */
+        return puts_(out, cap, cfg_kv("akam.conf", "detect", v, sizeof v) && !strcmp(v, "1") ? "1" : "0");
     if (strcmp(key, "onvif.enabled") == 0)
         return puts_(out, cap, cfg_kv("akam.conf", "onvif", v, sizeof v) && !strcmp(v, "1") ? "1" : "0");
     if (strcmp(key, "onvif.port") == 0)
@@ -1228,7 +1237,7 @@ static void build_table(void)
     row("track.search", ST_ENUM, 0, 0, OPT_TSEARCH, "motion", 1, RW, tsearch_get, tsearch_set);
     row("ptz.scene_min", ST_STRING, 4, 5, NULL, "0.85", 1, RW, smin_get, smin_set);
     g_defs[g_nrows - 1].check = smin_check;
-    row("motion.enabled", ST_BOOL, 0, 0, NULL, "1", 1, RW, motion_get, motion_set);
+    row("motion.enabled", ST_BOOL, 0, 0, NULL, "0", 1, RW, motion_get, motion_set);
     row("motion.sensitivity", ST_INT, 1, 10, NULL, "5", 1, RW, motion_get, motion_set);
     row("motion.active", ST_BOOL, 0, 0, NULL, "0", 0, RO, motion_get, NULL);
     row("motion.dir", ST_STRING, 1, 12, NULL, "none", 0, RO, motion_get, NULL);

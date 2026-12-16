@@ -1,14 +1,14 @@
 # The setup menu and the bash wizard
 
-> **The bash wizard will be retired.** It stays for the 1080p, on Linux, until the Go program's install has run on a camera;
+> **The bash wizard is kept in 0.1 and removed in 0.2, once the Go install has run on a camera.** It stays for the 1080p, on Linux, until then;
 > new features go to the Go program only. This page describes the menu and the nine steps of the 1080p install (the Go program
 > has the same menu), then the bash wizard's differences. `akam` is the Go program ([assistant](assistant.md)); `./akam` below
 > means the bash wizard in a source checkout. To install a camera you only need the [install guide](install.md).
 
 ### Bash wizard differences
 
-The bash wizard (`./akam` in a source checkout) has `debug` and `video minqp`/`maxqp`, which the Go program does not. It lacks
-`control-port`, `api-key`, `key`, `config`, `releases`, `trust-key`, `release-source`, `import-backup`, `--version` and `--kit`
+The bash wizard (`./akam` in a source checkout) has `debug`, which the Go program does not (`build` and `video minqp`/`maxqp` exist in both). It lacks
+`control-port`, `api-key`, `key`, `config`, `releases`, `release-source`, `import-backup`, `--version` and `--kit`
 on `update`, and every 2K command. It is 1080p and Linux only.
 
 Cameras: this page is about the 1080p install; the 2K: [2K install](porting/lsc-rotatable-2k/README.md#install).
@@ -66,7 +66,8 @@ Good to know:
 - The wizard never runs `sudo` itself, shows every command before running it and never reboots the camera: you unplug
   and replug the power yourself. It never keeps your Wi-Fi password in its own state or log files and never puts it on a
   command line; the password is written only to the cards it prepares (in clear text) and to the camera. Only the Go
-  assistant can save it for you, in a separate private file, and only after a yes (default No) when you save a
+  assistant keeps it for you (and the other passwords you choose), in a separate private file shown only by
+  `akam config show --reveal`; the global config keeps them only after a yes (default No) when you save a
   [config](using_akam.md#configs-global-local-copy); the bash wizard never does.
 - **SSH key:** `prepare-flash-sd` asks "Which SSH key should open this camera?": the shared key `~/.ssh/akam` (the default,
   one key for all your cameras), a key for this camera only (`~/.ssh/akam-<camera-name>`), or one of your ed25519 keys. A key
@@ -93,7 +94,7 @@ written. The list (a full-screen list, or numbered in `--plain`; Enter takes the
 
 | Row | What it does |
 |---|---|
-| `Akam X.Y.Z (latest)` (the default) | the newest release published on GitHub, downloaded and verified by its signature |
+| `Akam X.Y.Z (latest)` (the default) | the newest release published on GitHub, downloaded and verified against its `SHA256SUMS` |
 | `Akam X.Y.Z  - older` | an earlier release, to go back. If it is older than what the camera runs, you get a warning (settings files saved by the newer version may not be understood; your backup stays valid) and one yes/no, default No |
 | `Kit already downloaded: X.Y.Z` | a kit kept in `<state folder>/downloads/`; it is verified again before it is used |
 | `A kit file or folder...` | a kit you have, by path; verified exactly like a download |
@@ -106,7 +107,7 @@ built from a release kit state it; an image built from a source checkout states 
 When that cannot be read (a camera flashed before this, an image built by hand), the version this assistant recorded after
 its own last write is used, and only while the camera still reports the build seen after that write; otherwise the version
 is unknown and **no downgrade warning can be given**. The list of releases is only advice read from GitHub (HTTPS, at most 8 MiB
-per page and 5 pages of 50 releases, once per session): nothing in it is trusted, and a kit is never used without its SHA256SUMS and signature check. If GitHub
+per page and 5 pages of 50 releases, once per session): nothing in it is trusted, and a kit is never used without its SHA256SUMS check. If GitHub
 cannot be reached (offline, rate limit), the list says so and the local rows stay available. Prereleases are hidden unless
 you pass `--include-prereleases`. In a source checkout (`mode=source`) the first install shows no list: the kit comes from
 the checkout. A release or a kit needs an image built from it and from your own stock backup: the Go program builds it with `--builder native`

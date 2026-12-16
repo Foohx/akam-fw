@@ -71,13 +71,22 @@ It never holds the camera's host name (that is the camera's identity) nor `night
 
 `akam status` and the camera chooser say where the settings of a camera came from (`local (from global)`, `local (from camera kitchen)`, `local`), and the Options screen shows it in its title (`settings: local (from global)`).
 
-### Wi-Fi and passwords: your choice, each time
+### Wi-Fi and passwords: kept for you, shown only when you ask
 
-The Wi-Fi password was never kept on this computer before. **It still is not, unless you say yes**, separately for the passwords and for the Wi-Fi, every time you save a config (default No):
+The assistant keeps, **for each camera, the passwords you choose**, so you can read them again: the video (RTSP and ONVIF) password with its user name, the MQTT password with its broker and user, and the Wi-Fi name and password you typed to prepare a card. They are recorded when you set them (`rtsp-auth set`, `mqtt set`, `config apply`, the card steps) and kept in `camera.secrets` of that camera's state folder. Passwords you type when you save a global config (a question, default No, with the warning "They are stored on this computer in a private file; anyone with access to your account can read it") go in `global.secrets`.
 
-> Also keep the Wi-Fi name and password in the global config? They are stored on this computer in a private file; anyone with access to your account can read it. [y/N]
+These files are mode 600 (restricted to your account on Windows), in clear text, and never the settings file, the state file, the log or a command line. No normal output prints them: `config show` says `set` or `not set`. To read them, ask explicitly:
 
-They go in `global.secrets` or `camera.secrets` (mode 600, restricted to your account on Windows), never in the settings file, the state file, the log, a command line or the screen (`config show` says `set` or `not set`, and the Wi-Fi name is not printed or logged either). The camera cannot tell its passwords, so you type them when you keep them. A saved password is kept **with what it belongs to** (the video password with its user name, the MQTT password with its broker and user) and is used only while the settings still say the same: when you save again with another user or broker the old password is removed, and a yes on a matching one asks "Keep it? (No: type a new one)". After `rtsp-auth set` or `mqtt set` on a camera whose saved password is now out of date, you are asked (default No) whether to update it; otherwise it is removed. Delete them at any time:
+```bash
+./akam config show --reveal              # this camera (or --camera NAME)
+./akam config show --reveal --all        # every camera registered on this computer
+./akam config show --reveal --global     # the global config's Wi-Fi and passwords
+./akam config show --reveal --yes        # no question (for a script; without it, no terminal means nothing is shown)
+```
+
+It warns that the secrets go **on the screen only**, asks "Show them? [y/N]" (default No), then prints for each camera: name, model, address, Wi-Fi name and password, video user and password, MQTT broker, user and password, the API key of this PC for a 2K (its id and secret), and the SSH key choice (never the private key). What is shown is never written to the akam log. In the terminal menu: Configs > "Show the passwords and Wi-Fi kept on this computer". A password that was not set through the assistant (or on another computer) is shown as `(not kept)`. Setting a new password on a camera replaces the kept one, switching the video password or MQTT off removes it, and a kept password belongs to its user (or broker and user): when you save a config with another user or broker the old one is not reused. The same works for the 2K (its stream password and MQTT login chosen with the options or at install, and the Wi-Fi of its first-install card are kept too), including from the Configs row of the menu.
+
+Delete them at any time:
 
 ```bash
 akam config forget-secrets --global        # the global config's passwords and Wi-Fi
@@ -91,7 +100,7 @@ The Wi-Fi is only ever used to prepare the card of a new camera. It is never app
 ```bash
 akam config save-global                 # read this camera now into the global config (asks before replacing one)
 akam config save-global --from kitchen    # ... or from another camera (live if it answers, else its saved config)
-akam config show --global               # what the global config holds (passwords: set / not set)
+akam config show --global               # what the global config holds (passwords: set / not set; --reveal shows them)
 akam config apply --global              # compare with this camera, show the differences, ask, then apply
 akam config apply --from kitchen          # copy the settings of camera kitchen to the current camera
 akam config apply --global --only video,picture
@@ -139,7 +148,9 @@ When you set up a new camera and you have saved configs, the assistant asks once
 | `control-port [status \| open \| close]` | the text port 8091 is closed to the network; `open` (asks first, default No) opens it for monitoring tools, `close` shuts it again. Applies when the video service restarts |
 | `api-key [status \| replace]` | the API key of this PC for the camera (made over SSH, once; the assistant asks at the end of an install and at the first settings command). `debug` was removed: nothing on the network writes through 8091 any more |
 | `key [show \| use-shared \| use-new \| use FILE.pub]` | which SSH key opens this camera, and change it over SSH: the shared key `~/.ssh/akam`, a key for this camera only `~/.ssh/akam-<name>`, or any ed25519 key. Assistant only; adds the new key, checks it with a second login, saves it for this camera, then asks (default No) whether to remove the old one ([details](manual/ssh-and-lockdown.md#change-the-key-over-ssh)) |
-| `config [show \| save-global \| save-local \| apply \| edit-global \| forget-secrets]` | the settings of a camera saved on this computer: a global template, a local config per camera, copy from another camera; passwords and Wi-Fi only if you say yes. Assistant only; see [Configs](#configs-global-local-copy) |
+| `config [show \| save-global \| save-local \| apply \| edit-global \| forget-secrets]` | the settings of a camera saved on this computer: a global template, a local config per camera, copy from another camera; chosen passwords and Wi-Fi are kept per camera and shown only by `config show --reveal`. Assistant only; see [Configs](#configs-global-local-copy) |
+| `changes [--setting S] [--source S] [--since D] [--format text\|json\|csv]` | the change log of a camera: who changed which setting and when (assistant, install, SD card, or outside: Home Assistant, the API, the button). Read-only; passwords only ever show as "changed" ([the screens](assistant.md#the-screens-of-the-menu)) |
+| `assistant-settings [show \| set KEY VALUE \| reset KEY]` | the assistant's own settings: `poll` (look for the cameras when the home screen opens), `poll_timeout_ms`, `poll_parallel`, `colors`, `update_check` (daily look for a newer firmware: `ask`, `on`, `off`). Nothing is sent online unless `update_check` is `on` |
 | `talk [SECONDS \| test]`, `say FILE` | speak or play a sound through the camera speaker |
 
 ## Update, change the name, add a video password
@@ -156,7 +167,7 @@ All of this works over the network, with no card, on a camera set up by the assi
 | check or change the speaker volume, play a beep, switch the speaker, talk or the microphone on or off | `akam audio` shows the settings; `akam audio volume 0-100`, `beep`, `on`, `off`, `talk on\|off`, `mic on\|off` (saved on the camera; `mic off` removes the audio track from the stream and needs a reboot) |
 | publish the camera to Home Assistant or another MQTT broker, and take a few commands from it (off by default; the camera connects out, no new port) | `akam mqtt set` (asks the broker, the password is not shown), then `mqtt test`; also `status`, `disable`, `forget` ([MQTT and Home Assistant](mqtt.md)) |
 | give the camera the right time (it has no clock of its own); off by default, no traffic unless you ask | `akam ntp set ntp.example.net` (you name 1 to 3 servers, there is no default one; also `status`, `off`) |
-| turn the picture upside down, swap left and right, or mount the camera on the ceiling (flip and mirror were checked on the 2K; not yet on the 1080p) | `akam picture flip on\|off`, `mirror on\|off`, `ceiling on\|off` (live, saved on the camera) |
+| turn the picture upside down, swap left and right, or mount the camera on the ceiling (flip and mirror were checked on both cameras; ceiling mount not yet) | `akam picture flip on\|off`, `mirror on\|off`, `ceiling on\|off` (live, saved on the camera) |
 | change brightness, contrast, saturation, sharpness, white balance or day/night mode | `akam picture` shows them; `akam picture brightness N` (also `contrast`, `saturation`, `sharpness`, N from -50 to 50; sharpness is -15 by default, 0 is the stock sharpening), `wb conf\|manual` (on the 2K only `conf`: a fixed white balance is refused there), `night auto\|day\|night`, `reset` (the four numbers, `wb` and `night` are saved on the camera and applied at every start; reset sets sharpness back to -15 and denoise to 2; on the 2K brightness, contrast and sharpness (0 to 100, 50 = the camera's own) and the mains frequency are saved on the camera too, written only when you change them; `nr2 N` (0 to 4, spatial noise reduction for a grainy backlit scene, 0 = the camera's own) and `wdr N` (0 to 100, backlight strength, 90 = the camera's own, lower = more contrast against a bright window; on the 1080p below 90 it also flattens the day gamma toe that lifts the dark part of the picture, 0 = flat, not validated on a camera), applied live and saved on both cameras; `denoise N`, N from 0 to 4, is the 1080p 3D noise-reduction level, 2 by default, 0 is the stock tables) |
 | lower the bitrate or frame rate, or change the key frame interval of the video | `akam video` shows them; `akam video bitrate N` (500 to 3000 kbit/s, default 1536), `fps 10\|15\|20\|25` (default 15; higher rates make dim light darker and grainier and start night mode earlier, see [troubleshooting](troubleshooting.md)), `gop N` (key frame every N seconds, 1 to 4, default 2). Saved on the camera and applied when the video service restarts (it offers to restart it for you; the stream stops for a few seconds). Resolution is not available (flip and mirror: `picture`) |
 | make the camera visible to ONVIF apps (NVRs, ONVIF Device Manager); off by default | `akam onvif enable [PORT]` (asks first; needs the video password), `akam onvif status`, `akam onvif disable` ([ONVIF](onvif.md)) |
@@ -218,7 +229,7 @@ saved on the camera ([details](../specs/control-port.md)).
 - **Firmware updates from a card are not signed.** With the `AKAM_MAINTENANCE` flag on the card, the stock
   `tf_update.sh` flashes any `*.bin` it finds, with no signature or hash check; without the flag it never runs
   (checked by `tests/lockdown_test.sh`). There is no network update. Treat the flag as physical access.
-- **Saved configs:** a config holds no password unless you say yes when you save it (default No). Then the video password, the MQTT password and the Wi-Fi are in `global.secrets` / `camera.secrets` in the state folder, a private file in clear text: anyone with access to your account can read it. `akam config forget-secrets` deletes them.
+- **Saved configs and kept passwords:** the video password, the MQTT password and the Wi-Fi you choose are kept per camera in `camera.secrets` (and, if you say yes when saving the global config, in `global.secrets`) in the state folder: a private file in clear text, so anyone with access to your account can read it. They are shown only by `./akam config show --reveal`, never in the log. `./akam config forget-secrets` deletes them.
 - **A backup holds secrets:** the CONFIG partition has your Wi-Fi password and the ONVIF password in clear text.
   The wizard creates the backup folder private to your user (0700, files 0600): keep copies private too and
   never upload them ([details](manual/backup-uart.md#never-publish-the-dump)).

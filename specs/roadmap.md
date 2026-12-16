@@ -10,9 +10,9 @@ Status: this file is a list of gaps, not a promise or a schedule.
 
 | Pri | Gap | Detail |
 |---|---|---|
-| P0 | No published release yet | The release key exists (`tools/release/allowed_signers`, fingerprint in the README), but `get-kit` and the firmware chooser were only tested against a test server that plays the release host |
+| P0 | No published release yet | Releases are built by CI and have no signature key, but `get-kit` and the firmware chooser were only tested against a test server that plays the release host |
 | P1 | Release kit never flashed | A second camera has not been flashed from a release kit (only from development kits) |
-| P1 | Unsigned PC binaries | Windows SmartScreen and macOS Gatekeeper warn; signing hooks are reserved but empty |
+| P1 | Unsigned PC binaries | Windows SmartScreen and macOS Gatekeeper warn (documented workaround in docs/assistant.md); no Authenticode or Developer ID certificate |
 | P2 | Legacy aliases | The `camyn/` SD folder, `CAMYN_MAINTENANCE` and `CAMYN_FLASH_I_KNOW` still work and are marked for removal at the first release, with `tests/upgrade_from_camyn_test.sh` |
 
 ## 2. Safety and recovery

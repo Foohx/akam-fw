@@ -22,7 +22,7 @@ Only one encoder channel exists. The sensor's second and third video devices are
 `/stream1` is the same picture as `/stream0`, on purpose (decision of 2026-11-23: a second encoder channel is not wanted here; the stock
 firmware does create one at 640x360, see section 5.1, so it is possible but costs memory and CPU on a small SoC).
 Resolution is fixed at 1920x1080 (the ISP crop, VI formats and the encoder DMA pool are sized for it). Mirror and flip
-are offered since 2026-11-23 (`image.flip`, `image.mirror`, `image.ceiling`, section 5.7; not yet hardware-validated).
+are offered since 2026-11-23 (`image.flip`, `image.mirror`, `image.ceiling`, section 5.7; flip and mirror checked on a 1080p on 2026-11-24).
 
 ## 2. Encoder
 
@@ -598,6 +598,8 @@ Conclusions:
 * Not made a default: `img.nr2d`, `img.nr2d_bias` (NR1 is empty on these cameras, 5.5.3; not A/B-tested), coring, motion, UVNR strength, sharp bias.
 
 ### 5.7 Flip and mirror (reverse engineering of 2026-11-23, not yet hardware-validated on the 1080p)
+
+Status update, 2026-11-24: flip and mirror were checked live on a 1080p (vertical, horizontal, back to normal, colours fine in daylight); ceiling mount, the day/night switch and the restart are not yet checked. The heading above is kept because other pages link to it.
 
 Settings `image.flip` (vertical), `image.mirror` (horizontal), `image.ceiling` (both): the same names, meaning and 0/1 values as the 2K
 (`src/features/orient/orient_rows.h`). Live, no stream restart. Saved in `/etc/config/akam/orient` (`flip=1`, `mirror=1`), written only when

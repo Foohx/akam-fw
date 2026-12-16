@@ -28,7 +28,7 @@ typedef struct hal_ptz_desc {
     uint32_t pan_min, pan_max;       /* soft range (a motion never leaves it) */
     uint32_t tilt_min, tilt_max;
     uint32_t pan_home, tilt_home;    /* "home" */
-    uint32_t pan_park, tilt_park;    /* "park" = the CLOSED pose (2K: pan home, tilt 80, below the soft range and 80 steps above the bottom stop; a park is the only motion allowed below the soft range) */
+    uint32_t pan_park, tilt_park;    /* "park" = the CLOSED pose (2K: pan home, tilt 50, below the soft range and 50 steps above the bottom stop; a park is the only motion allowed below the soft range) */
     uint32_t pan_step_max, tilt_step_max; /* the stock numbering: driver limits of the calibration sweep */
     uint32_t speed;                  /* speed divisor (one step per `speed` ms), 2..20 */
     uint32_t step;                   /* one button step, in steps */

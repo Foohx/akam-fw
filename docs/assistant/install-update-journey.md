@@ -9,7 +9,7 @@ those flows added (the "What the assistant adds" table). Legend: **exists** = wo
 | Step | Status before | How |
 |---|---|---|
 | Release kit (signed tarball) | exists | `akam get-kit` (HTTPS, SHA256SUMS + SSH signature, safe extraction), `akam releases` |
-| Kit build (maintainer) | exists | `tools/release/make_kit.sh`, `sign_kit.sh`, `verify_kit.sh` |
+| Kit build (maintainer) | exists | `tools/release/make_kit.sh`, `verify_kit.sh` |
 | First install, SD card | exists | `prepare-backup-sd`, `prepare-flash-sd` (guarded device choice, FAT32, hash verify, all three OS) |
 | Backup | exists | `akam backup` (SSH, SHA256SUMS, second read), recognised by the stock APP sha256 |
 | Flash (first install, SSH) | exists | `akam image` + `akam flash` (red box, md5, detached worker) |
@@ -24,7 +24,7 @@ those flows added (the "What the assistant adds" table). Legend: **exists** = wo
 | First install, SD card: the kit | **partial** | `firmware/lsc-rotatable-2k-ak3918av130/image/build_card.sh` (bash, needs a source tree and a build) |
 | First install, SD card: screens | **missing** | the 1080p SD screens are refused on a 2K (`modelGate`) |
 | Backup (mtd0..mtd5) | partial | by hand over SSH (`on-camera.md`); the assistant backup is 1080p only |
-| Card-less image build | exists | `akam appfs-build` (Go port of `build_appfs.sh`, any OS); takes the signed kit tarball (`--kit FILE`) or downloads and verifies it |
+| Card-less image build | exists | `akam appfs-build` (Go port of `build_appfs.sh`, any OS); takes the verified kit tarball (SHA256SUMS) (`--kit FILE`) or downloads and verifies it |
 | Flash, first card-less | exists | `akam appfs-flash --execute` (Go port of `flash_appfs.sh`, every gate, typed confirmation) |
 | Hot update (card-less to card-less) | partial | `appfs-flash --current-image F --hot-preflight` then `--hot`; kit, image, current image and backup dir all passed by hand |
 | Detect model and version | **missing** | no client of the signed control API (`GET /info`) in the assistant |
@@ -49,9 +49,8 @@ those flows added (the "What the assistant adds" table). Legend: **exists** = wo
 | Windows and macOS | exists for all of the above | pure Go, no bash on the user path; `--hot` runs the on-camera helper, uploaded verbatim |
 
 ## Remaining
-
-* The 2K kit is built by `make_release.sh` into the one `SHA256SUMS` of the firmware release (signed and published by
-  `publish.sh` like the 1080p kits). `prepare-2k-sd`, `appfs-build` and `update` without `--kit` download the newest release that
+* The 2K kit is built by CI with the 1080p one (`tools/release/build_kit_2k.sh`, linked against stubs of the vendor libraries) and listed in the
+  `SHA256SUMS` of the firmware release. `prepare-2k-sd`, `appfs-build` and `update` without `--kit` download the newest release that
   carries it; if the releases page has none, use `--kit FILE` or build the kit yourself (`tools/release/make_kit_2k.sh`).
 * `akam backup-2k` backs the 2K up from the assistant (read only, double read, sizes and `SHA256SUMS` checked, recorded for
   `update`); the menu's "Back up / restore" of a 2K offers it too.

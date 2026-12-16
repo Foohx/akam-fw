@@ -2,7 +2,7 @@
 
 **Advanced / manual procedure, and optional.** Most people use the prebuilt kit through `./akam` (see the
 [README](../../README.md#quick-start)): `./akam get-kit` then `./akam image`. Build from source only to audit
-or change the code, or if no kit is available (`./akam build` drives the same steps).
+or change the code, or if no kit is available (`./akam build`, the wizard or the Go program from a checkout, runs the same scripts: `check_host.sh --profile build`, `bootstrap.sh`, `make akamd flash_tool`, `build_dropbear.sh`; 1080p only, Linux).
 
 All build steps run on the PC (Arch Linux x86-64 is the reference host) and never touch the camera.
 Nothing here ships a vendor image: the APP tree comes from **your own** `mtdblock7.bin`
@@ -79,7 +79,10 @@ zig on `PATH` itself): `make help` lists `1080p`, `2k` (needs `CAMERA_LIBC=`), `
 (`akamd`, `flash_tool`, ...) and objects in `build/lsc-indoor-1080p-ak3918/`, the 2K binaries, `BUILDINFO.txt` and objects in
 `build/lsc-rotatable-2k-ak3918av130/` (objects in `poc3/`). `make 2k` (`poc3-dist`) then publishes a copy of the 2K binaries and
 `BUILDINFO.txt` to `dist/rot2k-app/`, the location `build_card.sh`, `build_appfs.sh` and `make_kit_2k.sh` read (it is also where
-`prepare_vendor.sh` puts the vendor libraries).
+`prepare_vendor.sh` puts the vendor libraries). `make 2k-stubs` does the same with no vendor file and no `CAMERA_LIBC`: it links
+against stub libraries (`platforms/anyka-ak3918av130/toolchain/make_stubs.sh`, built from the list of symbol names
+`toolchain/stubs/symbols.txt`), and the stripped `akamd` has the same sha256 (this is what CI builds; `BUILDINFO.txt` says
+`link_stubs=1`). `tools/ci/repro_check_rot2k.sh --stubs` proves it against the golden.
 
 `env.sh` must be sourced in the same shell as `make` (it is also how `make` finds `zig`). The Makefile
 default is `zig cc -target arm-linux-musleabi -mcpu=arm926ej_s` and `make CC=...` still overrides it.

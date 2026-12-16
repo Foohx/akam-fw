@@ -144,7 +144,7 @@ static int setup_channel_attrs(int fd, int is_main)
             perror("VI buf_size (main)"); return -1;
         }
 
-        printf("[ak_rtsp] VI main: mode=SLICE s=3 b=4 crop=1920x1080 fmt=1920x1080 buf=%u\n",
+        printf("[akamd] VI main: mode=SLICE s=3 b=4 crop=1920x1080 fmt=1920x1080 buf=%u\n",
                MAIN_BUF_SIZE);
 
     } else if (fd == g_vid_sub) {
@@ -177,7 +177,7 @@ static int setup_channel_attrs(int fd, int is_main)
             perror("VI buf_size (sub)"); return -1;
         }
 
-        printf("[ak_rtsp] VI sub:  mode=FRAME crop=1920x1080 fmt=%ux%u buf=%u\n",
+        printf("[akamd] VI sub:  mode=FRAME crop=1920x1080 fmt=%ux%u buf=%u\n",
                SUB_WIDTH, SUB_HEIGHT, SUB_BUF_SIZE);
 
     } else {
@@ -210,7 +210,7 @@ static int setup_channel_attrs(int fd, int is_main)
             perror("VI buf_size (TD)"); return -1;
         }
 
-        printf("[ak_rtsp] VI TD:   mode=FRAME crop=1920x1080 fmt=%ux%u buf=%u\n",
+        printf("[akamd] VI TD:   mode=FRAME crop=1920x1080 fmt=%ux%u buf=%u\n",
                TD_WIDTH, TD_HEIGHT, TD_BUF_SIZE);
     }
 
@@ -275,7 +275,7 @@ int vi_grab_sub_frame(const char *path)
         size_t n = fwrite(g_vi_sub_bufs[buf.index], 1, SUB_FRAME_BYTES, f);
         fclose(f);
         if (n == SUB_FRAME_BYTES)
-            printf("[ak_rtsp] grab: %s  (%u bytes, buf[%u])\n",
+            printf("[akamd] grab: %s  (%u bytes, buf[%u])\n",
                    path, SUB_FRAME_BYTES, buf.index);
         else
             fprintf(stderr, "[grab] short write: %zu/%u bytes\n", n, SUB_FRAME_BYTES);
@@ -294,7 +294,7 @@ int vi_grab_sub_frame(const char *path)
 
 int vi_set_channel_attr(void)
 {
-    printf("[ak_rtsp] vi_set_channel_attr: entry (main=%d sub=%d td=%d)\n",
+    printf("[akamd] vi_set_channel_attr: entry (main=%d sub=%d td=%d)\n",
            g_vid_main, g_vid_sub, g_vid_td);
     fflush(stdout);
 
@@ -347,7 +347,7 @@ static int setup_channel_bufs(int fd, int count,
     if (ioctl(fd, VI_IOCTL_REQBUFS, &reqbufs) < 0) {
         perror("VI_IOCTL_REQBUFS"); return -1;
     }
-    printf("[ak_rtsp] VI %s REQBUFS: got %u buffers\n", name, reqbufs.count);
+    printf("[akamd] VI %s REQBUFS: got %u buffers\n", name, reqbufs.count);
 
     for (i = 0; i < count; i++) {
         memset(&buf, 0, sizeof(buf));
@@ -364,7 +364,7 @@ static int setup_channel_bufs(int fd, int count,
         if (bufs[i] == MAP_FAILED) {
             perror("mmap vi buf"); return -1;
         }
-        printf("[ak_rtsp] VI %s buf[%d]: size=%u mmap_off=0x%x virt=%p\n",
+        printf("[akamd] VI %s buf[%d]: size=%u mmap_off=0x%x virt=%p\n",
                name, i, buf.length, buf.m_offset, bufs[i]);
     }
 
@@ -379,7 +379,7 @@ static int setup_channel_bufs(int fd, int count,
             perror("VI_IOCTL_QBUF"); return -1;
         }
     }
-    printf("[ak_rtsp] VI %s buffers queued\n", name);
+    printf("[akamd] VI %s buffers queued\n", name);
 
     return 0;
 }
@@ -412,17 +412,17 @@ int vi_start_capture(void)
     if (ioctl(g_vid_main, VI_IOCTL_STREAMON, &type) < 0) {
         perror("VI_IOCTL_STREAMON (main)"); return -1;
     }
-    printf("[ak_rtsp] VI main STREAMON OK\n");
+    printf("[akamd] VI main STREAMON OK\n");
 
     if (ioctl(g_vid_sub, VI_IOCTL_STREAMON, &type) < 0) {
         perror("VI_IOCTL_STREAMON (sub)"); return -1;
     }
-    printf("[ak_rtsp] VI sub STREAMON OK\n");
+    printf("[akamd] VI sub STREAMON OK\n");
 
     if (ioctl(g_vid_td, VI_IOCTL_STREAMON, &type) < 0) {
         perror("VI_IOCTL_STREAMON (TD)"); return -1;
     }
-    printf("[ak_rtsp] VI TD STREAMON OK (all three channels running, b2i_pp_chn_init fired)\n");
+    printf("[akamd] VI TD STREAMON OK (all three channels running, b2i_pp_chn_init fired)\n");
 
     return 0;
 }

@@ -43,7 +43,7 @@ mode=$(cat "$CAM/mode" 2>/dev/null || echo normal)
 echo "LOG [control] something the port pushes by itself"
 while IFS= read -r line; do
     set -- $line
-    echo "LOG [ak_rtsp] noise before $1"
+    echo "LOG [akamd] noise before $1"
     key=${2:-}
     case $key in
         isp.brightness | isp.contrast | isp.saturation | isp.sharpness | img.wb | night.mode | image.flip | image.mirror | image.ceiling) ;;

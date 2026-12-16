@@ -46,7 +46,8 @@ static volatile int g_chn_off; /* 1: the thread disabled VI chn 16 itself (the t
 
 void a2k_detect_defaults(struct a2k_detect_cfg *c)
 {
-    c->enabled = 1;
+    c->enabled = 0; /* person inference off by default: every feature is off but SSH and RTSP; -D 1 (akam.conf detect=1) turns it on */
+    c->frames = 0;  /* the picture channel is requested by main.c for the scene check, the drift reference and the motion detection */
     c->hz = 5;
     c->threshold = 700;
     c->on_count = 2;
@@ -662,23 +663,72 @@ out:
     return NULL;
 }
 
+/* The picture loop, no NPU: pulls the newest frame of chn 16 at the detection rate and hands its Y plane to the frame callback (scene check, drift
+ * reference, motion), then releases it. No model, no NPU init, no inference, no state file, no boxes. Costs the channel's buffers (320x192 NV12 x depth 2,
+ * 184 KiB) and one memcpy-free pass of the callbacks at hz (default 5). A dead channel ends the loop (logged once) and quiesces the channel. */
+static void *frames_thread(void *arg)
+{
+    int64_t next, last_frame_ok;
+    int64_t period = 1000 / g_cfg.hz;
+    const char *final = "stopped";
+    (void)arg;
+    a2k_log("detect: picture channel only (no person inference), %d Hz", g_cfg.hz);
+    last_frame_ok = next = now_ms();
+    while (!a2k_stop) {
+        struct vi_frame f;
+        int drained = 0;
+        int64_t t0;
+
+        wait_until(next);
+        if (a2k_stop)
+            break;
+        t0 = now_ms();
+        next += period;
+        if (next < t0)
+            next = t0 + period;
+        memset(&f, 0, sizeof f);
+        a2k_set_step("frames ak_vi_get_frame");
+        if (fetch_newest(&f, &drained) != 0) {
+            if (t0 - last_frame_ok > NO_FRAME_GIVEUP_MS) {
+                a2k_log("detect: no frame from chn %d for %d s, picture channel off", A2K_DET_CHN, NO_FRAME_GIVEUP_MS / 1000);
+                final = "failed";
+                break;
+            }
+            next = t0 + 20;
+            continue;
+        }
+        last_frame_ok = t0;
+        if (f.len >= A2K_DET_W * A2K_DET_H * 3 / 2 && g_frame_cb)
+            g_frame_cb((const uint8_t *)(uintptr_t)f.data, A2K_DET_W, A2K_DET_H, A2K_DET_W);
+        ak_vi_release_frame(A2K_DET_CHN, &f);
+    }
+    if (!a2k_stop && strcmp(final, "stopped") != 0)
+        quiesce_chn();
+    return NULL;
+}
+
 int a2k_detect_start(const struct a2k_detect_cfg *c)
 {
     pthread_attr_t at;
     int rc;
 
-    if (g_started || !c->enabled)
+    if (g_started || !(c->enabled || c->frames))
         return 0;
     g_cfg = *c;
     tr_init(&g_relay);
-    if (g_cfg.hz < 1 || g_cfg.hz > 10 || g_cfg.threshold < 500 || g_cfg.threshold > 950 || g_cfg.head_thr < 300 || g_cfg.head_thr > 950 || (g_cfg.close_thr != 0 && (g_cfg.close_thr < 300 || g_cfg.close_thr > 950)) || g_cfg.on_count < 1 ||
+    if (!g_cfg.enabled) {
+        if (g_cfg.hz < 1 || g_cfg.hz > 10) {
+            a2k_log("detect: invalid configuration, picture channel off");
+            return -1;
+        }
+    } else if (g_cfg.hz < 1 || g_cfg.hz > 10 || g_cfg.threshold < 500 || g_cfg.threshold > 950 || g_cfg.head_thr < 300 || g_cfg.head_thr > 950 || (g_cfg.close_thr != 0 && (g_cfg.close_thr < 300 || g_cfg.close_thr > 950)) || g_cfg.on_count < 1 ||
         !a2k_model_path_ok(A2K_DET_MODEL)) {
         a2k_log("detect: invalid configuration, detection off");
         return -1;
     }
     pthread_attr_init(&at);
     pthread_attr_setstacksize(&at, 192 * 1024);
-    rc = pthread_create(&g_th, &at, detect_thread, NULL);
+    rc = pthread_create(&g_th, &at, g_cfg.enabled ? detect_thread : frames_thread, NULL);
     pthread_attr_destroy(&at);
     if (rc) {
         a2k_log("detect: pthread_create = %d, detection off", rc);
@@ -696,3 +746,10 @@ void a2k_detect_stop(void)
     pthread_join(g_th, NULL);
     g_started = 0;
 }
+
+#ifdef A2K_TEST_HOOKS /* host tests only: not in the camera binary */
+int a2k_detect_running(void) { return g_started; }
+int a2k_detect_npu_wanted(void) { return g_started && g_cfg.enabled; }
+#endif
+
+int a2k_detect_frames_needed(const struct a2k_detect_cfg *c, int scene_check, int motion_on) { return c->enabled || scene_check || motion_on ? 1 : 0; }

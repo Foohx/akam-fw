@@ -93,6 +93,7 @@ for L in card flash; do
     run $'ntp.servers=-bad.org\n'; eq "$L: bad ntp name" "$(res)" "refused ntp.servers"
     run $'unknown.key=1\n'; eq "$L: unknown key" "$(res)" "refused unknown.key"
     run $'audio.mic_enable=2\n'; eq "$L: bad bool" "$(res)" "refused audio.mic_enable"
+    run $'detect.enabled=2\n'; eq "$L: bad detect bool" "$(res)" "refused detect.enabled"
     run $'onvif.port=80\n'; eq "$L: onvif port range" "$(res)" "refused onvif.port"
     n=$(find "$T/mnt/sdcard/akam" "$T/config/akam" -type f -o -type l | wc -l)
     eq "$L: nothing was written" "$n" 0
@@ -116,6 +117,10 @@ for L in card flash; do
     eq "$L: onvif_port added" "$(grep -c '^onvif_port=8001$' "$(real akam.conf)")" 1
     eq "$L: no second onvif= line" "$(grep -c '^ *onvif *=' "$(real akam.conf)")" 1
     eq "$L: audio=0 replaces audio=1 # old" "$(grep -c '^audio=0$' "$(real akam.conf)")" 1
+    run $'detect.enabled=1\n'; eq "$L: detect.enabled result ok" "$(res)" "ok"
+    eq "$L: detect=1 added to akam.conf, the rest kept" "$(grep -c '^detect=1$\|^main_kbps=2000$\|^audio=0$' "$(real akam.conf)")" 3
+    run $'detect.enabled=0\n'
+    eq "$L: detect=0 replaces detect=1" "$(grep -c '^detect=0$' "$(real akam.conf)")$(grep -c '^detect=1$' "$(real akam.conf)")" 10
     eq "$L: ntp file" "$(cat "$(real ntp)")" $'server=pool.ntp.org\nserver=time.example.net'
     # password change keeps the user
     run $'rtsp.password=another-long-one\n'

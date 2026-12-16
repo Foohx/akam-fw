@@ -1006,6 +1006,18 @@ static void test_thread(void)
     free(ao);
 }
 
+/* The singleton of the camera: the model says what it starts with. The 1080p passes "speaker off, talk off" (opt-in). */
+static void test_setup_defaults(void)
+{
+    char dir[300], out[160];
+    snprintf(dir, sizeof(dir), "%s/setup", root);
+    mkdir(dir, 0700);
+    audio_out_setup("", dir, 0);
+    audio_out_setup_talk(0);
+    CHECK(audio_out_ctl_get("audio.out_enable", out, sizeof(out)) == 0 && !strcmp(out, "audio.out_enable=0"), "setup: the speaker starts off");
+    CHECK(audio_out_ctl_get("audio.talk_enable", out, sizeof(out)) == 0 && !strcmp(out, "audio.talk_enable=0"), "setup: talk starts off");
+}
+
 int main(void)
 {
     snprintf(root, sizeof(root), "/tmp/ao_test_XXXXXX");
@@ -1024,6 +1036,7 @@ int main(void)
     test_ctl();
     test_talk_support();
     test_thread();
+    test_setup_defaults();
 
     char cmd[300];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", root);

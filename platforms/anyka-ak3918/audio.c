@@ -147,7 +147,7 @@ static void audio_configure_playback(void)
     v = 4;
     AUDIO_IOC_WARN("playback SET_STATE(4)", ioctl(g_audio_playback_fd, AKPCM_IOC_SET_STATE, &v));
 
-    printf("[ak_rtsp] audio: %s configured+started (%dHz/%dch/%dbit)\n",
+    printf("[akamd] audio: %s configured+started (%dHz/%dch/%dbit)\n",
            DEV_PCM_PLAYBACK, AUDIO_SAMPLE_RATE, AUDIO_CHANNELS, AUDIO_BITS);
 }
 
@@ -280,7 +280,7 @@ static int audio_init_capture(void)
     v = 2;
     AUDIO_IOC("SET_PERIODS(2)", ioctl(g_audio_fd, AKPCM_IOC_SET_PERIODS, &v));
 
-    printf("[ak_rtsp] audio: %s opened, capture configured (%dHz/%dch/%dbit, "
+    printf("[akamd] audio: %s opened, capture configured (%dHz/%dch/%dbit, "
            "period=%d samples)\n",
            DEV_PCM_CAPTURE, AUDIO_SAMPLE_RATE, AUDIO_CHANNELS, AUDIO_BITS,
            AUDIO_PERIOD_SAMPLES);
@@ -311,7 +311,7 @@ static void audio_init_playback(void)
         if (g_audio_loopback_fd < 0)
             fprintf(stderr, "audio_init: open %s failed (non-fatal): %s\n",
                     DEV_PCM_LOOPBACK, strerror(errno));
-        printf("[ak_rtsp] audio: playback owned by audio_out, loopback_fd=%d "
+        printf("[akamd] audio: playback owned by audio_out, loopback_fd=%d "
                "(held open, unconfigured)\n", g_audio_loopback_fd);
         return;
     }
@@ -326,7 +326,7 @@ static void audio_init_playback(void)
     if (g_audio_loopback_fd < 0)
         fprintf(stderr, "audio_init: open %s failed (non-fatal): %s\n",
                 DEV_PCM_LOOPBACK, strerror(errno));
-    printf("[ak_rtsp] audio: playback_fd=%d (configured+started) loopback_fd=%d "
+    printf("[akamd] audio: playback_fd=%d (configured+started) loopback_fd=%d "
            "(held open, unconfigured)\n",
            g_audio_playback_fd, g_audio_loopback_fd);
 }
@@ -395,7 +395,7 @@ static void *audio_capture_loop(void *arg)
              * the next frame's timestamp jumps by the gap instead of overlapping the previous audio. */
             int64_t gap_us = rtp_mono_us() - lost_since_us;
             if (gap_us > 0) g_samples_total += (uint64_t)gap_us * AUDIO_SAMPLE_RATE / 1000000;
-            printf("[ak_rtsp] audio: capture recovered after %u failed attempt(s)\n", attempt);
+            printf("[akamd] audio: capture recovered after %u failed attempt(s)\n", attempt);
             g_audio_reopens++;
             if (g_playback_pending) { /* the speaker was waiting for a running capture (start order, see above) */
                 g_playback_pending = 0;
@@ -458,14 +458,14 @@ int audio_start(void)
         /* G07: no microphone at all (privacy, power): capture is not opened, no capture thread, and the SDP
          * has no audio track (rtsp_session.c asks audio_mic_enabled()). The speaker is independent of the capture and
          * runs through audio_out when enabled; the legacy silence stream only existed for the capture's sake. */
-        printf("[ak_rtsp] audio: microphone disabled (audio.mic_enable=0), capture not opened\n");
+        printf("[akamd] audio: microphone disabled (audio.mic_enable=0), capture not opened\n");
         if (audio_out_start() == 0) g_audio_out_active = 1;
         return 0;
     }
 
     int cap_ok = audio_init_capture() == 0;
     if (!cap_ok)
-        printf("[ak_rtsp] audio: capture not available at start, retrying with backoff\n");
+        printf("[akamd] audio: capture not available at start, retrying with backoff\n");
 
     g_ring_write = 0;
     g_ring_read  = 0;

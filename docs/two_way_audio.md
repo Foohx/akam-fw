@@ -11,8 +11,8 @@ there is no extra port. Any client that speaks the standard (go2rtc, Frigate thr
 card, some NVRs) can talk to the camera. The
 design is in [specs/audio.md](../specs/audio.md), step 1.
 
-**The Rotatable 2K** has the same feature, with the same settings (`audio.*`, see [2K API](porting/lsc-rotatable-2k/control-api.md)): the speaker is **off by default** there
-(`akam audio on`, or `audio.out_enable 1` through the options screen or the signed API, turns it on at once), and the backchannel works over TCP only
+**The Rotatable 2K** has the same feature, with the same settings (`audio.*`, see [2K API](porting/lsc-rotatable-2k/control-api.md)). On both cameras the speaker and talk are **off by default**
+(`akam audio on`, or `audio.out_enable 1` through the options screen or the signed API, turns the speaker on at once; `akam audio talk on` allows talk), and the backchannel works over TCP only
 (go2rtc and ffmpeg ask for TCP by default). `akam talk`, `akam say` and `akam audio` work on both cameras. There are no Home Assistant entities for the speaker on the 2K yet.
 
 **Status.** 1080p: `talk` (the speaker) is validated on two cameras (see [testing status](testing-status.md)); `say`, the volume and the beep were not heard on a 1080p yet.
@@ -23,7 +23,7 @@ run on a camera ([checks](hardware-test-checklists.md#2k-speaker-two-way-audio-a
 
 - The **video password** (`akam rtsp-auth set`). The camera **never offers talk without it**: anyone on
   your network could otherwise speak through the camera. There is no "open talk" mode.
-- Audio output on (the default). The setting `audio.out_enable=1`, and `audio.talk_enable=1` (the default).
+- Audio output on (off by default: `akam audio on`, or the options screen). The setting `audio.out_enable=1`, and `audio.talk_enable=1` (off by default on the 1080p, on by default on the 2K: `akam audio talk on`).
 
 ## From this computer
 
@@ -125,7 +125,7 @@ Settings (`akam audio ...` or the options screens, through the signed API; by ha
 
 | Key | Values | Meaning |
 |---|---|---|
-| `audio.talk_enable` | `1` (default), `0` | soft switch of talk (`0`: the camera refuses the backchannel with 551, and ends a talk in progress within a second) |
+| `audio.talk_enable` | `1`, `0` (default `0` on the 1080p, `1` on the 2K once the speaker is on) | soft switch of talk (`0`: the camera refuses the backchannel with 551, and ends a talk in progress within a second) |
 | `audio.talk_duplex` | `half` (default), `full` | `full` never mutes the microphone (use it with headphones elsewhere, or to hear the echo) |
 | `audio.out_volume`, `audio.out_gain`, `audio.out_amp` | see [speaker output](troubleshooting.md#speaker-output-test-the-camera-speaker-by-ear) | volume and amplifier |
 

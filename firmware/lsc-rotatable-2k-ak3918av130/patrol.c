@@ -138,15 +138,20 @@ static int start_locked(const char *name, int64_t now)
 /* ------------------------------------------------------------------ the tick */
 void a2k_patrol_tick(void)
 {
-    int mask = __atomic_exchange_n(&g_cmd_mask, 0, __ATOMIC_SEQ_CST);
+    int mask;
     int64_t now;
-    a2k_ptz_info_t info;
+    a2k_ptz_info_t info, info0;
     const char *blk;
     pthread_mutex_lock(&G.mu);
     if (!G.ready) {
         pthread_mutex_unlock(&G.mu);
         return;
     }
+    /* The command counter is read BEFORE the mask: a manual command accepted after this point is either in the mask (the patrol stops below) or, when it lands after the exchange, makes the
+     * controller refuse this tick's move (move_since): a patrol that had not noticed yet must not move the head again, e.g. out of a park that has just completed. */
+    memset(&info0, 0, sizeof info0);
+    G.ops.info(&info0);
+    mask = __atomic_exchange_n(&g_cmd_mask, 0, __ATOMIC_SEQ_CST);
     now = now_ms();
     if (mask) { /* a manual command: the patrol stops, the idle clock restarts */
         G.last_activity = now;
@@ -196,7 +201,7 @@ void a2k_patrol_tick(void)
             if (info.known && abs(o.pan - (int)info.pan) <= PP_ARRIVE_TOL && abs(o.tilt - (int)info.tilt) <= PP_ARRIVE_TOL) {
                 G.instant = 1; /* already there: no zero-distance move */
             } else {
-                st = G.ops.move(o.pan, o.tilt, o.speed, &t);
+                st = G.ops.move_since ? G.ops.move_since(o.pan, o.tilt, o.speed, &t, info0.cmd_seq) : G.ops.move(o.pan, o.tilt, o.speed, &t);
                 if (st == 0) {
                     G.ticket = t;
                     G.have_ticket = 1;

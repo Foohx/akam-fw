@@ -57,10 +57,10 @@ void venc_reset_stale_channel(void)
 
     uint32_t chn_id = 0;
     int ret = ioctl(fd, VENC_IOCTL_DEACTIVATE, &chn_id);
-    printf("[ak_rtsp] venc_reset_stale: DEACTIVATE ret=%d errno=%d\n", ret, errno);
+    printf("[akamd] venc_reset_stale: DEACTIVATE ret=%d errno=%d\n", ret, errno);
 
     close(fd);
-    printf("[ak_rtsp] venc channel reset done\n");
+    printf("[akamd] venc channel reset done\n");
 }
 
 /* -------------------------------------------------------------------------
@@ -109,14 +109,14 @@ static uint32_t venc_query_ring_pool_size(void)
 
     if (ioctl(g_venc_fd, VENC_IOCTL_QUERY_DMA, buf) < 0) {
         perror("VENC_IOCTL_QUERY_DMA");
-        printf("[ak_rtsp] QUERY_DMA failed; falling back to ENC_RING_SIZE=%u\n", ENC_RING_SIZE);
+        printf("[akamd] QUERY_DMA failed; falling back to ENC_RING_SIZE=%u\n", ENC_RING_SIZE);
         return ENC_RING_SIZE;
     }
 
     uint32_t count = buf[0];
-    printf("[ak_rtsp] QUERY_DMA: %u DMA blocks required\n", count);
+    printf("[akamd] QUERY_DMA: %u DMA blocks required\n", count);
     if (count == 0 || count > 20) {
-        printf("[ak_rtsp] QUERY_DMA: unexpected count %u; falling back to ENC_RING_SIZE\n", count);
+        printf("[akamd] QUERY_DMA: unexpected count %u; falling back to ENC_RING_SIZE\n", count);
         return ENC_RING_SIZE;
     }
 
@@ -124,10 +124,10 @@ static uint32_t venc_query_ring_pool_size(void)
     for (uint32_t i = 0; i < count; i++) {
         uint32_t sz      = buf[1 + i];
         uint32_t aligned = (sz + 31u) & ~31u;
-        printf("[ak_rtsp]   block[%u] = %u bytes (aligned %u)\n", i, sz, aligned);
+        printf("[akamd]   block[%u] = %u bytes (aligned %u)\n", i, sz, aligned);
         pool_size += aligned;
     }
-    printf("[ak_rtsp] QUERY_DMA ring pool size = %u bytes\n", pool_size);
+    printf("[akamd] QUERY_DMA ring pool size = %u bytes\n", pool_size);
     return pool_size;
 }
 
@@ -142,7 +142,7 @@ static uint32_t venc_query_ring_pool_size(void)
  * ------------------------------------------------------------------------- */
 int venc_create_pool(void)
 {
-    printf("[ak_rtsp] sizeof(venc_dma_pool_desc)=%d\n", (int)sizeof(struct venc_dma_pool_desc));
+    printf("[akamd] sizeof(venc_dma_pool_desc)=%d\n", (int)sizeof(struct venc_dma_pool_desc));
 
     uint32_t ring_size = venc_query_ring_pool_size();
 
@@ -187,7 +187,7 @@ int venc_create_pool(void)
         perror("mmap venc");
         return -1;
     }
-    printf("[ak_rtsp] venc DMA virt=%p kv_base=0x%08x phys=0x%08x\n",
+    printf("[akamd] venc DMA virt=%p kv_base=0x%08x phys=0x%08x\n",
            g_venc_virt, g_venc_phys, pool.phys_base2);
     return 0;
 }
@@ -308,7 +308,7 @@ int venc_create_encoder(void)
         req.rc.flag          = 1;   /* bEnableMMA = TRUE */
         req.rc.flag2         = 40;  /* MVVRange_factor = 40 */
     }
-    printf("[ak_rtsp] venc rc sub-struct: %s (AKAM_VENC_RC=stock selects the stock application's)\n",
+    printf("[akamd] venc rc sub-struct: %s (AKAM_VENC_RC=stock selects the stock application's)\n",
            imgq_venc_rc_stock() ? "stock" : "legacy");
 
     /* Same log block format as anyka_ipc's own ht_video_codec.c:749-760
@@ -334,7 +334,7 @@ int venc_create_encoder(void)
     printf("enc_level:%d\n",    req.enc.enc_level);
     printf("============================================\n");
 
-    printf("[ak_rtsp] calling CREATE_ENC...\n");
+    printf("[akamd] calling CREATE_ENC...\n");
     int ret = ioctl(g_chn0_fd, VENC_IOCTL_CREATE_ENC, &req);
 #ifdef DEBUG_IOCTL_DUMP
     {
@@ -349,7 +349,7 @@ int venc_create_encoder(void)
         perror("VENC_IOCTL_CREATE_ENC");
         return -1;
     }
-    printf("[ak_rtsp] CREATE_ENC OK\n");
+    printf("[akamd] CREATE_ENC OK\n");
     return 0;
 }
 
@@ -373,12 +373,12 @@ int venc_bind_vi(void)
     bind.param1        = ENC_HEIGHT;
     bind.encode_mode   = 1;  /* kernel mode */
 
-    printf("[ak_rtsp] calling BIND_VI_CHN...\n");
+    printf("[akamd] calling BIND_VI_CHN...\n");
     if (ioctl(g_chn0_fd, VENC_IOCTL_BIND_VI_CHN, &bind) < 0) {
         perror("VENC_IOCTL_BIND_VI_CHN");
         return -1;
     }
-    printf("[ak_rtsp] BIND_VI_CHN OK\n");
+    printf("[akamd] BIND_VI_CHN OK\n");
     return 0;
 }
 
@@ -389,12 +389,12 @@ int venc_bind_vi(void)
 int venc_activate(void)
 {
     uint32_t chn_id = 0;
-    printf("[ak_rtsp] calling ACTIVATE...\n");
+    printf("[akamd] calling ACTIVATE...\n");
     if (ioctl(g_chn0_fd, VENC_IOCTL_ACTIVATE, &chn_id) < 0) {
         perror("VENC_IOCTL_ACTIVATE");
         return -1;
     }
-    printf("[ak_rtsp] ACTIVATE OK\n");
+    printf("[akamd] ACTIVATE OK\n");
     return 0;
 }
 

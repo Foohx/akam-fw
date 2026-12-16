@@ -152,6 +152,7 @@ typedef struct {
     int known;                  /* pan / tilt are valid */
     uint32_t pan, tilt;
     int64_t motion_end_ms;      /* CLOCK_MONOTONIC ms when the last motion ended (0 = none yet): a frame captured before it shows another pose */
+    unsigned cmd_seq;           /* manual commands accepted so far (filled by a2k_ptz_info): see a2k_ptz_patrol_goto_since */
 } a2k_ptz_info_t;
 
 void a2k_ptz_defaults(a2k_ptz_cfg_t *c);
@@ -205,6 +206,9 @@ int a2k_ptz_goto(int pan, int tilt, int speed);
 /* The patrol's absolute move (the same safe motion layer): accepted only while the controller is idle, never preempts, does not call the hook.
  * 0 queued (*ticket filled), 1 busy (try again), -1 refused (not running, speed or position outside the limits). */
 int a2k_ptz_patrol_goto(int pan, int tilt, int speed, unsigned *ticket);
+/* The same, busy (1) when a manual command was accepted after the patrol read `cmd_seq` (a2k_ptz_info_t.cmd_seq): a patrol that has not noticed yet that a command is stopping it must not move the head
+ * again (it would leave a park that has just completed). */
+int a2k_ptz_patrol_goto_since(int pan, int tilt, int speed, unsigned *ticket, unsigned cmd_seq);
 /* 0 while the move is pending or running; 1 when finished: *rc = HAL_PTZ_OK, ECANCEL (cancelled or replaced), ESTALL, EIO, EREFUSED. */
 int a2k_ptz_patrol_result(unsigned ticket, int *rc);
 void a2k_ptz_patrol_cancel(void); /* cancels the patrol's pending or running move (never another command's) */

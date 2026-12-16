@@ -2,9 +2,9 @@
 
 Where the motion is (an angle from the centre of the picture), where it goes (a heading and 8 directions), in the picture you see. The same shared logic as the
 Rotatable 2K ([`src/features/motion/motion_grid.c`](../../../src/features/motion/motion_grid.c), see [the 2K description](../lsc-rotatable-2k/tracking.md#motion-detection-and-the-motion-aware-search)),
-fed by a small luma plane. **On by default (`motion.enabled` 1, like the 2K) since the camera check of 2026-12-09:
+fed by a small luma plane. **Off by default (`motion.enabled` 0, like the 2K; enabled when the image is prepared or through the API). Checked on a camera on 2026-12-09:
 the TD plane is live in `dqbuf` mode at 5 fps, no false motion over 10 minutes or across flip / mirror, correct positions and angles for a person walking, CPU unchanged. The remaining
-checks are in [the checklist](../../hardware-test-checklists.md#1080p-motion-detection-on-by-default-verified-on-a-camera-2026-12-09-remaining-checks-open); turn it off with `motion.enabled` 0 (saved only when you change it).**
+checks are in [the checklist](../../hardware-test-checklists.md#1080p-motion-detection-off-by-default-verified-on-a-camera-2026-12-09-remaining-checks-open); turn it on or off with `motion.enabled` (saved only when you change it).**
 
 ## Where the picture comes from
 
@@ -75,4 +75,4 @@ Enable the detection (`motion.enabled` 1), move in front of the camera, read the
 4. **The angles and directions** in the four orientations and across a day / night switch.
 5. **Home Assistant** entities and the event.
 
-The default of `motion.enabled` became 1 after the checks 1 and 2 passed on a camera (MOT1080-9); the others stay in the checklist.
+Checks 1 and 2 passed on a camera (MOT1080-9); the others stay in the checklist. The default of `motion.enabled` is 0: the user turns it on when the image is prepared or through the API.

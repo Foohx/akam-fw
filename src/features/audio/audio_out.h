@@ -204,9 +204,12 @@ void ao_ctl_list(audio_out_t *ao, void (*emit)(void *arg, const char *line), voi
 /* 1 = every start writes the crash guard marker (default); 0 = starts write nothing (an existing marker still blocks the start). */
 void audio_out_set_guard_arm(int arm);
 /* Required, before anything else touches the singleton: the playback node ("/dev/pcmC0D0p" on both SoCs, named by the model: shared code names no device), the directory of the audio_out file
- * and of the crash guard, and whether the speaker starts enabled when the file does not say (the 1080p: "/etc/config/akam", 1; the 2K:
+ * and of the crash guard, and whether the speaker starts enabled when the file does not say (the 1080p: "/etc/config/akam", 0 since 0.1, opt-in; the 2K:
  * "/config/akam", 0, opt-in until it has run on a camera). The strings must stay valid for the process. */
 void audio_out_setup(const char *dev_path, const char *conf_dir, int default_enabled);
+/* Optional, with audio_out_setup(), before anything else touches the singleton: whether the talk (RTSP backchannel) switch starts on when the file does not say (default 1; the 1080p
+ * passes 0: every feature is off but SSH and RTSP, the speaker and talk are opt-in). */
+void audio_out_setup_talk(int default_talk);
 /* 1 once the playback thread owns the device (audio_out_start succeeded and audio_out_stop did not run since). */
 int  audio_out_running(void);
 /* Called by audio.c after capture runs. Loads the config, honours the crash

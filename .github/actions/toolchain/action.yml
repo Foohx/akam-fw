@@ -20,6 +20,7 @@ runs:
         path: |
           tools/.toolchain
           !tools/.toolchain/go/cache
+          !tools/.toolchain/armv5-eabi--uclibc--stable-2018.11-1*
           tools/.cache
           third_party/smolrtsp
         key: toolchain-${{ runner.os }}-${{ hashFiles('tools/build/deps.lock', 'tools/build/bootstrap.sh', 'tools/assistant/go.sum') }}
@@ -32,6 +33,7 @@ runs:
         path: |
           tools/.toolchain
           !tools/.toolchain/go/cache
+          !tools/.toolchain/armv5-eabi--uclibc--stable-2018.11-1*
           tools/.cache
           third_party/smolrtsp
         key: toolchain-${{ runner.os }}-${{ hashFiles('tools/build/deps.lock', 'tools/build/bootstrap.sh', 'tools/assistant/go.sum') }}
