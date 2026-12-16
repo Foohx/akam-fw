@@ -250,6 +250,9 @@ func (c *Client) Run(ctx context.Context, cmd string, stdin io.Reader) (Result, 
 		return Result{Stdout: out.bytes(), Stderr: errb.bytes()}, ctx.Err()
 	case err := <-done:
 		res := Result{Stdout: out.bytes(), Stderr: errb.bytes()}
+		if out.truncated() {
+			return res, ErrStdoutTruncated
+		}
 		if err != nil {
 			var ee *gossh.ExitError
 			if errors.As(err, &ee) {
@@ -339,18 +342,29 @@ type writerFunc func([]byte) (int, error)
 
 func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
 
-// Limits of what Run keeps of a command's output (the helpers print a few lines).
+// Limits of what Run keeps of a command's output. Stdout also carries partition dumps (the 2K appfs is 4.6 MiB, the
+// 1080p APP 5 MiB): a larger output is an error (ErrStdoutTruncated), never a silently shortened answer.
 const (
-	maxRunStdout = 1 << 20
+	maxRunStdout = 8 << 20
 	maxRunStderr = 64 << 10
 )
 
 // limitBuf keeps the first max bytes written to it (4 KiB when max is 0) and drops the rest; the
 // writer always reports success, so the command is not stopped.
 type limitBuf struct {
-	mu  sync.Mutex
-	b   []byte
-	max int
+	mu   sync.Mutex
+	b    []byte
+	max  int
+	over bool // bytes were dropped
+}
+
+// ErrStdoutTruncated: the command printed more than Run keeps; the partial output must not be used as a whole.
+var ErrStdoutTruncated = errors.New("the camera's answer was larger than the limit and was cut: not used")
+
+func (l *limitBuf) truncated() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.over
 }
 
 // bytes returns a copy of what was kept so far (safe while the session still writes).
@@ -372,6 +386,11 @@ func (l *limitBuf) Write(p []byte) (int, error) {
 			room = len(p)
 		}
 		l.b = append(l.b, p[:room]...)
+		if room < len(p) {
+			l.over = true
+		}
+	} else if len(p) > 0 {
+		l.over = true
 	}
 	return len(p), nil
 }
