@@ -97,8 +97,17 @@ in_list() { # needle, list file
 }
 
 # ---------------------------------------------------------------- 1. shellcheck
+# the same shellcheck as the CI (pinned 0.11.0, see .github/actions/toolchain): a newer system one reports other findings
+SC_PINNED=$REPO/tools/.cache/shellcheck/shellcheck-v0.11.0
+if [ -x "$SC_PINNED/shellcheck" ]; then
+    PATH=$SC_PINNED:$PATH
+fi
 if want lint; then
     host_say bold "== shellcheck"
+    case "$(shellcheck --version 2>/dev/null | sed -n 2p)" in
+        *0.11.0) ;;
+        *) host_say yellow "note: shellcheck is not the CI's 0.11.0 ($(shellcheck --version 2>/dev/null | sed -n 2p)); put it in $SC_PINNED for identical findings" ;;
+    esac
     if ! host_have shellcheck; then
         note_fail "shellcheck not installed: $(host_pkg_install_hint shellcheck)"
     else

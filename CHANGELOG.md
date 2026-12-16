@@ -11,6 +11,35 @@ are the hand-written description of everything that came before (what 0.1.0 cont
 headings start with `[` so that release-please inserts its entries above them: keep that form. The development history before
 the first release is in the git log.
 
+## [0.1.0](https://github.com/Foohx/akam-fw/compare/firmware-v0.1.0...firmware-v0.1.0) (2026-12-16)
+
+
+### Features
+
+* **1080p:** motion detection, opt-in ([84f07d8](https://github.com/Foohx/akam-fw/commit/84f07d8aaaf9f65c6777a58be453ef4ce0324d90))
+* **1080p:** picture flip/mirror/ceiling, WDR, noise reduction and sharpness settings, encoder minqp/maxqp ([84f07d8](https://github.com/Foohx/akam-fw/commit/84f07d8aaaf9f65c6777a58be453ef4ce0324d90))
+* **1080p:** speaker and two-way audio off by default ([84f07d8](https://github.com/Foohx/akam-fw/commit/84f07d8aaaf9f65c6777a58be453ef4ce0324d90))
+* **2k:** Akam firmware for the LSC Rotatable 2K, card-less from the internal flash, RTSP on 554 (two streams) ([84f07d8](https://github.com/Foohx/akam-fw/commit/84f07d8aaaf9f65c6777a58be453ef4ce0324d90))
+* **2k:** configurable hostname, Wi-Fi band and country with a dead-man revert ([84f07d8](https://github.com/Foohx/akam-fw/commit/84f07d8aaaf9f65c6777a58be453ef4ce0324d90))
+* **2k:** day/night, picture flip/mirror/ceiling, ISP settings (WDR, noise reduction, saturation, white balance) ([84f07d8](https://github.com/Foohx/akam-fw/commit/84f07d8aaaf9f65c6777a58be453ef4ce0324d90))
+* **2k:** local signed control API on port 8092 ([84f07d8](https://github.com/Foohx/akam-fw/commit/84f07d8aaaf9f65c6777a58be453ef4ce0324d90))
+* **2k:** motion detection with direction, opt-in ([84f07d8](https://github.com/Foohx/akam-fw/commit/84f07d8aaaf9f65c6777a58be453ef4ce0324d90))
+* **2k:** MQTT with Home Assistant discovery, ONVIF, stream password, NTP, microphone and speaker, all opt-in ([84f07d8](https://github.com/Foohx/akam-fw/commit/84f07d8aaaf9f65c6777a58be453ef4ce0324d90))
+* **2k:** person detection (NPU) and person tracking, opt-in ([84f07d8](https://github.com/Foohx/akam-fw/commit/84f07d8aaaf9f65c6777a58be453ef4ce0324d90))
+* **2k:** programmable patrol, front button and status LED ([84f07d8](https://github.com/Foohx/akam-fw/commit/84f07d8aaaf9f65c6777a58be453ef4ce0324d90))
+* **2k:** PTZ with soft limits, park/home, saved position, boot scene proof instead of a calibration on every boot ([84f07d8](https://github.com/Foohx/akam-fw/commit/84f07d8aaaf9f65c6777a58be453ef4ce0324d90))
+* **audio:** microphone off by default on both cameras ([84f07d8](https://github.com/Foohx/akam-fw/commit/84f07d8aaaf9f65c6777a58be453ef4ce0324d90))
+* LSC Rotatable 2K firmware, opt-in features off by default, release pipeline for 0.1.0 ([84f07d8](https://github.com/Foohx/akam-fw/commit/84f07d8aaaf9f65c6777a58be453ef4ce0324d90))
+* **release:** release-please versions for the firmware and the assistant, kits with SHA256SUMS and provenance attestation ([84f07d8](https://github.com/Foohx/akam-fw/commit/84f07d8aaaf9f65c6777a58be453ef4ce0324d90))
+
+
+### Bug Fixes
+
+* **1080p:** status LED blip overrides, motion plane read ([84f07d8](https://github.com/Foohx/akam-fw/commit/84f07d8aaaf9f65c6777a58be453ef4ce0324d90))
+* **2k:** bounded RTSP latency, frame ring caps, settings saved and replayed after day/night switches ([84f07d8](https://github.com/Foohx/akam-fw/commit/84f07d8aaaf9f65c6777a58be453ef4ce0324d90))
+* **ci:** release-please token and permissions, persist-credentials off on checkouts ([84f07d8](https://github.com/Foohx/akam-fw/commit/84f07d8aaaf9f65c6777a58be453ef4ce0324d90))
+* **ci:** zig found by repro_check, assistant archive budget 8 MiB, rot2k-tests 60 min, kit test hash change ([624ccd9](https://github.com/Foohx/akam-fw/commit/624ccd9f04d2d3d2e9b4750b1a51b0a231e7f323))
+
 ## [Before 0.1.0, firmware] - hand-written description of the first release
 
 First public release of the Akam camera firmware, with a kit for each of two models, both Anyka AK3918AV130:

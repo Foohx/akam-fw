@@ -291,6 +291,37 @@ check "stage: a stale /tmp copy is detected and replaced" bash -c "[ $rc -eq 0 ]
 hh stage >"$out" 2>&1
 check "stage: an md5-equal copy is reused" has "$out" "reused .* (md5 equal)"
 
+# ---- two dropbears: the listener and a per-connection session child that sorts first (hardware: 28641 vs 452) -----------------
+rm -rf "$PROC" "$HD"; mkdir -p "$PROC" "$HD"
+addp 452 /appfs/akam/dropbearmulti /mnt/sdcard/akam/dropbearmulti dropbear -r /config/akam/key -p 22 -P /tmp/dropbear.pid -T 3
+printf '452 (dropbear) S 1 452 452 0 -1 0\n' >"$PROC/452/stat"
+addp 28641 /appfs/akam/dropbearmulti /mnt/sdcard/akam/dropbearmulti dropbear -r /config/akam/key -p 22 -P /tmp/dropbear.pid -T 3 -2 7
+printf '28641 (dropbear) S 452 452 452 0 -1 0\n' >"$PROC/28641/stat"
+# a session child without the -2 marker is still recognised by its parent; one that exited mid-scan has no cmdline
+addp 30000 /appfs/akam/dropbearmulti /mnt/sdcard/akam/dropbearmulti dropbear -r /config/akam/key -p 22 -P /tmp/dropbear.pid -T 3
+printf '30000 (dropbear) S 452 452 452 0 -1 0\n' >"$PROC/30000/stat"
+mkdir -p "$PROC/31000"
+ln -sfn /appfs/akam/dropbearmulti "$PROC/31000/exe"
+echo "00400000-00500000 r-xp 0 0 0 /appfs/akam/dropbearmulti" >"$PROC/31000/maps"
+hh capture >"$out" 2>&1
+check "dropbear capture: the listener is captured" test -s "$HD/cap.dropbear.452.argv"
+check "dropbear capture: the session child (-2) is not" test ! -e "$HD/cap.dropbear.28641.argv"
+check "dropbear capture: a child recognised by its parent is not" test ! -e "$HD/cap.dropbear.30000.argv"
+check "dropbear capture: a vanished process leaves no capture" bash -c "ls '$HD' | grep -q cap.dropbear.31000 && exit 1; exit 0"
+check "dropbear capture: no /proc error noise" hasnt "$out" "can't open"
+rc=0
+hh hasdb >"$out" 2>&1 || rc=$?
+check "dropbear capture: hasdb is true" test "$rc" -eq 0
+# shellcheck disable=SC2016  # the fake dropbear script is literal
+printf '#!/bin/sh\npf=""\nwhile [ $# -gt 0 ]; do [ "$1" != -P ] || pf=$2; shift; done\nsleep 60 >/dev/null 2>&1 &\necho $! >"$pf"\necho $! >>"%s/dbfake.pids"\n' "$HD" >"$HD/dropbearmulti"
+chmod +x "$HD/dropbearmulti"
+rc=0
+hh dbstart 2222 >"$out" 2>&1 || rc=$?
+check "dropbear capture: dbstart uses the listener's command line" bash -c "[ $rc -eq 0 ] && grep -q 'dropbear from /tmp on port 2222' '$out'"
+check "dropbear capture: no 'no captured command line'" hasnt "$out" "no captured command line"
+hh dbkill 2222 >/dev/null 2>&1 || true
+kill "$(cat "$HD/dbfake.pids" 2>/dev/null)" 2>/dev/null || true
+
 # ---- restore: port-22 listener by pid file, frees /tmp/akam_flash ---------------------------------------------------------
 rm -rf "$PROC" "$HD"; mkdir -p "$PROC" "$HD"
 printf '#!/bin/sh\necho $$ >>"%s/fb.pids"\nexec sleep 60\n' "$HD" >"$HD/busybox"

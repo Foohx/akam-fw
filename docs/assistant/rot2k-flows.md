@@ -106,15 +106,24 @@ Same on Linux, macOS and Windows, no bash. The journey and the status of each st
   write-only `rtsp.password`, `ntp.servers`, `audio.mic_enable`): `mqtt`, `onvif`, `rtsp-auth`, `ntp` and `audio` use them, and the
   secrets are never read back. The commands are host-tested only (a fake signed API); the API rows they use were checked on the camera
   on 2026-11-23 (settings written with a curl helper). See [using the 2K](../porting/lsc-rotatable-2k/using-the-2k.md#5-the-signed-api-port-8092).
-* `akam update` on a 2K is one flow (the 1080p flow stays what it was):
+* `akam update` on a 2K is one flow (the 1080p flow stays what it was). It has five steps, numbered the same way in a dry run
+  and in a real run: 1 check (the camera, the kit, the image), 2 rehearsal, 3 write, 4 power-cycle, 5 verify. The first thing it
+  does is one SSH connection, so the host-key question and the key passphrase come before anything happens on the camera. Every
+  yes/no answer is written in the transcript ("Answer: Yes" or "Answer: No").
   1. detect: model and Akam version from the signed control API `GET /info` (`--api-key-file FILE`, or `api_key` in the camera's
-     state folder, or `AKAM_KEY_ID` + `AKAM_KEY_SECRET`); no key or a closed API only means "not read";
+     state folder, or `AKAM_KEY_ID` + `AKAM_KEY_SECRET`); no key or a closed API means "not read": the update then lists the checks it skips (the model check, the downgrade check against
+     the camera's version, the version after the reboot) and asks "Continue without them?" (default No); the last step says
+     "not checked: no API key";
   2. artifact: the kit of the newest release (or `--version`, `--kit`), verified; the image is built from **your** backup
      (`--backup-dir`, kept in the state for next time); the image on the camera is the one recorded at the last update (or
      `--current-image FILE` the first time on a camera flashed by the scripts);
   3. what changes: versions, both image hashes, the list of files that differ (`/akam/common.sh changed ...`);
-  4. preflight: the hot rehearsal (H1 to H3, stops nothing for good, writes no flash) after its own yes/no;
-  5. confirmation: the recovery question (UART or CH341A at hand, verified backup), then the typed `<12 hex of the sha256> mtd3`;
+  4. preflight: the hot rehearsal (H1 to H3, stops the app for about a minute, the camera restores it by itself within 120 s,
+     writes no flash) after its own yes/no only; it says "REHEARSAL (live on the camera, writes no flash)";
+  5. confirmation, asked once and only before the write: the risk question ("Write over SSH anyway, accepting this risk?": no
+     safety net DURING the 1-2 minute write, a power cut then needs a UART or a CH341A programmer; a UART is not required), then
+     the typed `<12 hex of the sha256> mtd3`. A No prints "Not written: the risk of the write was not accepted" and nothing is
+     written;
   6. the write by `appfs.Flash` (all the gates of `flash_appfs.sh`: fresh dump equal to the current image byte for byte, card-less
      proof, process census, memory budget, detached worker with its own rollback, read-back compared before any reboot);
   7. you power-cycle the camera (this program never reboots it); it waits, reads `mtd3` back, compares it to the image and
@@ -130,6 +139,9 @@ Same on Linux, macOS and Windows, no bash. The journey and the status of each st
   differs, is refused. A development kit (`kit_grade=test`) is accepted only as a local folder
   with `--kit DIR --allow-dir`, with a warning. `appfs-flash --execute` records the image it wrote (after its verified
   read-back) so that the first `update` has a current image.
+  In a dry run the kit given with `--kit FILE` is really verified (read only: SHA256SUMS, manifest, layout, model); a kit that
+  would be downloaded is worded "not done in a dry run". `--builder tools` is refused with the 1080p `update` (build with
+  `./akam step image` from a source checkout, then `akam update --image FILE`).
   `--rollback` flashes the previous image with exactly the same steps. `--card` updates from an SD-card boot instead of card-less
   (a dry run replaces the rehearsal), `--force` allows a downgrade, `--yes` answers the rehearsal question and the typed question
   (never the recovery question: that needs `--recovery-at-hand` as well), and a terminal is always required: **no flag writes
