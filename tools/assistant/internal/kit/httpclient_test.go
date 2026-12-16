@@ -272,11 +272,16 @@ func TestClientTimeout(t *testing.T) {
 	// The handler stalls until the client gives up (its context ends) or the test ends; no wall-clock bound is
 	// asserted, the deadline is what must end the request, and a hang is caught by the go test timeout.
 	done := make(chan struct{})
+	// The handler takes the connection over and never answers: if it only returned when its request context ends, a
+	// server that saw the connection close early (a loaded runner) would still write an empty 200 to a client that
+	// has not given up yet, and the test would not be about the deadline any more.
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case <-r.Context().Done():
-		case <-done:
+		conn, _, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			return
 		}
+		defer conn.Close()
+		<-done
 	}))
 	defer srv.Close()
 	defer close(done)

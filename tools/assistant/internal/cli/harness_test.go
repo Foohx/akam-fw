@@ -88,12 +88,47 @@ func (f *fakeCapture) Convert(_ context.Context, _ string) (io.ReadCloser, error
 
 var _ audio.Capturer = (*fakeCapture)(nil)
 
-func freeClosedPort(t *testing.T) string {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+// issuedClosed holds every port freeClosedPort handed out in this process. A closed port is free for the kernel to give
+// out again, and on a busy runner it does: a later listen (or freeClosedPort) got the very same number, so a port a test
+// meant to be closed (ONVIF) was open because another one (telnet) had been opened on it. Both helpers skip these numbers.
+var (
+	issuedMu     sync.Mutex
+	issuedClosed = map[int]bool{}
+)
+
+// listenFresh opens a loopback listener on a port freeClosedPort has not issued (colliding ones are held until it is found,
+// so the kernel cannot hand them out again).
+func listenFresh(t *testing.T) net.Listener {
+	t.Helper()
+	var held []net.Listener
+	defer func() {
+		for _, h := range held {
+			h.Close()
+		}
+	}()
+	for range 200 {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		issuedMu.Lock()
+		dup := issuedClosed[ln.Addr().(*net.TCPAddr).Port]
+		issuedMu.Unlock()
+		if !dup {
+			return ln
+		}
+		held = append(held, ln)
 	}
+	t.Fatal("no loopback port that was not already issued as closed")
+	return nil
+}
+
+func freeClosedPort(t *testing.T) string {
+	ln := listenFresh(t)
 	p := ln.Addr().(*net.TCPAddr).Port
+	issuedMu.Lock()
+	issuedClosed[p] = true
+	issuedMu.Unlock()
 	ln.Close()
 	return itoa(p)
 }
@@ -341,10 +376,7 @@ func hashOf(p string) (string, error) {
 // listen opens a loopback TCP port that accepts and drops connections, until the test ends.
 func listen(t *testing.T) int {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
+	ln := listenFresh(t)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
