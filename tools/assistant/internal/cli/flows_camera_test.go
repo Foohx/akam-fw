@@ -50,6 +50,7 @@ func (e *env) rememberCamera(name, ip string) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		e.t.Fatal(err)
 	}
+	e.copyAPIKey(dir)
 	st := "camera_ip=" + ip + "\ncamera_kind=akam\ncamera_fw=b30-old\ncamera_host=" + name + "\ncamera_seen=2026-11-01T10:00:00Z\n"
 	if err := os.WriteFile(filepath.Join(dir, "state"), []byte(st), 0o600); err != nil {
 		e.t.Fatal(err)
@@ -76,6 +77,7 @@ func TestChooserSameCameraNewAddress(t *testing.T) {
 	}{{"yes", "y\n", true}, {"default no", "\n", false}} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv(t)
+			e.openCtlPort() // the firmware version and name come from the text port: open here (an older image, or the LAN opt-in)
 			e.rememberCamera("salon", "192.0.2.21")
 			e.fakeLAN("192.0.2.99")
 			// home: 5 = find cameras; chooser: 1 row (the moved camera is found, so the scan row comes first), 3 = scan
@@ -148,13 +150,18 @@ func TestChooserScanDefaultsToNo(t *testing.T) {
 // A camera that is not remembered is named (validated) and chosen; the text it sends is cleaned.
 func TestChooserNewCameraIsNamed(t *testing.T) {
 	e := newEnv(t)
+	e.openCtlPort() // the host name comes from the text port: open here (an older image, or the LAN opt-in)
 	e.cam.SetCtl("sys.hostname", "evil\x1b[2Jcam")
 	e.fakeLAN("192.0.2.57")
 	// find (5) > type an address (4 with no rows: after the 4 fixed actions, index 4) ; bad name, then salon
-	r := e.noIP("5\n4\n192.0.2.57\n1\nBad Name\nsalon\n10\n", "--camera", "first")
+	r := e.noIP("5\n4\n192.0.2.57\n1\nBad Name\nsalon\n1\n10\n", "--camera", "first")
 	expectRC(t, r, 0)
 	contains(t, r.out, "(evilcam)", "'Bad Name' is not valid", "Camera: salon at 192.0.2.57.")
 	notContains(t, r.out, "\x1b")
+	contains(t, r.out, "What type of camera is it?", "LSC Smart Rotatable Camera 2K")
+	if e.readStateOf("salon", "camera_model") != "lsc-indoor-1080p-ak3918" {
+		t.Errorf("type not stored: %q", e.readStateOf("salon", "camera_model"))
+	}
 	if e.readStateOf("salon", "camera_kind") != "akam" || e.readStateOf("salon", "camera_ip") != "192.0.2.57" {
 		t.Errorf("state: kind=%q ip=%q", e.readStateOf("salon", "camera_kind"), e.readStateOf("salon", "camera_ip"))
 	}

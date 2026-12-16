@@ -34,7 +34,7 @@ type stagedKit struct {
 	format     string
 	version    string
 	model      string // the camera model the kit is built for (MANIFEST model=)
-	unsigned   bool
+	dirOK      bool   // the kit is a folder the user accepted (--allow-dir)
 	undo       func() // puts back what building the image changed in the state (a refused or failed choice)
 }
 
@@ -47,23 +47,23 @@ var errRehearsal = errors.New("a rehearsal never installs a kit")
 
 // kitInUse is the kit file or folder and its trust as the code that reads the kit must see them: the staged
 // kit while one is waiting to be installed, else the recorded one.
-func (a *App) kitInUse() (path string, unsigned bool) {
+func (a *App) kitInUse() (path string, dirOK bool) {
 	if s := a.staged; s != nil {
 		if s.stagedPath != "" {
-			return s.stagedPath, s.unsigned
+			return s.stagedPath, s.dirOK
 		}
-		return s.path, s.unsigned
+		return s.path, s.dirOK
 	}
-	return a.St.Get("kit_path"), a.St.Get("kit_unsigned_ok") == "1"
+	return a.St.Get("kit_path"), a.St.Get("kit_dir_ok") == "1"
 }
 
 // kitFacts is what the kit of the camera is: the staged one while it waits to be installed (so the record of a
 // write describes the kit that went with it), else the recorded one.
-func (a *App) kitFacts() (version, path string, unsigned, kitMode bool) {
+func (a *App) kitFacts() (version, path string, dirOK, kitMode bool) {
 	if s := a.staged; s != nil {
-		return s.version, s.path, s.unsigned, true
+		return s.version, s.path, s.dirOK, true
 	}
-	return a.St.Get("kit_version"), a.St.Get("kit_path"), a.St.Get("kit_unsigned_ok") == "1", a.St.Get("mode") == "kit"
+	return a.St.Get("kit_version"), a.St.Get("kit_path"), a.St.Get("kit_dir_ok") == "1", a.St.Get("mode") == "kit"
 }
 
 // discardKit throws a staged kit away (never touches the installed one) and undoes what an image build did.
@@ -186,7 +186,7 @@ func (a *App) commitKit(s *stagedKit) error {
 		}
 	}
 	if err := a.St.SetMany([][2]string{{"mode", "kit"}, {"kit_path", s.path}, {"kit_sha", s.sha}, {"kit_format", s.format},
-		{"kit_unsigned_ok", map[bool]string{true: "1", false: "0"}[s.unsigned]}, {"kit_version", s.version}, {"kit_model", s.model},
+		{"kit_dir_ok", map[bool]string{true: "1", false: "0"}[s.dirOK]}, {"kit_version", s.version}, {"kit_model", s.model},
 		{"step_get_kit_done", time.Now().UTC().Format("2006-01-02T15:04:05Z")}}); err != nil {
 		if restoreDL != nil {
 			restoreDL()
@@ -211,8 +211,7 @@ func (a *App) commitKit(s *stagedKit) error {
 }
 
 // moveDownloads puts the staged downloads in place of the recorded ones, all or nothing: the recorded files are
-// set aside first and come back if anything fails. A signature that the new release does not have removes the
-// old one. It returns the function that undoes it.
+// set aside first and come back if anything fails. It returns the function that undoes it.
 func (a *App) moveDownloads(s *stagedKit) (restore, finish func(), err error) {
 	if a.UI.Dry() {
 		return nil, nil, errRehearsal
@@ -220,7 +219,7 @@ func (a *App) moveDownloads(s *stagedKit) (restore, finish func(), err error) {
 	if err := os.MkdirAll(s.finalDL, 0o700); err != nil {
 		return nil, nil, err
 	}
-	names := []string{"SHA256SUMS", "SHA256SUMS.sig", filepath.Base(s.path)}
+	names := []string{"SHA256SUMS", filepath.Base(s.path)}
 	var aside, placed []string
 	restore = func() {
 		for _, n := range placed {
@@ -242,9 +241,6 @@ func (a *App) moveDownloads(s *stagedKit) (restore, finish func(), err error) {
 	for _, n := range names {
 		src := filepath.Join(s.staging, n)
 		if _, err := os.Stat(src); err != nil {
-			if n == "SHA256SUMS.sig" {
-				continue // this release has no signature file: the old one is not kept
-			}
 			restore()
 			return nil, nil, err
 		}

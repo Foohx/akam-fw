@@ -35,6 +35,6 @@ Camera: salon  192.0.2.21
 
 
 
-  Why: the prebuilt kit means no compiling. Risk: none (download + signature check).
+  Why: the prebuilt kit means no compiling. Risk: none (download + checksum check).
 
   up/down move   Enter run   ? help   q quit

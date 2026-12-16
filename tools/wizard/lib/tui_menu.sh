@@ -99,7 +99,7 @@ tui_menu_kit() {
     v=$(state_get kit_version)
     p=$(state_get kit_path)
     if [ -z "$p" ]; then printf 'not downloaded yet\n'; return 0; fi
-    printf 'akam %s%s\n' "${v:-?}" "$([ "$(state_get kit_unsigned_ok)" = 1 ] && echo ' (unsigned)')"
+    printf 'akam %s%s\n' "${v:-?}" "$([ "$(state_get kit_dir_ok)" = 1 ] && echo ' (kit folder)')"
 }
 
 tui_menu_image() {

@@ -34,18 +34,16 @@ exit "${STUB_CH_RC:-0}"
 EOF
 cat >"$STUBS/verify_kit.sh" <<'EOF'
 #!/usr/bin/env bash
-# stub: --extract-to DIR KIT ; STUB_VK_RC=3 means unsigned unless --allow-unsigned is given
-ext=""; unsigned=0
+# stub: --extract-to DIR KIT ; STUB_VK_RC=1 means the verification failed
+ext=""
 while [ $# -gt 1 ]; do
     case $1 in
         --extract-to) ext=$2; shift ;;
-        --allow-unsigned) unsigned=1 ;;
         --expect-model) echo "stub verify_kit expect-model=$2" >>"$STUB_LOG"; shift ;;
     esac
     shift
 done
-echo "stub verify_kit allow_unsigned=$unsigned" >>"$STUB_LOG"
-if [ "${STUB_VK_RC:-0}" = 3 ] && [ "$unsigned" = 0 ]; then exit 3; fi
+echo "stub verify_kit called" >>"$STUB_LOG"
 [ "${STUB_VK_RC:-0}" = 1 ] && exit 1
 mkdir -p "$ext/bin"
 echo "flash_tool test binary" >"$ext/bin/flash_tool"
@@ -246,17 +244,10 @@ a doctor >/dev/null 2>&1
 a get-kit --kit "$KIT" >"$T/g.out" 2>&1
 check "get-kit with a local kit succeeds" test $? -eq 0
 check "kit sha is recorded" test "$(state_get kit_sha)" = "$(sha256sum "$KIT" | cut -d' ' -f1)"
-a get-kit --kit "$KIT" --allow-unsigned >/dev/null 2>&1
+a get-kit --kit "$KIT" >/dev/null 2>&1
 check "get-kit twice is fine" test $? -eq 0
 STUB_VK_RC=1 a get-kit --kit "$KIT" >"$T/g1.out" 2>&1
 check "failed verification stops get-kit" test $? -ne 0
-new_state
-a doctor >/dev/null 2>&1
-STUB_VK_RC=3 a get-kit --kit "$KIT" >"$T/g3.out" 2>&1
-check "unsigned kit without a terminal is refused" test $? -ne 0
-check "unsigned kit leaves no state" test -z "$(state_get step_get_kit_done)"
-STUB_VK_RC=3 at "y" get-kit --kit "$KIT" >"$T/g4.out" 2>&1
-check "unsigned kit accepted after an explicit yes (red box)" test $? -eq 0
 new_state
 a doctor >/dev/null 2>&1
 STUB_KIT_FORMAT=9 a get-kit --kit "$KIT" >"$T/g5.out" 2>&1
@@ -264,6 +255,15 @@ check "unsupported kit_format is refused" test $? -ne 0
 check "kit_format refusal explains itself" has "$T/g5.out" "does not support"
 a get-kit >"$T/g6.out" 2>&1
 check "development checkout cannot download without --version" has "$T/g6.out" "--version"
+
+# a decloud-overlay model (rotatable 2K) never gets a kit: refused before any download, with or without --kit
+ROT=lsc-rotatable-2k-ak3918av130
+a get-kit --model "$ROT" --version 9.9.9 >"$T/g7.out" 2>&1
+check "get-kit is refused for a decloud-overlay model" test $? -ne 0
+check "the refusal says it is not supported" has "$T/g7.out" "not supported by the wizard yet"
+a get-kit --model "$ROT" --kit "$KIT" >"$T/g8.out" 2>&1
+check "get-kit --kit is refused for a decloud-overlay model" test $? -ne 0
+check "no kit is recorded for it" test "$(state_get camera_model)" != "$ROT"
 
 # ---------------------------------------------------------------- get-kit download
 new_state
@@ -285,18 +285,17 @@ SRC=$T/relsrc
 mkdir -p "$SRC"
 echo "kit bytes" >"$SRC/akam-kit-lsc-indoor-1080p-ak3918-1.0.0-test.tar.xz"
 echo "sums" >"$SRC/SHA256SUMS"
-echo "sig" >"$SRC/SHA256SUMS.sig"
 : >"$STUB_LOG"
 STUB_CURL_MODE=ok STUB_CURL_SRC=$SRC a get-kit --version 1.0.0-test >"$T/dl5.out" 2>&1
-check "download + verification succeeds with a signed release" test $? -eq 0
-check "the downloaded kit went through verify_kit (checksum + signature)" has "$STUB_LOG" "stub verify_kit allow_unsigned=0"
+check "download + verification succeeds" test $? -eq 0
+check "the downloaded kit went through verify_kit (checksum against the downloaded SHA256SUMS)" has "$STUB_LOG" "stub verify_kit called"
 check "verify_kit ran after the downloads" bash -c '[ "$(grep -n "curl" "$1" | tail -1 | cut -d: -f1)" -lt "$(grep -n "stub verify_kit" "$1" | head -1 | cut -d: -f1)" ]' _ "$STUB_LOG"
 check "the kit path recorded is the downloaded file" has "$T/st/state" "kit_path=$T/st/downloads/1.0.0-test/akam-kit-lsc-indoor-1080p-ak3918-1.0.0-test.tar.xz"
 check "the kit is verified for the model (the only one of the registry)" has "$STUB_LOG" "stub verify_kit expect-model=lsc-indoor-1080p-ak3918"
 check "the kit model is recorded" test "$(state_get kit_model)" = lsc-indoor-1080p-ak3918
 # no --version: the newest firmware release with a kit for the model is read from the (stubbed) GitHub API
 K=akam-kit-lsc-indoor-1080p-ak3918
-asset_list() { printf '{"name":"%s"},{"name":"SHA256SUMS"},{"name":"SHA256SUMS.sig"}' "$1"; }
+asset_list() { printf '{"name":"%s"},{"name":"SHA256SUMS"}' "$1"; }
 cat >"$SRC/api_releases_1.json" <<APIEOF
 [
  {"tag_name":"firmware-v1.1.0","draft":true,"prerelease":false,"assets":[$(asset_list $K-1.1.0.tar.xz)]},
@@ -337,17 +336,19 @@ STUB_CURL_MODE=ok STUB_CURL_SRC=$SRC a get-kit --model other-model --version 1.0
 check "--model asks for another model's kit file: a release without it says so" has "$T/dl5b.out" "no kit for the model other-model"
 new_state
 a doctor >/dev/null 2>&1
-rm -f "$SRC/SHA256SUMS.sig"
-STUB_VK_RC=3 STUB_CURL_MODE=ok STUB_CURL_SRC=$SRC a get-kit --version 1.0.0-test >"$T/dl6.out" 2>&1
-check "an unsigned release is refused without a terminal" test $? -ne 0
-check "  ... with a warning about the missing signature" has "$T/dl6.out" "no signature file"
-STUB_VK_RC=3 STUB_CURL_MODE=ok STUB_CURL_SRC=$SRC at "y" get-kit --version 1.0.0-test >"$T/dl7.out" 2>&1
-check "an unsigned release is accepted after an explicit yes" test $? -eq 0
-check "the unsigned decision is remembered" test "$(state_get kit_unsigned_ok)" = 1
+rm -f "$SRC/SHA256SUMS"
+STUB_CURL_MODE=ok STUB_CURL_SRC=$SRC a get-kit --version 1.0.0-test >"$T/dl6.out" 2>&1
+check "a release without SHA256SUMS is refused (nothing to verify the kit against)" test $? -ne 0
+check "  ... and nothing is recorded" test -z "$(state_get step_get_kit_done)"
+echo "sums" >"$SRC/SHA256SUMS"
+new_state
+a doctor >/dev/null 2>&1
+a get-kit --kit "$KIT" --allow-dir >/dev/null 2>&1
+check "--allow-dir (a kit folder you built yourself) is remembered" test "$(state_get kit_dir_ok)" = 1
 at "y" backup --backup-dir "$BK" >/dev/null 2>&1
 : >"$STUB_LOG"
 AKAM_HW_LIST=$HWV a image --out "$T/img7" >/dev/null 2>&1
-check "the image step reuses it (assemble gets --allow-unsigned)" has "$STUB_LOG" "--allow-unsigned"
+check "the image step reuses it (assemble gets --allow-dir)" has "$STUB_LOG" "--allow-dir"
 
 # ---------------------------------------------------------------- backup import
 new_state

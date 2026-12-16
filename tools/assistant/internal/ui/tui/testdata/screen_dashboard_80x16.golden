@@ -1,0 +1,16 @@
+  AKAM  assistant 0.9                       backups in ~/Documents/Akam backups
+ ──────────────────────────────────────────────────────────────────────────────
+ Cameras 4                      checked 4 s ago · latest 2K 2.4.0 · 1080p 1.4.2
+
+   NAME         VERSION          LAST BACKUP  STATUS        MODEL  ADDRESS
+ ▌ living-room  ● 2.3.1 → 2.4.0  12 days ago  ▲ update      2K     192.0.2.41
+   garage       ● 1.4.2          3 hours ago  ✓ up to date  1080p  192.0.2.52
+   front-door   ● stock          never        ! no backup   1080p  192.0.2.60
+   attic        ○ 2.4.0          2 days ago   ○ offline     2K     192.0.2.44
+
+ ╭─ living-room ──────────────────────────────────────────────────────────────╮
+ │ Rotatable 2K · Akam 2.3.1 · 192.0.2.41 · answers in 12 ms                  │
+ │ Akam 2.4.0 is ready: over SSH, no card. 4 backups, newest 12 days ago.     │
+ ╰────────────────────────────────────────────────────────────────────────────╯
+ ──────────────────────────────────────────────────────────────────────────────
+ ↑↓ move  Enter open  u update  b backups  n new camera  s settings  q quit

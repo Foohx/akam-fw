@@ -11,7 +11,8 @@ import (
 	"testing"
 
 	"github.com/Foohx/akam-fw/tools/assistant/internal/assets"
-	"github.com/Foohx/akam-fw/tools/assistant/internal/sdcard"
+	"github.com/Foohx/akam-fw/tools/assistant/internal/installer/nativeapp/sdcard"
+	"github.com/Foohx/akam-fw/tools/assistant/internal/profile"
 )
 
 // The SD card commands run against a regular file that plays the card (the helper's image-file mode,
@@ -87,10 +88,11 @@ func (w *sdWorld) untouched(t *testing.T) {
 	}
 }
 
+// the private *.secrets files are where chosen passwords are kept on purpose (mode 0600, tested in configreveal_test.go)
 func (w *sdWorld) allText(t *testing.T) string {
 	var sb strings.Builder
 	filepath.Walk(w.state, func(p string, info os.FileInfo, err error) error {
-		if err == nil && !info.IsDir() {
+		if err == nil && !info.IsDir() && !strings.HasSuffix(p, ".secrets") {
 			b, _ := os.ReadFile(p)
 			sb.Write(b)
 		}
@@ -106,7 +108,7 @@ func TestPrepareBackupSDWritesAVerifiedCard(t *testing.T) {
 	contains(t, r.out, "Step 3/9 - Prepare the backup microSD card",
 		"  Removable disks that can be used as a microSD card (system disks are never listed):",
 		"Test Reader", "sd_card: VERIFY: OK",
-		"  Backup card ready. Put it in the camera, power the camera on, then run: ./akam")
+		"  Backup card ready. Put it in the camera, power the camera on, then run: akam")
 	contains(t, r.err, "Erase "+w.img+" now? [y/N]")
 	contains(t, r.out, "Device: "+w.img, "Model: Test Reader  |  Size: 0.2 GB")
 	f, _ := os.Open(w.img)
@@ -134,6 +136,19 @@ func TestPrepareBackupSDWritesAVerifiedCard(t *testing.T) {
 	if os.Getenv("AKAM_WIFI_PASS") != "" {
 		t.Error("AKAM_WIFI_PASS is still in the environment")
 	}
+}
+
+// The Wi-Fi chosen for the card is kept for this camera in its private file (config show --reveal shows it).
+func TestPrepareBackupSDKeepsTheWifiForRevealing(t *testing.T) {
+	w := newSDWorld(t)
+	expectRC(t, w.run("y\n", "prepare-backup-sd", "--device", w.img), 0)
+	sec, err := profile.Load(profile.Camera("default", w.state), profile.Secrets)
+	if err != nil || sec.Get(profile.WifiSSID) != "Home Net" || sec.Get(profile.WifiPassword) != "sup3r-secret-wifi" {
+		t.Fatalf("kept: %v %v", sec, err)
+	}
+	r := w.run("y\n", "config", "show", "--reveal")
+	expectRC(t, r, 0)
+	contains(t, r.out, "Wi-Fi network:  Home Net", "Wi-Fi password: sup3r-secret-wifi")
 }
 
 func TestPrepareBackupSDDefaultsToNo(t *testing.T) {
@@ -268,7 +283,7 @@ func TestPrepareFlashSDWritesTheFlashFiles(t *testing.T) {
 	w.untouched(t)
 	r = w.run("y\n", "prepare-flash-sd", "--device", w.img)
 	expectRC(t, r, 0)
-	contains(t, r.out, "Step 7/9 - Prepare the flash microSD card", "sd_card: VERIFY: OK", "  Flash card ready. Remember: wifi.conf on the card holds your Wi-Fi password in clear text (./akam wipe-sd erases it).")
+	contains(t, r.out, "Step 7/9 - Prepare the flash microSD card", "sd_card: VERIFY: OK", "  Flash card ready. Remember: wifi.conf on the card holds your Wi-Fi password in clear text (akam wipe-sd erases it).")
 	f, _ := os.Open(w.img)
 	defer f.Close()
 	card, err := sdcard.OpenCard(f)

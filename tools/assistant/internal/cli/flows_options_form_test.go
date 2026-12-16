@@ -28,7 +28,7 @@ func (f *formSession) BoardKey() (string, int, error) {
 	defer f.mu2.Unlock()
 	if !f.opened {
 		f.opened = true
-		return "enter", 2, nil // Camera options
+		return "o", 0, nil // o: the options of the camera under the cursor
 	}
 	return "esc", 0, nil
 }

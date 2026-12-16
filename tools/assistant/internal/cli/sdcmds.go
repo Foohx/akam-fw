@@ -17,8 +17,9 @@ import (
 
 	"github.com/Foohx/akam-fw/tools/assistant/internal/assets"
 	camssh "github.com/Foohx/akam-fw/tools/assistant/internal/camera/ssh"
+	"github.com/Foohx/akam-fw/tools/assistant/internal/installer/nativeapp/sdcard"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/platform"
-	"github.com/Foohx/akam-fw/tools/assistant/internal/sdcard"
+	"github.com/Foohx/akam-fw/tools/assistant/internal/profile"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/testhook"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/ui"
 )
@@ -141,7 +142,16 @@ func (a *App) sdChooseDevice() (*sdcard.Candidate, string, error) {
 }
 
 // sdGetWifi is sd_get_wifi: SSID and password from --ssid, the environment (read once, then removed) or a prompt.
+// What the user chose is kept for this camera in its private secrets file (`config show --reveal` shows it).
 func (a *App) sdGetWifi() (ssid, pass string, err error) {
+	ssid, pass, err = a.sdAskWifi()
+	if err == nil && ssid != "" && pass != "" {
+		a.keepSecrets(profile.WifiSSID, ssid, profile.WifiPassword, pass)
+	}
+	return ssid, pass, err
+}
+
+func (a *App) sdAskWifi() (ssid, pass string, err error) {
 	ssid, pass = a.Opt.SSID, a.envSecret("AKAM_WIFI_PASS")
 	if ssid == "" {
 		ssid = os.Getenv("AKAM_WIFI_SSID")
@@ -162,7 +172,7 @@ func (a *App) sdGetWifi() (ssid, pass string, err error) {
 		}
 	}
 	if pass == "" {
-		if pass, err = a.UI.Secret("  Wi-Fi password (never saved by the wizard):"); err != nil {
+		if pass, err = a.UI.Secret("  Wi-Fi password (not shown):"); err != nil {
 			return "", "", ui.ErrFailed
 		}
 		a.Secrets.Add(pass)

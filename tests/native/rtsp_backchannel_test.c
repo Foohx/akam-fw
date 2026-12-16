@@ -1,4 +1,4 @@
-/* End-to-end host test of the ONVIF audio backchannel through the REAL rtsp.c
+/* End-to-end host test of the ONVIF audio backchannel through the REAL rtsp_session.c
  * client loop (SmolRTSP, Digest authentication, rtsp_in demultiplexer, talk.c,
  * rtp_in.c, audio_vad.c) over loopback TCP/UDP. Only the hardware is faked: the
  * video encoder (never has a frame), the microphone (a steady tone, one 256
@@ -24,11 +24,11 @@
 #include <unistd.h>
 
 #include "ak_ioctls.h"
-#include "ak_rtsp.h"
+#include "platform.h"
 #include "audio.h"
 #include "g711.h"
 #include "md5.h"
-#include "rtsp.h"
+#include "rtsp_session.h"
 #include "rtsp_auth.h"
 
 static int fails;
@@ -328,7 +328,7 @@ static int server_closed(conn_t *c, int ms)
  * Scenarios
  * ====================================================================== */
 static const char *SDP_DEFAULT_TAIL =
-    "s=ak_rtsp\r\n"
+    "s=akamd\r\n"
     "t=0 0\r\n"
     "m=video 0 RTP/AVP 96\r\n"
     "c=IN IP4 0.0.0.0\r\n"
@@ -911,6 +911,20 @@ static int count_fds(void)
     return n - 3; /* ".", ".." and the directory itself */
 }
 
+/* The descriptor count once the server thread has finished closing the previous connections: the count must
+ * stay unchanged for 300 ms (on a loaded runner the close of the last test's connection can come late, which
+ * would inflate a baseline taken right away). */
+static int settled_fds(void)
+{
+    int n = count_fds(), stable = 0;
+    for (int w = 0; w < 10000 && stable < 300; w += 10) {
+        wait_ms(10);
+        int m = count_fds();
+        if (m == n) stable += 10; else { n = m; stable = 0; }
+    }
+    return n;
+}
+
 #define UDP_TR(a, b) "Transport: RTP/AVP;unicast;client_port=" #a "-" #b "\r\n"
 
 /* Review findings: a repeated SETUP of a track leaked its UDP sockets and transport (EMFILE after a few
@@ -921,7 +935,7 @@ static void test_setup_hygiene(void)
     printf("# SETUP hygiene\n");
     set_auth(0);
     conn_t c; char r[2048];
-    int base = count_fds();
+    int base = settled_fds();
     CHECK(tcp_connect(&c) == 0, "connect");
     CHECK(rtsp(&c, "SETUP", "x/streamid=0", "Transport: RTP/AVP;unicast;client_port=5000-5001\r\n", 0, r, sizeof(r)) == 200,
           "video SETUP over UDP");

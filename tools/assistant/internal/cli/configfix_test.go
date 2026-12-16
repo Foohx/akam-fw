@@ -91,27 +91,19 @@ func TestResavingDropsAPasswordThatNoLongerMatchesAndNeverReusesItSilently(t *te
 	}
 }
 
-func TestSettingAPasswordOnTheCameraMakesTheSavedCopyStale(t *testing.T) {
+func TestSettingAPasswordOnTheCameraUpdatesTheKeptCopy(t *testing.T) {
 	e := cfgEnv(t)
 	e.writeCfg(e.cameraPlace("salon"), "led.status", "on")
 	e.writeSecrets(e.cameraPlace("salon"), profile.AuthPassword, pwStream, profile.AuthPasswordUser, "viewer")
-	// a new password with the same user: the saved copy is out of date; No (default) removes it
-	r := e.cr("viewer\nnew-pass-5555\nnew-pass-5555\n\n", "rtsp-auth", "set")
+	// a new password: the copy kept for this camera follows it, without a question
+	r := e.cr("viewer\nnew-pass-5555\nnew-pass-5555\n", "rtsp-auth", "set")
 	expectRC(t, r, 0)
-	contains(t, r.err, "A video password is saved for this camera on this computer. Update it to the new one?")
-	contains(t, r.out, "out of date: removed")
-	if profile.Exists(e.cameraPlace("salon"), profile.Secrets) {
-		t.Error("the stale copy stayed")
-	}
-	// Yes updates it, bound to the user
-	e.writeSecrets(e.cameraPlace("salon"), profile.AuthPassword, pwStream, profile.AuthPasswordUser, "viewer")
-	r = e.cr("viewer\nnewer-pass-6666\nnewer-pass-6666\ny\n", "rtsp-auth", "set")
-	expectRC(t, r, 0)
+	notContains(t, r.err, "Update it to the new one?")
 	sec, _ := profile.Load(e.cameraPlace("salon"), profile.Secrets)
-	if sec.Get(profile.AuthPassword) != "newer-pass-6666" {
+	if sec.Get(profile.AuthPassword) != "new-pass-5555" || sec.Get(profile.AuthPasswordUser) != "viewer" {
 		t.Errorf("%v", sec)
 	}
-	e.noSecretsAnywhere(r, "newer-pass-6666")
+	e.noSecretsAnywhere(r, "new-pass-5555")
 	// removing the video password forgets the copy too
 	r = e.cr("y\n", "rtsp-auth", "disable")
 	if profile.Exists(e.cameraPlace("salon"), profile.Secrets) {

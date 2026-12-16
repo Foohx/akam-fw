@@ -28,17 +28,6 @@ func validKitVersion(v string) bool {
 	return true
 }
 
-// allowedSigners is the trust list: AKAM_ALLOWED_SIGNERS (a file) or the copy built into the program.
-func (a *App) allowedSigners() []byte {
-	if f := testhook.Env("AKAM_ALLOWED_SIGNERS"); f != "" {
-		if b, err := os.ReadFile(f); err == nil {
-			return b
-		}
-		return nil // named but unreadable: "signature present but allowed_signers not found"
-	}
-	return kit.DefaultAllowedSigners
-}
-
 // cmdGetKit is cmd_get_kit: download (HTTPS only) and verify the prebuilt kit, then install it; nothing from it
 // is run.
 func (a *App) cmdGetKit() error {
@@ -50,7 +39,7 @@ func (a *App) cmdGetKit() error {
 		// A rehearsal verified a kit that exists; it is remembered in the rehearsal's own state, nothing is
 		// installed: neither the kit folder, nor the downloads, nor the real state.
 		_ = a.St.SetMany([][2]string{{"mode", "kit"}, {"kit_path", s.path}, {"kit_sha", s.sha}, {"kit_format", s.format},
-			{"kit_unsigned_ok", map[bool]string{true: "1", false: "0"}[s.unsigned]}, {"kit_version", s.version}, {"kit_model", s.model}})
+			{"kit_dir_ok", map[bool]string{true: "1", false: "0"}[s.dirOK]}, {"kit_version", s.version}, {"kit_model", s.model}})
 		_ = a.St.MarkDone("get-kit")
 		return nil
 	}
@@ -107,18 +96,21 @@ func (a *App) getKitStageRaw() (*stagedKit, error) {
 				rels, rerr := a.releaseList()
 				if rerr != nil || len(rels) == 0 {
 					return nil, a.UI.Fail("cannot tell which firmware release to download for "+models.Label(model)+".",
-						fmt.Sprintf("pass --version X.Y.Z (see https://github.com/%s/releases), or --kit FILE for a kit you already have, or run %s build.", kitRepo, Prog))
+						fmt.Sprintf("pass --version X.Y.Z (see https://github.com/%s/releases), or --kit FILE for a kit you already have, or run %s build.", a.repo(), Prog))
 				}
 				ver = rels[0].Version
 				a.UI.Say("  Newest firmware release for " + models.Label(model) + ": " + ver + ".")
 			}
 		}
 		if !validKitVersion(ver) {
-			return nil, a.UI.Fail(fmt.Sprintf("'%s' is not a valid version.", ver), fmt.Sprintf("use a number such as 0.1.0 (see https://github.com/%s/releases).", kitRepo))
+			return nil, a.UI.Fail(fmt.Sprintf("'%s' is not a valid version.", ver), fmt.Sprintf("use a number such as 0.1.0 (see https://github.com/%s/releases).", a.repo()))
+		}
+		if err := kit.CheckFirmwareVersion(ver); err != nil {
+			return nil, a.UI.Fail(err.Error()+".", "see "+fmt.Sprintf("https://github.com/%s/releases", a.repo())+" for the releases this assistant can use.")
 		}
 		tag := kit.ReleaseTag(ver)
 		kitFile := kit.KitFile(model, ver)
-		base := fmt.Sprintf("https://github.com/%s/releases/download/%s", kitRepo, tag)
+		base := fmt.Sprintf("https://github.com/%s/releases/download/%s", a.repo(), tag)
 		if o := testhook.Env("AKAM_KIT_URL_BASE"); o != "" { // test hook; still HTTPS only
 			base = strings.TrimRight(o, "/") + "/" + tag
 		}
@@ -127,6 +119,7 @@ func (a *App) getKitStageRaw() (*stagedKit, error) {
 		kitPath = filepath.Join(dl, kitFile)
 		finalTar = filepath.Join(dlFinal, kitFile)
 		a.UI.Say(fmt.Sprintf("  Downloading the %s kit %s from %s (HTTPS only; nothing from it is run before it is verified).", model, ver, base))
+		a.UI.Say("  Release source: " + a.repoText() + ".")
 		if !dry {
 			_ = os.RemoveAll(dl) // nothing left over from an earlier attempt
 			if err := os.MkdirAll(dl, 0o700); err != nil {
@@ -139,8 +132,8 @@ func (a *App) getKitStageRaw() (*stagedKit, error) {
 				}
 			}()
 		}
-		op.plan("Download the kit", "Download the checksums (SHA256SUMS)", "Download the signature", "Verify and unpack the kit")
-		verifyItem = 3
+		op.plan("Download the kit", "Download the checksums (SHA256SUMS)", "Verify and unpack the kit")
+		verifyItem = 2
 		for i, f := range []string{kitFile, "SHA256SUMS"} {
 			op.start(i)
 			op.status("HTTPS GET " + base + "/" + f + "   (nothing from it is run)")
@@ -152,20 +145,10 @@ func (a *App) getKitStageRaw() (*stagedKit, error) {
 				var he *kit.HTTPError
 				if errors.As(err, &he) && (he.Code == 404 || he.Code == 410) {
 					return nil, a.UI.Fail(fmt.Sprintf("firmware release %s was not found, or it has no kit for %s (%s).", ver, models.Label(model), f),
-						fmt.Sprintf("see https://github.com/%s/releases for the versions that exist, or use a kit you already have: %s get-kit --kit FILE (or build from source: %s build).", kitRepo, Prog, Prog))
+						fmt.Sprintf("see https://github.com/%s/releases for the versions that exist, or use a kit you already have: %s get-kit --kit FILE (or build from source: %s build).", a.repo(), Prog, Prog))
 				}
 				return nil, a.UI.Fail(fmt.Sprintf("download of %s failed (%v).", f, err),
 					fmt.Sprintf("check your network and retry, or use a kit you already have: %s get-kit --kit FILE.", Prog))
-			}
-		}
-		op.start(2)
-		sig := filepath.Join(dl, "SHA256SUMS.sig")
-		if err := a.download(base+"/SHA256SUMS.sig", sig, kit.MaxSmallDownload); err != nil {
-			var he *kit.HTTPError
-			if errors.As(err, &he) && (he.Code == 404 || he.Code == 410) {
-				a.UI.Warn("no signature file in this release: the kit would be checked by checksum only.")
-			} else {
-				return nil, a.UI.Fail(fmt.Sprintf("download of SHA256SUMS.sig failed (%v).", err), "check your network and retry.")
 			}
 		}
 	}
@@ -184,7 +167,7 @@ func (a *App) getKitStageRaw() (*stagedKit, error) {
 		ext = "" // a rehearsal unpacks nothing: the verifier works in a private temporary folder
 	}
 	if statErr != nil { // rehearsal, nothing downloaded
-		a.UI.Say(fmt.Sprintf("  WOULD verify %s (SHA256SUMS, signature, safe archive layout, MANIFEST) and extract it to %s   (kit not downloaded in a rehearsal)", kitPath, a.kitRealDir()))
+		a.UI.Say(fmt.Sprintf("  WOULD verify %s (SHA256SUMS, safe archive layout, MANIFEST) and extract it to %s   (kit not downloaded in a rehearsal)", kitPath, a.kitRealDir()))
 		_ = a.St.Set("mode", "kit")
 		_ = a.St.Set("kit_path", kitPath)
 		_ = a.St.Set("kit_sha", "dry-run")
@@ -194,8 +177,8 @@ func (a *App) getKitStageRaw() (*stagedKit, error) {
 	}
 
 	op.start(verifyItem)
-	op.status("checking SHA256SUMS, the signature and the archive layout (read only; nothing from the kit is run)")
-	unsigned := a.Opt.AllowUnsigned
+	op.status("checking SHA256SUMS and the archive layout (read only; nothing from the kit is run)")
+	dirOK := a.Opt.AllowDir && downloadModel == "" // a download is never a folder
 	if ext != "" {
 		_ = os.RemoveAll(ext)
 	}
@@ -205,10 +188,9 @@ func (a *App) getKitStageRaw() (*stagedKit, error) {
 	}
 	a.UI.Say(fmt.Sprintf("  Verifying %s (read-only; nothing from the kit is run).", shown))
 	opts := kit.Options{
-		AllowedSigners: a.allowedSigners(),
-		AllowUnsigned:  a.Opt.AllowUnsigned,
-		Expect:         a.Opt.ExpectSHA256,
-		ExtractTo:      ext,
+		AllowDir:  dirOK,
+		Expect:    a.Opt.ExpectSHA256,
+		ExtractTo: ext,
 		Say: func(s string) {
 			if ext != "" { // the unpack folders are internal details: name the places they end up in
 				s = strings.ReplaceAll(s, ext, a.kitRealDir())
@@ -220,14 +202,14 @@ func (a *App) getKitStageRaw() (*stagedKit, error) {
 	var man map[string]string
 	var err error
 	if st.IsDir() {
-		// Directory mode cannot check a signature at all: it is only ever accepted as an unsigned kit.
-		if !unsigned {
-			return nil, a.UI.Fail("the kit is a folder, which cannot be authenticated (no signature to check).",
-				"pass the signed .tar.xz, or --allow-unsigned if you trust where this folder came from.")
+		// A folder is not checked against any SHA256SUMS: it is only accepted when the user said so.
+		if !dirOK {
+			return nil, a.UI.Fail("the kit is a folder, which is not checked against any SHA256SUMS.",
+				"pass the .tar.xz of the release, or --allow-dir if you built this folder yourself.")
 		}
 		man, err = a.verifyKitDir(opts, kitPath, ext)
 	} else {
-		man, err = a.verifyKitFile(opts, kitPath, &unsigned)
+		man, err = a.verifyKitFile(opts, kitPath)
 	}
 	if err != nil {
 		return nil, err
@@ -253,7 +235,7 @@ func (a *App) getKitStageRaw() (*stagedKit, error) {
 	if p := a.kitModelProblem(man["model"]); p != "" {
 		return nil, a.UI.Fail(p, "use the kit of this camera's model: "+Prog+" releases lists the firmware that has one, or pass --kit FILE of the right kit.")
 	}
-	sk := &stagedKit{newDir: ext, path: kitPath, sha: sha, format: fmtv, unsigned: unsigned, version: man["akam_version"], model: man["model"], staging: staging, finalDL: finalDL}
+	sk := &stagedKit{newDir: ext, path: kitPath, sha: sha, format: fmtv, dirOK: st.IsDir(), version: man["akam_version"], model: man["model"], staging: staging, finalDL: finalDL}
 	if staging != "" { // a download: the staged files take the place of the recorded ones only at commit
 		sk.path = finalTar
 		sk.stagedPath = kitPath
@@ -286,22 +268,9 @@ func (a *App) download(url, out string, max int64) error {
 	return kit.FetchLimit(a.Ctx, a.Hooks.HTTP, url, out, max)
 }
 
-// verifyKitFile runs the tarball checks; an unsigned kit needs the user's explicit consent.
-func (a *App) verifyKitFile(opts kit.Options, file string, unsigned *bool) (map[string]string, error) {
+// verifyKitFile runs the tarball checks (its line in SHA256SUMS, the archive layout, the MANIFEST).
+func (a *App) verifyKitFile(opts kit.Options, file string) (map[string]string, error) {
 	res, err := kit.VerifyTarball(file, opts)
-	if errors.Is(err, kit.ErrUnsigned) {
-		a.UI.Warn("this kit is NOT signed: only its checksum can be verified, so you must trust where you got it.")
-		ok, derr := a.UI.Danger("Unsigned kit", "Use this kit without a signature?",
-			"Only the checksum of this kit can be verified: nothing proves who made it.",
-			"Kit: "+file, "Use it only if you got it from a source you trust. If in doubt, answer No.")
-		if derr != nil || !ok {
-			return nil, a.UI.Fail("unsigned kit refused.", "get the signed release, or pass --allow-unsigned if you really mean it.")
-		}
-		*unsigned = true
-		_ = os.RemoveAll(opts.ExtractTo)
-		opts.AllowUnsigned = true
-		res, err = kit.VerifyTarball(file, opts)
-	}
 	if err != nil {
 		fmt.Fprintln(a.Streams.Err, err.Error())
 		return nil, a.UI.Fail("the kit failed verification (see the message above).",

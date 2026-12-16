@@ -13,7 +13,7 @@ import (
 
 // The error screen of the session (specs/installer.md). A flow still ends with Fail(msg, hint); the session
 // UI remembers it and, once the flow has returned to the home loop, the loop shows it as a screen: a
-// title, what happened, what to do, a muted technical line, with r retry, l log, c other camera, Esc.
+// title, what happened, what to do, a muted technical line, with r retry, d details, c other camera, Esc.
 // Without a session (plain, one-shot commands) nothing here runs and Fail prints as before.
 
 // failTech is Fail with a technical line the error screen shows muted; plain and the inline widgets
@@ -85,7 +85,7 @@ func (a *App) errorSpec(context string, f ui.FailInfo, retry bool) ui.ErrorSpec 
 	if len(sp.Todo) == 0 {
 		sp.Todo = []string{"press l to read what the tool did"}
 	}
-	sp.Help = fmt.Sprintf("More help: l shows the log; %s doctor checks this computer.", Prog)
+	sp.Help = fmt.Sprintf("More help: d shows the log; %s doctor checks this computer.", Prog)
 	return sp
 }
 

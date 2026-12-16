@@ -1,0 +1,97 @@
+# Builds the assets of ONE release component from a commit, with the pinned toolchain, and attaches them to the run as an
+# artifact. Called by ci.yml (every pull request to main: stamped X.Y.Z-pr.<sha>) and by release.yml (the tag of a release).
+# It holds no secret and no write permission: it only reads the repository. What it can build:
+#   firmware   the 1080p kit (zig/musl, no vendor file), the Rotatable 2K kit, the source tarball, SHA256SUMS; the
+#              reproducibility of the 1080p akamd is checked against tests/golden/lsc-indoor-1080p-ak3918.sha256 first
+#   assistant  the six binaries and archives (Linux, Windows, macOS), SHA256SUMS
+# The 2K program links the camera's own vendor libraries, which are not redistributable and not in CI: it is linked against
+# STUBS of them (platforms/anyka-ak3918av130/toolchain/make_stubs.sh, from a versioned list of symbol names), which gives the
+# same bytes as the real link. tools/release/build_kit_2k.sh refuses the build unless akamd, sntp, mic and led equal
+# tests/golden/rot2k_app.golden (made with the real libraries), and this job runs the same check first.
+name: build-assets
+
+on:
+  workflow_call:
+    inputs:
+      component:
+        description: firmware or assistant
+        type: string
+        required: true
+      ref:
+        description: commit or tag to build
+        type: string
+        required: true
+      stamp_suffix:
+        description: "empty: the release build (version file); otherwise the build is stamped <version>-<suffix>, for example pr.abc1234"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref }}
+      # Pinned Zig, Go, BusyBox, SmolRTSP, Dropbear source, Go modules: restored from the cache, bootstrap.sh on a miss.
+      - uses: ./.github/actions/toolchain
+        with:
+          bootstrap: "true"
+      # Host tools of the kit build (the time64 gate needs an ARM-capable gdb) and of the checks.
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends gdb-multiarch squashfs-tools xz-utils binutils make patch
+      - name: Reproducibility of the 1080p akamd (golden)
+        if: inputs.component == 'firmware'
+        run: bash tools/ci/repro_check.sh
+      # The pinned uClibc toolchain of the 2K (Bootlin tarball). The cache holds the TARBALL only, keyed on toolchain.lock (which
+      # holds its URL and sha256): a new pin is a new key. Whatever the cache returns, the sha256 is checked again below (a
+      # mismatch deletes the file and fetch_toolchain.sh downloads it again, and checks it again before unpacking).
+      - name: Cache of the 2K uClibc toolchain tarball
+        if: inputs.component == 'firmware'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tools/.toolchain/armv5-eabi--uclibc--stable-2018.11-1.tar.bz2
+          key: uclibc-toolchain-${{ runner.os }}-${{ hashFiles('platforms/anyka-ak3918av130/toolchain/toolchain.lock') }}
+      - name: Fetch and verify the 2K uClibc toolchain
+        if: inputs.component == 'firmware'
+        run: |
+          set -euo pipefail
+          . platforms/anyka-ak3918av130/toolchain/toolchain.lock
+          tb="tools/.toolchain/$TOOLCHAIN_NAME.tar.bz2"
+          if [ -f "$tb" ] && [ "$(sha256sum "$tb" | cut -d' ' -f1)" != "$TOOLCHAIN_SHA256" ]; then
+            echo "cached toolchain tarball has the wrong sha256: dropping it" >&2
+            rm -f "$tb"
+          fi
+          bash platforms/anyka-ak3918av130/toolchain/fetch_toolchain.sh
+          [ "$(sha256sum "$tb" | cut -d' ' -f1)" = "$TOOLCHAIN_SHA256" ]
+      # akamd of the 2K linked against the stubs must be the golden, byte for byte (no vendor file). build_kit_2k.sh (below)
+      # repeats the check before it builds the kit.
+      - name: Reproducibility of the 2K akamd against link stubs (golden)
+        if: inputs.component == 'firmware'
+        run: bash tools/ci/repro_check_rot2k.sh --stubs
+      - name: Build the assets
+        env:
+          COMPONENT: ${{ inputs.component }}
+          SUFFIX: ${{ inputs.stamp_suffix }}
+        run: |
+          set -euo pipefail
+          case "$COMPONENT" in firmware | assistant) ;; *) echo "bad component" >&2; exit 2 ;; esac
+          args=()
+          if [ -n "$SUFFIX" ]; then
+            case "$COMPONENT" in firmware) vf=tools/release/firmware_version ;; assistant) vf=tools/assistant/version.txt ;; esac
+            args=(--stamp "$(tr -d '[:space:]' <"$vf")-$SUFFIX")
+          fi
+          bash tools/release/make_release.sh "$COMPONENT" "${args[@]}"
+          ls -l dist/release/"$COMPONENT"-v*/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.component }}-assets
+          path: dist/release/${{ inputs.component }}-v*/*
+          if-no-files-found: error
+          retention-days: 14

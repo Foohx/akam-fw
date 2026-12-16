@@ -14,7 +14,7 @@ wiz_tool() { # name default
     case $1 in
         check_host) v=${AKAM_CHECK_HOST:-$ROOT/tools/build/check_host.sh} ;;
         verify_kit) v=${AKAM_VERIFY_KIT:-$ROOT/tools/release/verify_kit.sh} ;;
-        assemble) v=${AKAM_ASSEMBLE:-$ROOT/tools/image/assemble_from_kit.sh} ;;
+        assemble) v=${AKAM_ASSEMBLE:-$ROOT/firmware/lsc-indoor-1080p-ak3918/image/assemble_from_kit.sh} ;;
         sd_cli) v=${AKAM_SD_CLI:-$ROOT/tools/sd/sd_card.sh} ;;
         hw_list) v=${AKAM_HW_LIST:-$ROOT/tools/release/models} ;; # a model registry directory (one file per model) or one file
         compat) v=${AKAM_KIT_COMPAT:-$ROOT/tools/wizard/kit_compat.txt} ;;
@@ -148,7 +148,7 @@ step_title() {
 step_why() {
     case $1 in
         doctor) echo "Why: tools must be present before anything else. Risk: none (read-only)." ;;
-        get-kit) echo "Why: the prebuilt kit means no compiling. Risk: none (download + signature check)." ;;
+        get-kit) echo "Why: the prebuilt kit means no compiling. Risk: none (download + checksum check)." ;;
         prepare-backup-sd) echo "Why: boots the camera into a rescue shell. Risk: ERASES the microSD card." ;;
         find-camera) echo "Why: later steps need the camera address. Risk: none." ;;
         backup) echo "Why: the only way back to the original firmware. Risk: none for the camera; keep TWO copies." ;;
@@ -452,6 +452,26 @@ download_file() {
     run_cmd curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fL --retry 3 -o "$2" "$1"
 }
 
+# native_app_model FILE: true when the registry file is a native-app model: no `kind` line, or only `kind=native-app`.
+# Anything else (decloud-overlay, an unknown or malformed kind, CRLF or spaces around '=') fails closed.
+native_app_model() {
+    ! sed 's/\r$//' "$1" | grep -iE '^[[:space:]]*kind[[:space:]]*=' | grep -vE '^[[:space:]]*kind[[:space:]]*=[[:space:]]*native-app[[:space:]]*$' >/dev/null
+}
+
+# model_refused MODEL: true (and says why) when the registry knows MODEL and it is not a native-app model: the wizard
+# never gets a kit for, installs or updates a decloud-overlay (or unknown kind) model. An id not in the registry passes.
+model_refused() {
+    local l f
+    [ -n "$1" ] || return 1
+    l=$(wiz_tool hw_list)
+    [ -d "$l" ] && f=$l/$1.txt || return 1
+    [ -f "$f" ] || return 1
+    if native_app_model "$f"; then return 1; fi
+    ui_fail "the camera model $1 is not supported by the wizard yet: it keeps its stock firmware, so no firmware is installed or updated for it." \
+        "nothing was changed on the camera. See docs/compatible-cameras.md."
+    return 0
+}
+
 # kit_model_wanted: the camera model whose kit is wanted: the camera model on record (found by the backup, or kept
 # from an earlier --model), else --model, else the model of the recorded backup's stock APP, else the only model of
 # the registry. Prints it. Fails (no output) with 1 when several models exist and none is known, with 2 when --model
@@ -472,8 +492,11 @@ kit_model_wanted() {
     fi
     l=$(wiz_tool hw_list)
     if [ -d "$l" ]; then
-        set -- "$l"/*.txt
-        if [ $# = 1 ] && [ -f "$1" ]; then basename "$1" .txt; return 0; fi
+        set --
+        for n in "$l"/*.txt; do # native-app models only: a decloud-overlay model is never the default
+            if [ -f "$n" ] && native_app_model "$n"; then set -- "$@" "$n"; fi
+        done
+        if [ $# = 1 ]; then basename "$1" .txt; return 0; fi
     else
         n=$(sed -n 's/^model=//p' "$l" | head -1)
         if [ -n "$n" ]; then printf '%s\n' "$n"; return 0; fi
@@ -484,7 +507,7 @@ kit_model_wanted() {
 # kit_latest_version MODEL: prints the newest firmware release (X.Y.Z) that has a kit for MODEL, read from the GitHub
 # API (HTTPS, read only, advice only: the kit that is then downloaded is verified exactly as for a typed version).
 # Same rules as the assistant (kit/releases.go): no draft, no prerelease, tag exactly firmware-vX.Y.Z, the kit of the
-# model, SHA256SUMS and SHA256SUMS.sig present; every page is capped at 8 MiB, at most 5 pages of 50 releases, and the
+# model and SHA256SUMS present; every page is capped at 8 MiB, at most 5 pages of 50 releases, and the
 # search stops once 10 usable releases are known. Needs curl and python3; fails (no output) without them or on any error.
 kit_latest_version() {
     local model=$1 page url tmp found n
@@ -519,7 +542,7 @@ with open(out, "a") as o:
         if not m:
             continue
         names = {a.get("name") for a in (r.get("assets") or []) if isinstance(a, dict)}
-        if {"akam-kit-%s-%s.tar.xz" % (model, m.group(1)), "SHA256SUMS", "SHA256SUMS.sig"} <= names:
+        if {"akam-kit-%s-%s.tar.xz" % (model, m.group(1)), "SHA256SUMS"} <= names:
             o.write(m.group(1) + "\n")
 print(len(rels))
 ' "$model" "$tmp" "$found") || { rm -f "$tmp" "$found"; return 1; }
@@ -541,7 +564,7 @@ record_model_from_backup() {
 }
 
 cmd_get_kit() {
-    local kit=$OPT_KIT ver=$OPT_VERSION model="" base dl f rc ext fmt sha vargs unsigned=0 kmodel
+    local kit=$OPT_KIT ver=$OPT_VERSION model="" base dl f rc ext fmt sha vargs dirok=0 kmodel
     step_need get-kit || return 1
     step_banner get-kit
     if [ -z "$kit" ]; then
@@ -557,6 +580,7 @@ cmd_get_kit() {
                 "pass --model ID (one of the files of $(wiz_tool hw_list)), or take the backup first so that the model is detected."
             return 1
         fi
+        if model_refused "$model"; then return 1; fi
         if [ -z "$ver" ]; then
             # The wizard has its own version: the firmware version is a different number (firmware-vX.Y.Z releases).
             if [ "$UI_DRY" = 1 ]; then
@@ -582,34 +606,25 @@ cmd_get_kit() {
                 return 1
                 ;;
         esac
-        base="https://github.com/$KIT_REPO/releases/download/firmware-v$ver"
         dl="$BASE_DIR/downloads/$ver"
         kit="$dl/akam-kit-$model-$ver.tar.xz"
-        ui_say "  Downloading the $model kit $ver from $base (HTTPS only; nothing from it is run before it is verified)."
         run_cmd mkdir -p "$dl" || return 1
-        for f in "akam-kit-$model-$ver.tar.xz" SHA256SUMS; do
-            rc=0
-            download_file "$base/$f" "$dl/$f" || rc=$?
-            if [ "$rc" -ne 0 ]; then
-                if [ "$UI_DRY" != 1 ]; then rm -f "$dl/$f"; fi
-                if [ "$rc" -eq 22 ]; then
-                    ui_fail "firmware release $ver was not found, or it has no kit for the model $model ($f)." \
-                        "see https://github.com/$KIT_REPO/releases for the versions that exist, or use a kit you already have: ./akam get-kit --kit FILE (or build from source: ./akam build)."
-                else
-                    ui_fail "download of $f failed (curl exit $rc)." \
-                        "check your network and retry, or use a kit you already have: ./akam get-kit --kit FILE."
-                fi
-                return 1
-            fi
-        done
+        base="https://github.com/$KIT_REPO/releases/download/firmware-v$ver"
+        ui_say "  Downloading the $model kit $ver from $base (HTTPS only; nothing from it is run before it is verified)."
         rc=0
-        download_file "$base/SHA256SUMS.sig" "$dl/SHA256SUMS.sig" || rc=$?
-        if [ "$rc" -eq 22 ]; then
-            ui_warn "no signature file in this release: the kit would be checked by checksum only."
-            if [ "$UI_DRY" != 1 ]; then rm -f "$dl/SHA256SUMS.sig"; fi
-        elif [ "$rc" -ne 0 ]; then
-            if [ "$UI_DRY" != 1 ]; then rm -f "$dl/SHA256SUMS.sig"; fi
-            ui_fail "download of SHA256SUMS.sig failed (curl exit $rc)." "check your network and retry."
+        for f in "akam-kit-$model-$ver.tar.xz" SHA256SUMS; do
+            download_file "$base/$f" "$dl/$f" || rc=$?
+            [ "$rc" -eq 0 ] || break
+        done
+        if [ "$rc" -ne 0 ]; then
+            if [ "$UI_DRY" != 1 ]; then rm -f "$dl/akam-kit-$model-$ver.tar.xz" "$dl/SHA256SUMS"; fi
+            if [ "$rc" -eq 22 ]; then
+                ui_fail "firmware release $ver was not found, or it has no kit for the model $model." \
+                    "see https://github.com/$KIT_REPO/releases for the versions that exist, or use a kit you already have: ./akam get-kit --kit FILE (or build from source: ./akam build)."
+            else
+                ui_fail "the download of the kit failed (curl exit $rc)." \
+                    "check your network and retry, or use a kit you already have: ./akam get-kit --kit FILE."
+            fi
             return 1
         fi
     fi
@@ -622,7 +637,7 @@ cmd_get_kit() {
     ext="$BASE_DIR/kit"
     if [ "$UI_DRY" = 1 ]; then ext="$BASE_DIR/kit.dry"; fi
     vargs=(--extract-to "$ext")
-    if [ -n "$OPT_ALLOW_UNSIGNED" ]; then vargs+=(--allow-unsigned); unsigned=1; fi
+    if [ -n "$OPT_ALLOW_DIR" ]; then dirok=1; fi
     if [ -n "$OPT_EXPECT_SHA256" ]; then vargs+=(--expect-sha256 "$OPT_EXPECT_SHA256"); fi
     # the kit must be for the camera's model (known from the backup, or --model): verify_kit.sh checks MANIFEST model=
     kmodel=$(state_get camera_model)
@@ -632,6 +647,7 @@ cmd_get_kit() {
             "a kit only fits the model it was built for: drop --model."
         return 1
     fi
+    if model_refused "$kmodel"; then return 1; fi
     if [ -n "$kmodel" ]; then vargs+=(--expect-model "$kmodel"); fi
     if [ ! -e "$kit" ]; then
         ui_say "  WOULD run: $(wiz_tool verify_kit) ${vargs[*]} $kit   (kit not downloaded in a rehearsal)"
@@ -645,18 +661,6 @@ cmd_get_kit() {
     run_ro rm -rf "$ext"
     rc=0
     run_ro bash "$(wiz_tool verify_kit)" "${vargs[@]}" "$kit" || rc=$?
-    if [ "$rc" -eq 3 ]; then
-        ui_warn "this kit is NOT signed: only its checksum can be verified, so you must trust where you got it."
-        if ! ui_danger "Unsigned kit" "Use this kit without a signature?" \
-            "Only the checksum of this kit can be verified: nothing proves who made it." \
-            "Kit: $kit" "Use it only if you got it from a source you trust. If in doubt, answer No."; then
-            { ui_fail "unsigned kit refused." "get the signed release, or pass --allow-unsigned if you really mean it."; return 1; }
-        fi
-        unsigned=1
-        run_ro rm -rf "$ext"
-        rc=0
-        run_ro bash "$(wiz_tool verify_kit)" "${vargs[@]}" --allow-unsigned "$kit" || rc=$?
-    fi
     if [ "$rc" -ne 0 ]; then
         { ui_fail "the kit failed verification (see the message above)." \
             "do not use it. Download it again or get it from the official release page."; return 1; }
@@ -671,7 +675,7 @@ cmd_get_kit() {
     state_set kit_path "$kit"
     state_set kit_sha "$sha"
     state_set kit_format "$fmt"
-    state_set kit_unsigned_ok "$unsigned"
+    state_set kit_dir_ok "$dirok"
     state_set kit_version "$(_kit_manifest_value "$ext" akam_version)"
     state_set kit_model "$(_kit_manifest_value "$ext" model)"
     state_mark_done get-kit
@@ -691,7 +695,7 @@ cmd_build() {
         { ui_fail "build tools are missing." "run the install command printed above yourself, then retry."; return 1; }
     fi
     run_cmd bash "$ROOT/tools/build/bootstrap.sh" || return 1
-    run_cmd bash -c "cd '$ROOT' && . tools/build/env.sh && make -C src/ak_rtsp ak_rtsp flash_tool" || return 1
+    run_cmd bash -c "cd '$ROOT' && . tools/build/env.sh && make -C platforms/anyka-ak3918 akamd flash_tool" || return 1
     run_cmd bash "$ROOT/tools/dropbear/build_dropbear.sh" || return 1
     state_set mode source
     state_set kit_path ""
@@ -1050,7 +1054,7 @@ cmd_image() {
     out=${OPT_OUT:-$HOME/akam-image-$(cams_slug)$(date +%Y%m%d-%H%M%S)}
     pass=()
     if [ -n "$OPT_COMP" ]; then pass+=(--comp "$OPT_COMP"); fi
-    if [ -n "$OPT_ALLOW_UNSIGNED" ] || [ "$(state_get kit_unsigned_ok)" = 1 ]; then pass+=(--allow-unsigned); fi
+    if [ -n "$OPT_ALLOW_DIR" ] || [ "$(state_get kit_dir_ok)" = 1 ]; then pass+=(--allow-dir); fi
 
     if [ -f "$bdir/mtdblock7.bin" ]; then
         backup_check "$bdir" || return 1
@@ -1112,7 +1116,7 @@ cmd_image() {
 
     ui_warn "reminder: your backup must exist on TWO different media. Never publish dumps or images."
     if [ "$(state_get mode)" = source ]; then
-        run_cmd bash -c "d=\$(mktemp -d) && unsquashfs -d \"\$d/app\" '$bdir/mtdblock7.bin' && APP_EXTRACTED=\"\$d/app\" FW_DIR='$out' bash '$ROOT/src/ak_rtsp/build_firmware.sh' --backup-dir '$bdir'" || rc=$?
+        run_cmd bash -c "d=\$(mktemp -d) && unsquashfs -d \"\$d/app\" '$bdir/mtdblock7.bin' && APP_EXTRACTED=\"\$d/app\" FW_DIR='$out' bash '$ROOT/firmware/lsc-indoor-1080p-ak3918/image/build_image.sh' --backup-dir '$bdir'" || rc=$?
     else
         [ "$UI_DRY" = 1 ] || [ -e "$kit" ] || { ui_fail "kit not found: $kit" "run ./akam get-kit again."; return 1; }
         run_task "Building the image" bash "$(wiz_tool assemble)" --backup-dir "$bdir" --kit "${kit:-<kit>}" --out "$out" ${pass[@]+"${pass[@]}"} || rc=$?
@@ -1274,7 +1278,7 @@ cmd_prepare_flash_sd() {
     if [ "$UI_DRY" != 1 ]; then state_set ssh_pubkey "$pub"; fi
     sd_need_cli "prepare the card by hand: see docs/manual/ssh-and-lockdown.md and tools/sd/prepare_first_boot_sd.sh" || return 1
     ui_require_tty "preparing the flash card" || return 1
-    if [ "$(state_get mode)" = source ]; then ft=$ROOT/src/ak_rtsp/flash_tool; else ft=$BASE_DIR/kit/bin/flash_tool; fi
+    if [ "$(state_get mode)" = source ]; then ft=$ROOT/build/lsc-indoor-1080p-ak3918/flash_tool; else ft=$BASE_DIR/kit/bin/flash_tool; fi
     if [ "$UI_DRY" != 1 ] && [ ! -s "$ft" ]; then
         ui_fail "flash_tool not found: $ft" "run ./akam get-kit again (or ./akam build)."
         return 1

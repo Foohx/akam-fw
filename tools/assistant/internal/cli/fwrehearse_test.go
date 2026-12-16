@@ -48,34 +48,31 @@ func treeLines(t *testing.T, dir string) []string {
 	return lines
 }
 
-// A rehearsal never installs a kit: --dry-run get-kit with a signed or an unsigned kit, as the command, as a step
+// A rehearsal never installs a kit: --dry-run get-kit with a good kit or one without SHA256SUMS, as the command, as a step
 // and in the first install, leaves the kit folder, the downloads and the state byte for byte as they were.
 func TestRehearsalsNeverInstallAKit(t *testing.T) {
-	signed := kittest.Build(t, t.TempDir(), kittest.Spec{})
-	unsigned := kittest.Build(t, t.TempDir(), kittest.Spec{Version: "1.1.0", Unsigned: true})
+	good := kittest.Build(t, t.TempDir(), kittest.Spec{})
+	nosums := kittest.Build(t, t.TempDir(), kittest.Spec{Version: "1.1.0", NoSums: true})
 	for name, c := range map[string]struct {
 		kit  kittest.Built
 		args []string
 		in   string
 	}{
-		"signed get-kit":   {signed, []string{"get-kit"}, ""},
-		"unsigned get-kit": {unsigned, []string{"get-kit"}, ""},
-		"signed step":      {signed, []string{"step", "get-kit"}, ""},
-		"unsigned step":    {unsigned, []string{"step", "get-kit"}, ""},
-		"install":          {signed, nil, "1\n10\n"},
+		"good get-kit":    {good, []string{"get-kit"}, ""},
+		"no-sums get-kit": {nosums, []string{"get-kit"}, ""},
+		"good step":       {good, []string{"step", "get-kit"}, ""},
+		"no-sums step":    {nosums, []string{"step", "get-kit"}, ""},
+		"install":         {good, nil, "1\n10\n"},
 	} {
 		w := newFwWorld(t, relList(), "")
 		tarball := recordKit(t, w)
-		f := filepath.Join(t.TempDir(), "allowed_signers")
-		_ = os.WriteFile(f, append(append([]byte{}, w.api.kb.AllowedSigners...), c.kit.AllowedSigners...), 0o600)
-		t.Setenv("AKAM_ALLOWED_SIGNERS", f)
 		// the rehearsal's own state knows the doctor step (it needs it)
 		_ = os.WriteFile(filepath.Join(w.state, "state.dry"), []byte(readAll(t, filepath.Join(w.state, "state"))), 0o600)
 		before := treeHash(t, w.state)
 		kitDir := filepath.Join(w.state, "kit")
 		mark, _ := os.ReadFile(filepath.Join(kitDir, "MARK"))
 		args := append([]string{"--camera", "default", "--dry-run"}, c.args...)
-		args = append(args, "--kit", c.kit.Tarball, "--allow-unsigned")
+		args = append(args, "--kit", c.kit.Tarball)
 		_ = w.run(c.in, args...)
 		if after := treeHash(t, w.state); after != before {
 			t.Errorf("%s: the rehearsal changed the state folder\n%s\n%s", name, before, after)
@@ -175,7 +172,7 @@ func TestKitInstallFailureAfterAGoodWriteIsOwnMessage(t *testing.T) {
 	expectRC(t, r, 0)
 	out := r.out + r.err
 	contains(t, out, "the camera was written and verified, but the kit that went with it is NOT installed on this computer",
-		"Flash done and verified.", "Image md5 written and read back: "+w.imgMD5)
+		"Update written and verified.", "Image md5 written and read back: "+w.imgMD5)
 	notContains(t, out, "DO NOT power-cycle the camera; the worker keeps running", "nothing was changed")
 	if string(w.cam.Mtd7()) != string(w.imgData) {
 		t.Fatal("the image was not written")

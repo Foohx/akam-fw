@@ -69,7 +69,7 @@ func TestUseASCII(t *testing.T) {
 	if g := NewTheme(Env{GOOS: "linux", Locale: "C"}).Glyphs; g.Marker != ">" || g.OK != "[ok]" {
 		t.Errorf("ascii set: %+v", g)
 	}
-	if g := NewTheme(envOf(termenv.ANSI)).Glyphs; g.Marker != "›" || g.OK != "✓" {
+	if g := NewTheme(envOf(termenv.ANSI)).Glyphs; g.Marker != "▌" || g.OK != "✓" {
 		t.Errorf("unicode set: %+v", g)
 	}
 }
@@ -82,9 +82,9 @@ func TestRoleColours(t *testing.T) {
 		p    termenv.Profile
 		want rc
 	}{
-		{termenv.TrueColor, rc{"38;2;47;168;79", "38;2;217;163;0", "38;2;214;64;58", "38;2;46;139;192", "38;2;46;139;192"}},
-		{termenv.ANSI256, rc{"38;5;35", "38;5;178", "38;5;160", "38;5;33", "38;5;33"}},
-		{termenv.ANSI, rc{"[32m", "[33m", "[31m", "[36m", "[34m"}},
+		{termenv.TrueColor, rc{"38;2;60;220;151", "38;2;245;181;68", "38;2;255;155;121", "38;2;255;77;99", "38;2;255;77;99"}},
+		{termenv.ANSI256, rc{"38;5;78", "38;5;215", "38;5;216", "38;5;203", "38;5;203"}},
+		{termenv.ANSI, rc{"[32m", "[33m", "[93m", "[91m", "[91m"}},
 	}
 	for _, c := range cases {
 		th := NewTheme(envOf(c.p))
@@ -99,10 +99,10 @@ func TestRoleColours(t *testing.T) {
 		}
 	}
 	// muted: a grey on 256 and truecolor, the faint attribute alone on 16 colours
-	if s := NewTheme(envOf(termenv.TrueColor)).Muted.Render("x"); !strings.Contains(s, "38;2;142;147;155") {
+	if s := NewTheme(envOf(termenv.TrueColor)).Muted.Render("x"); !strings.Contains(s, "38;2;142;142;153") {
 		t.Errorf("muted truecolor: %q", s)
 	}
-	if s := NewTheme(envOf(termenv.ANSI256)).Muted.Render("x"); !strings.Contains(s, "38;5;244") {
+	if s := NewTheme(envOf(termenv.ANSI256)).Muted.Render("x"); !strings.Contains(s, "38;5;245") {
 		t.Errorf("muted 256: %q", s)
 	}
 	s := NewTheme(envOf(termenv.ANSI)).Muted.Render("x")
@@ -110,7 +110,7 @@ func TestRoleColours(t *testing.T) {
 		t.Errorf("muted 16 colours must be faint on the default colour: %q", s)
 	}
 	// the selected row is accent and bold
-	if s := NewTheme(envOf(termenv.ANSI)).Sel.Render("x"); !strings.Contains(s, "36") || !strings.Contains(s, "1") {
+	if s := NewTheme(envOf(termenv.ANSI)).Sel.Render("x"); !strings.Contains(s, "91") || !strings.Contains(s, "1") {
 		t.Errorf("selection: %q", s)
 	}
 }
@@ -181,12 +181,12 @@ func TestTextEqualsColouredMinusSGR(t *testing.T) {
 	}
 }
 
-// The danger box is red in every profile above Ascii, and keeps an uppercase title in Ascii.
-func TestDangerBoxIsRed(t *testing.T) {
-	for p, want := range map[termenv.Profile]string{termenv.TrueColor: "38;2;214;64;58", termenv.ANSI256: "38;5;160", termenv.ANSI: "[31m"} {
+// The danger box is in the error colour (orange-salmon, never the brand red) in every profile above Ascii, and keeps an uppercase title in Ascii.
+func TestDangerBoxIsErrorColoured(t *testing.T) {
+	for p, want := range map[termenv.Profile]string{termenv.TrueColor: "38;2;255;155;121", termenv.ANSI256: "38;5;216", termenv.ANSI: "[93m"} {
 		d := &YesNo{Prompt: "Go?", Title: "Erase it", Danger: true, Box: []string{"x"}, Theme: NewTheme(envOf(p))}
 		if v := d.View(); !strings.Contains(v, want) {
-			t.Errorf("profile %v: no red border in %q", p, v)
+			t.Errorf("profile %v: no error-coloured border in %q", p, v)
 		}
 	}
 	d := &YesNo{Prompt: "Go?", Title: "Erase it", Danger: true, Theme: NewTheme(envOf(termenv.Ascii))}
@@ -209,9 +209,9 @@ func TestBadges(t *testing.T) {
 	if w := lipgloss.Width(a.Badge(BadgeOK, "a very long word indeed")); w != 4+1+12 {
 		t.Errorf("badge word is not capped at 12: width %d", w)
 	}
-	// badge colours: ok green, warn yellow, err red, info blue
+	// badge colours: ok green, warn yellow, err salmon, info brand red
 	c := NewTheme(envOf(termenv.ANSI))
-	for k, code := range map[BadgeKind]string{BadgeOK: "32", BadgeWarn: "33", BadgeErr: "31", BadgeInfo: "34"} {
+	for k, code := range map[BadgeKind]string{BadgeOK: "32", BadgeWarn: "33", BadgeErr: "93", BadgeInfo: "91"} {
 		if !strings.Contains(c.Badge(k, "w"), "\x1b["+code+"m") {
 			t.Errorf("badge %d lacks colour %s", k, code)
 		}
@@ -267,7 +267,7 @@ func TestProgressAndSpinner(t *testing.T) {
 		t.Error("spinner frames")
 	}
 	c := NewTheme(envOf(termenv.ANSI))
-	if s := c.ProgressBar(30, 10); !strings.Contains(s, "\x1b[34m") {
+	if s := c.ProgressBar(30, 10); !strings.Contains(s, "\x1b[91m") {
 		t.Errorf("the bar is in the info colour: %q", s)
 	}
 }

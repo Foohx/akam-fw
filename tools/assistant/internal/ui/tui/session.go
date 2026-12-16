@@ -429,9 +429,9 @@ func (m *sessModel) keyIdle(k tea.KeyMsg) {
 	}
 	page := max(m.panelRows()-2, 1)
 	switch k.String() {
-	case "up", "k":
+	case "up":
 		m.scroll++
-	case "down", "j":
+	case "down":
 		m.scroll--
 	case "pgup":
 		m.scroll += page
@@ -803,8 +803,93 @@ func (m *sessModel) panel(rows, w int) []string {
 	return lines
 }
 
+// chipMode: the error screen and a running operation (mockups 11a and 11b) are drawn under the AKAM chip
+// header, like the other screens, instead of the product and camera lines.
+func (m *sessModel) chipMode() bool {
+	if m.compact() || m.pane != nil {
+		return false
+	}
+	if q := m.current(); q != nil {
+		_, ok := q.model.(*ErrorView)
+		return ok
+	}
+	if m.board != nil {
+		return false
+	}
+	return m.title != "" && (m.op != nil || len(m.steps) > 0 || m.prog != nil)
+}
+
+// chipView draws the window of chipMode.
+func (m *sessModel) chipView() string {
+	th, w, h := m.th, m.w, m.h
+	rows := max(h-4, 1)
+	title := m.title
+	var ev *ErrorView
+	if q := m.current(); q != nil {
+		ev, _ = q.model.(*ErrorView)
+		title = ev.Spec.Context
+		ev.NoContext = true
+	}
+	name := m.hdr.Name
+	title = strings.TrimSpace(title)
+	if name != "" {
+		if i := strings.Index(title, " - "+name); i >= 0 {
+			title = title[:i]
+		}
+	}
+	if title == "" {
+		title = "Akam"
+	}
+	var left []ui.Span
+	if name != "" {
+		left = append(left, ui.Span{Text: name, Role: ui.RoleBold}, ui.Span{Text: " " + th.Glyphs.Chev + " ", Role: ui.RoleMuted})
+	}
+	left = append(left, ui.Span{Text: title, Role: ui.RoleHere})
+	sc := ui.Screen{Left: left}
+	if ev == nil {
+		if info := m.stepInfo(); info != "" {
+			sc.Right = []ui.Span{{Text: info, Role: ui.RoleMuted}}
+		}
+	}
+	var body []string
+	if ev != nil {
+		body = m.panel(rows, w)
+	} else {
+		body = m.panel(rows+1, w)[1:] // the title line is in the header now
+	}
+	if m.strip != nil && len(body) > 0 && strings.TrimSpace(body[len(body)-1]) == "" {
+		body[len(body)-1] = m.stripLine(w)
+	}
+	rule := func(st lipgloss.Style) string { return " " + st.Render(strings.Repeat(th.Glyphs.Rule, max(w-2, 0))) }
+	out := []string{th.screenHead(sc, w), rule(th.RuleHead)}
+	out = append(out, body...)
+	out = append(out, rule(th.RuleFoot), m.footer())
+	if len(out) > h && h > 0 {
+		out = out[:h]
+	}
+	for i, l := range out {
+		out[i] = clip(l, w)
+	}
+	return strings.Join(out, "\n")
+}
+
 func (m *sessModel) View() string {
 	w, h := m.w, m.h
+	if m.chipMode() {
+		return m.chipView()
+	}
+	if m.current() == nil && m.pane == nil && m.board != nil && m.board.b.Frame != nil {
+		bv := m.board
+		bv.cursor = min(max(bv.cursor, 0), max(len(bv.b.Rows)-1, 0))
+		out := m.screenView(bv.b.Frame(w, bv.cursor, m.th.ScreenGlyphs()))
+		if len(out) > h && h > 0 {
+			out = out[:h]
+		}
+		for i, l := range out {
+			out[i] = clip(l, w)
+		}
+		return strings.Join(out, "\n")
+	}
 	rows := m.panelRows()
 	var out []string
 	out = append(out, m.header(w)...)

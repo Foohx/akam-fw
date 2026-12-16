@@ -37,6 +37,7 @@ type boardSession struct {
 	closed     int
 	waitedStop int
 	clears     int
+	beforeKey  func() // runs before each key is answered (the user takes a moment)
 }
 
 func (s *boardSession) ClearOutput() { s.mu.Lock(); s.clears++; s.mu.Unlock() }
@@ -54,6 +55,9 @@ func (s *boardSession) SetBoard(b ui.Board) {
 func (s *boardSession) CloseBoard() { s.mu.Lock(); s.closed++; s.mu.Unlock() }
 
 func (s *boardSession) BoardKey() (string, int, error) {
+	if s.beforeKey != nil {
+		s.beforeKey()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(s.keys) == 0 {
@@ -127,6 +131,12 @@ func (s *boardSession) hasStatusMatch(re *regexp.Regexp) bool {
 // runBoard runs the home with a board session and the scripted keys; stdin answers the questions.
 func runBoard(t *testing.T, e *env, bs *boardSession, stdin string) result {
 	t.Helper()
+	return runBoard2(t, e, bs, stdin, append(e.base(), "--camera", "salon")...)
+}
+
+// runBoard2 is runBoard with the whole command line given.
+func runBoard2(t *testing.T, e *env, bs *boardSession, stdin string, args ...string) result {
+	t.Helper()
 	t.Setenv("AKAM_FORCE_TTY", "1")
 	h := e.hooks()
 	h.UI = func(o *cli.Options, st cli.Streams, log *state.Log, secrets *state.Secrets, dry bool) ui.UI {
@@ -135,7 +145,7 @@ func runBoard(t *testing.T, e *env, bs *boardSession, stdin string) result {
 		return boardOuter{p, bs}
 	}
 	// the first line answers "register this camera?" (No)
-	return runWith(e, h, "\n"+stdin, append(e.base(), "--camera", "salon")...)
+	return runWith(e, h, "\n"+stdin, args...)
 }
 
 // countDial wraps the discovery dialer: it counts every connection attempt and refuses them all
@@ -146,6 +156,9 @@ func (e *env) countDial(n *atomic.Int32, block bool) {
 		n.Add(1)
 		if block {
 			<-ctx.Done()
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				e.dialTimedOut.Add(1)
+			}
 			return nil, errors.New("stopped (test)")
 		}
 		return inner(ctx, network, addr)
@@ -164,7 +177,7 @@ func TestNoNetworkBeforeScanYes(t *testing.T) {
 			e.fakeLAN("192.0.2.99")
 			var n atomic.Int32
 			e.countDial(&n, false)
-			bs := &boardSession{keys: []string{"c", "s", "esc", "esc"}}
+			bs := &boardSession{keys: []string{"f", "s", "esc", "esc"}}
 			r := runBoard(t, e, bs, tc.stdin)
 			expectRC(t, r, 0)
 			if got := n.Load() > 0; got != tc.dials {
@@ -201,7 +214,7 @@ func TestHomeAndChooserSendNothing(t *testing.T) {
 	e.fakeLAN("192.0.2.99")
 	var n atomic.Int32
 	e.countDial(&n, false)
-	bs := &boardSession{keys: []string{"c", "esc", "esc"}}
+	bs := &boardSession{keys: []string{"f", "esc", "esc"}}
 	r := runBoard(t, e, bs, "")
 	expectRC(t, r, 0)
 	if n.Load() != 0 {
@@ -230,7 +243,7 @@ func TestEscStopsScan(t *testing.T) {
 	e.fakeLAN("192.0.2.99")
 	var n atomic.Int32
 	e.countDial(&n, true) // every connection hangs until the context is cancelled
-	bs := &boardSession{keys: []string{"c", "s", "esc", "esc"}, escOnWait: true, escAfter: func() bool { return n.Load() > 0 }}
+	bs := &boardSession{keys: []string{"f", "s", "esc", "esc"}, escOnWait: true, escAfter: func() bool { return n.Load() > 0 }}
 	r := runBoard(t, e, bs, "y\n")
 	expectRC(t, r, 0)
 	if bs.waitedStop == 0 {
@@ -239,15 +252,15 @@ func TestEscStopsScan(t *testing.T) {
 	if n.Load() == 0 {
 		t.Error("the scan never started")
 	}
-	if got := bs.last(); len(got.Rows) != 8 {
-		t.Errorf("the home did not come back: %d rows", len(got.Rows))
+	if got := bs.last(); len(got.Rows) != 1 || got.Frame == nil {
+		t.Errorf("the dashboard did not come back: %d rows", len(got.Rows))
 	}
 }
 
 // L7: the chooser help says that r connects to the remembered addresses at once, without asking.
 func TestChooserHelpSaysRecheckProbesAtOnce(t *testing.T) {
 	e := newEnv(t)
-	bs := &boardSession{keys: []string{"c", "esc", "esc"}}
+	bs := &boardSession{keys: []string{"f", "esc", "esc"}}
 	r := runBoard(t, e, bs, "y\n")
 	expectRC(t, r, 0)
 	help := strings.Join(bs.last().Help, "\n")
@@ -272,46 +285,62 @@ func TestSessionEndCancelsTheSearch(t *testing.T) {
 	e.fakeLAN("192.0.2.99")
 	var n atomic.Int32
 	e.countDial(&n, true) // every connection hangs until the context is cancelled
-	bs := &boardSession{keys: []string{"c", "s"}, endAfter: func() bool { return n.Load() > 0 }}
+	bs := &boardSession{keys: []string{"f", "s"}, endAfter: func() bool { return n.Load() > 0 }}
 	done := make(chan result, 1)
-	start := time.Now()
 	go func() { done <- runBoard(t, e, bs, "y\n") }()
 	select {
 	case <-done:
 	case <-time.After(20 * time.Second):
 		t.Fatal("the search kept running after the session ended")
 	}
-	// a probe that is not cancelled waits its own 2 s timeout
-	if d := time.Since(start); d > 1500*time.Millisecond {
-		t.Errorf("the search took %v to notice that the session ended", d)
+	// a probe that is not cancelled ends by its own 2 s timeout (no wall-clock bound: count those instead)
+	if k := e.dialTimedOut.Load(); k != 0 {
+		t.Errorf("%d probes ended by their own timeout instead of the session end", k)
 	}
 	if n.Load() == 0 {
 		t.Error("the scan never started")
 	}
 }
 
-// The home rows are the seven lines of the mockup plus Configs, with the digits as hidden shortcuts (8 is
-// the camera chooser, so Configs is 9) and Enter opening the row under the cursor.
-func TestHomeBoardRows(t *testing.T) {
+// The home is the dashboard of the cameras: one row per known camera (its name is the row ID), drawn by
+// the screen layout, with the keys that act on the camera under the cursor.
+func TestHomeBoardIsTheCameraDashboard(t *testing.T) {
 	e := newEnv(t)
 	bs := &boardSession{keys: []string{"esc"}}
 	r := runBoard(t, e, bs, "")
 	expectRC(t, r, 0)
 	b := bs.boards[0]
-	var labels []string
-	for i, row := range b.Rows {
-		labels = append(labels, row.Label)
-		hot := string(rune('1' + i))
-		if row.Label == "Configs" {
-			hot = "9"
+	if len(b.Rows) != 1 || b.Rows[0].ID != "salon" || b.Frame == nil {
+		t.Fatalf("rows: %+v", b.Rows)
+	}
+	var keys []string
+	for _, k := range b.Keys {
+		keys = append(keys, k.Key)
+	}
+	for _, want := range []string{"u", "b", "o", "n", "s", "q", "r", "f", "i", "g"} {
+		found := false
+		for _, k := range keys {
+			found = found || k == want
 		}
-		if row.Hot != hot {
-			t.Errorf("row %d hot key %q", i, row.Hot)
+		if !found {
+			t.Errorf("the dashboard does not report the key %s: %v", want, keys)
 		}
 	}
-	want := "Set up a new camera|Update this camera|Camera options|Back up / restore|Find cameras|Settings|Check this computer|Configs"
-	if strings.Join(labels, "|") != want {
-		t.Errorf("rows: %v", labels)
+}
+
+// With no camera known the home is the first-run screen: three ways to start.
+func TestHomeFirstRunScreen(t *testing.T) {
+	e := newEnv(t)
+	bs := &boardSession{keys: []string{"esc"}}
+	r := runBoard2(t, e, bs, "", "--no-color", "--state-dir", e.state, "--camera", "fresh")
+	expectRC(t, r, 0)
+	b := bs.boards[0]
+	var ids []string
+	for _, row := range b.Rows {
+		ids = append(ids, row.ID+":"+row.Hot)
+	}
+	if strings.Join(ids, " ") != "n:n f:f i:i" || b.Frame == nil {
+		t.Errorf("first-run rows: %v", ids)
 	}
 }
 
@@ -319,7 +348,7 @@ func TestHomeBoardRows(t *testing.T) {
 // action, not by the home itself.
 func TestHomeClearsOutputAtEachAction(t *testing.T) {
 	e := newEnv(t)
-	bs := &boardSession{keys: []string{"c", "esc", "c", "esc", "esc"}}
+	bs := &boardSession{keys: []string{"f", "esc", "f", "esc", "esc"}}
 	r := runBoard(t, e, bs, "")
 	expectRC(t, r, 0)
 	if bs.clears != 2 {

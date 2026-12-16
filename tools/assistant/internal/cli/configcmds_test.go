@@ -12,8 +12,8 @@ import (
 
 	camssh "github.com/Foohx/akam-fw/tools/assistant/internal/camera/ssh"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/cli"
+	"github.com/Foohx/akam-fw/tools/assistant/internal/installer/nativeapp/sdcard"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/profile"
-	"github.com/Foohx/akam-fw/tools/assistant/internal/sdcard"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/state"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/testfake"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/ui"
@@ -175,7 +175,8 @@ func TestConfigSecretsAndWifiAreOptInAndNeverLeak(t *testing.T) {
 	}
 	contains(t, r.err, "Also keep the video and MQTT passwords in the global config? They are stored on this computer in a private file; anyone with access to your account can read it. [y/N]")
 	// yes to the passwords (typed twice), yes to the Wi-Fi (the camera's network is the default)
-	in := "y\n" + pwStream + "\n" + pwStream + "\n" + pwMqtt + "\n" + pwMqtt + "\ny\n\n" + pwWifi + "\n"
+	// (the camera's own copies of the two passwords, kept when they were set above, are offered: No types them again)
+	in := "y\nn\n" + pwStream + "\n" + pwStream + "\nn\n" + pwMqtt + "\n" + pwMqtt + "\ny\n\n" + pwWifi + "\n"
 	r = e.cr("y\n"+in, "config", "save-global") // replace the existing global config? yes
 	expectRC(t, r, 0)
 	contains(t, r.out, "Secrets saved in a private file (video password: set   MQTT password: set   Wi-Fi: set)")
@@ -399,9 +400,11 @@ func TestConfigApplyHelpersSecretsAndOrder(t *testing.T) {
 			t.Errorf("the Wi-Fi was sent to a running camera: %s", c)
 		}
 	}
-	// local config: settings only, no secret copied next to it
-	if profile.Exists(e.cameraPlace("salon"), profile.Secrets) {
-		t.Error("applying a config copied the secrets to the camera's own files")
+	// the camera's own secrets file keeps the two passwords that were just sent (so `config show --reveal` can show
+	// them), and never the Wi-Fi, which is not applied to a running camera
+	csec, cerr := profile.Load(e.cameraPlace("salon"), profile.Secrets)
+	if cerr != nil || csec.Get(profile.AuthPassword) != pwStream || csec.Get(profile.MQTTPassword) != pwMqtt || csec.Has(profile.WifiPassword) || csec.Has(profile.WifiSSID) {
+		t.Errorf("the camera's own secrets after an apply: %v %v", csec, cerr)
 	}
 	b, _ := os.ReadFile(e.cameraPlace("salon").Settings)
 	notContains(t, string(b), pwStream, pwMqtt, pwWifi)
@@ -874,16 +877,20 @@ func TestEditGlobalPlainListNeedsNoCamera(t *testing.T) {
 	}
 }
 
-// rowSession is a board session that opens one row of the home and then leaves.
+// rowSession is a board session that presses one key of the home (Enter on a row, or key) and then leaves.
 type rowSession struct {
 	*boardSession
 	once bool
 	row  int
+	key  string
 }
 
 func (s *rowSession) BoardKey() (string, int, error) {
 	if !s.once {
 		s.once = true
+		if s.key != "" {
+			return s.key, s.row, nil
+		}
 		return "enter", s.row, nil
 	}
 	return "esc", 0, nil
@@ -896,11 +903,11 @@ type rowOuter struct {
 
 func (o rowOuter) Session(fn func(ui.UI) error) error { return fn(o.s) }
 
-// The home of the session has a Configs row (shortcut 9) that opens the Configs screen.
-func TestHomeSessionConfigsRow(t *testing.T) {
+// The home of the session opens the Configs screen with the key g (the dashboard has no menu rows).
+func TestHomeSessionConfigsKey(t *testing.T) {
 	e := cfgEnv(t)
 	e.writeCfg(e.globalPlace(), "led.status", "off")
-	rs := &rowSession{row: 7}
+	rs := &rowSession{row: 0, key: "g"}
 	h := e.hooks()
 	h.UI = func(o *cli.Options, st cli.Streams, log *state.Log, secrets *state.Secrets, dry bool) ui.UI {
 		p := cli.NewPlainUI(o, st, log, secrets, dry)
@@ -911,9 +918,12 @@ func TestHomeSessionConfigsRow(t *testing.T) {
 	r := runWith(e, h, "\n1\n", append(e.base(), "--camera", "salon")...)
 	expectRC(t, r, 0)
 	contains(t, r.out, "Configs - global, local, copy", "Global config (saved)", "Global config (the default template for new cameras)", "Front LED")
-	last := rs.boards[0]
-	if last.Rows[7].Label != "Configs" || last.Rows[7].Hot != "9" {
-		t.Errorf("row: %+v", last.Rows[7])
+	hasG := false
+	for _, k := range rs.boards[0].Keys {
+		hasG = hasG || k.Key == "g"
+	}
+	if !hasG {
+		t.Errorf("the home does not report the g key: %+v", rs.boards[0].Keys)
 	}
 }
 
@@ -930,7 +940,7 @@ func TestVerifyAppliesThePendingConfigAfterAYes(t *testing.T) {
 	r := w.run("\n\nn\nn\n", "verify")
 	expectRC(t, r, 0)
 	contains(t, r.out+r.err, "The config you chose for this camera", "1 change(s) from the camera's current settings:", "auto  ->  off", "Nothing was sent.",
-		"Not applied yet. When you want it: ./akam config apply --global")
+		"Not applied yet. When you want it: akam config apply --global")
 	if w.readState("config_pending") != "1" || len(w.cam.CtlSets()) != 0 {
 		t.Error("applied without a yes, or the choice was forgotten")
 	}

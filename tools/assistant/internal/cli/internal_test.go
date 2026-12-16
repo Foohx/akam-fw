@@ -94,7 +94,20 @@ func TestParseArgs(t *testing.T) {
 }
 
 func TestHelpMentionsEveryCommandOfThisPhase(t *testing.T) {
-	for _, w := range []string{"find-camera", "hostname", "rtsp-auth", "led ", "audio ", "picture ", "debug ", "onvif ", "talk ", "say FILE", "status", "cameras", "rename-camera", "register", "version", "self-test", "forget-host-key", "--trust-new-host-key", "--plain", "--state-dir", "releases ", "--stock", "--include-prereleases", "Which firmware?"} {
+	for _, w := range []string{"find-camera", "hostname", "rtsp-auth", "led ", "audio ", "picture ", "control-port ", "api-key ", "onvif ", "talk ", "say FILE", "status", "cameras", "rename-camera", "register", "version", "self-test", "forget-host-key", "--trust-new-host-key", "--plain", "--state-dir", "releases ", "--stock", "--include-prereleases", "Which firmware?"} {
+		if !strings.Contains(helpText, w) {
+			t.Errorf("help lacks %q", w)
+		}
+	}
+}
+
+// say plays WAV, MP3, FLAC and Ogg Vorbis with no ffmpeg (docs/assistant.md): the help must not say
+// that ffmpeg converts every file, and the speaker is off by default on both cameras.
+func TestHelpSayDoesNotNeedFfmpeg(t *testing.T) {
+	if strings.Contains(helpText, "ffmpeg converts it") {
+		t.Error("help says ffmpeg converts the file of say")
+	}
+	for _, w := range []string{"WAV, MP3, FLAC and Ogg", "off by default on both cameras"} {
 		if !strings.Contains(helpText, w) {
 			t.Errorf("help lacks %q", w)
 		}

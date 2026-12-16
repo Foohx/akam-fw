@@ -52,9 +52,9 @@ func (m *YesNo) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case "enter":
 		m.Done, m.Result = true, m.yes
 		return m, tea.Quit
-	case "left", "h", "shift+tab":
+	case "left", "shift+tab":
 		m.yes = true
-	case "right", "l", "tab":
+	case "right", "tab":
 		m.yes = false
 	}
 	return m, nil
@@ -260,8 +260,8 @@ func (m *Input) body() string {
 // maxNumbered is the number of items that get a digit shortcut; a longer list is filtered by typing.
 const maxNumbered = 9
 
-// Picker chooses one item: arrows or j/k, Enter, a digit (the first nine items), Esc or q to cancel.
-// Past nine items, typing narrows the list ("/" starts the filter when its first letter is j, k or q).
+// Picker chooses one item: arrows, Enter, a digit (the first nine items), Esc or q to cancel.
+// Past nine items, typing narrows the list ("/" starts the filter when its first letter is q, which cancels; j and k are plain letters).
 type Picker struct {
 	Title string
 	Items []string
@@ -383,10 +383,6 @@ func (m *Picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	switch s {
-	case "k":
-		m.move(-1)
-	case "j":
-		m.move(1)
 	case "q":
 		m.Done, m.Cancelled = true, true
 		return m, tea.Quit
@@ -474,7 +470,7 @@ func (m *Picker) body() string {
 // ---------------------------------------------------------------- main menu
 
 // Menu is the full-screen step menu with status (done / todo / blocked / stale), like tui_menu.sh:
-// arrows or j/k, Enter runs, ? shows what the selected line does, q quits.
+// arrows, Enter runs, ? shows what the selected line does, q quits.
 type Menu struct {
 	Title string
 	Items []ui.MenuItem
@@ -508,11 +504,11 @@ func (m *Menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.W, m.H = v.Width, v.Height
 	case tea.KeyMsg:
 		switch v.String() {
-		case "up", "k":
+		case "up":
 			if m.Cursor > 0 {
 				m.Cursor--
 			}
-		case "down", "j":
+		case "down":
 			if m.Cursor < len(m.Items)-1 {
 				m.Cursor++
 			}

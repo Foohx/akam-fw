@@ -21,11 +21,15 @@ import (
 
 	"github.com/Foohx/akam-fw/tools/assistant/internal/assets"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/audio"
+	"github.com/Foohx/akam-fw/tools/assistant/internal/camera/akamapi"
+	"github.com/Foohx/akam-fw/tools/assistant/internal/camera/ctl"
 	camssh "github.com/Foohx/akam-fw/tools/assistant/internal/camera/ssh"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/camera/telnet"
+	"github.com/Foohx/akam-fw/tools/assistant/internal/installer/appfs"
+	"github.com/Foohx/akam-fw/tools/assistant/internal/installer/nativeapp/sdcard"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/kit"
+	"github.com/Foohx/akam-fw/tools/assistant/internal/models"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/platform"
-	"github.com/Foohx/akam-fw/tools/assistant/internal/sdcard"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/state"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/ui"
 )
@@ -56,11 +60,25 @@ type Hooks struct {
 	HTTP *kit.Client
 	// SD is the microSD card layer; nil uses the real one (guards on /sys, writes through `akam sd-helper`).
 	SD sdcard.Backend
+	// Control builds the camera API of the control screens (the 2K's signed API); nil uses the real one.
+	Control func(ip string) (CamControl, error)
+	// Clipboard copies text (tests); nil uses the system tool or the terminal.
+	Clipboard func(text string) bool
+	// Reboot restarts the camera at ip over SSH; nil uses the real one.
+	Reboot func(ip string) error
+	// CamAPI builds the client of a camera's signed control API (update of the 2K); nil uses the real one.
+	CamAPI func(host string, k akamapi.Key) *akamapi.Client
+	// Backup2K reads the six partitions of the 2K into a folder (backup-2k); nil uses appfs.Backup over SSH.
+	// SourceRoot is the source checkout `build` runs the repository scripts in (tests); "" looks for the real one.
+	SourceRoot string
+	Backup2K   func(ctx context.Context, dial func(port int) (appfs.Conn, error), dir string, say func(string)) (*appfs.BackupResult, error)
 }
 
 // App is one run of the program.
 type App struct {
 	Opt        *Options
+	newType    string // camera type chosen for a camera created in this run, stored once its state is open
+	keyNoted   bool   // the "key file permissions are not checked" note was said (once)
 	squashSaid string // md5 of the image whose "structure checked" line was printed (said once)
 	Env        Env
 	UI         ui.UI
@@ -78,7 +96,13 @@ type App struct {
 	staged       *stagedKit // a verified kit waiting to be installed (fwkit.go)
 	cliFW        fwSource   // the firmware named on the command line (zero: none): the chooser is skipped
 	camIP        string
+	ctlCl        ctl.Client // the signed-API client of the camera this run reads and changes settings on (ctlapi.go)
+	ctlHost      string
+	ctlReported  bool            // the last ctlExchange already explained its failure
+	ctlNoKey     bool            // the user declined to make an API key in this run: not asked again
 	live         *liveHealth     // what a flow read of the chosen camera this session (header badges)
+	changeSource string          // where the settings written now come from: "install", "assistant" (the change log)
+	changeWhere  string          // the screen: "Options", "Control"
 	tn           *telnet.Session // the maintenance telnet session (backup, flash)
 	passphrase   *string
 	exitOverride int
@@ -192,6 +216,7 @@ func Run(argv []string, st Streams, version string, hooks Hooks) int {
 		}
 	}
 	dir := cams.DirOf(cams.Name)
+	created := !state.CameraExists(base, cams.Name)
 	a.St, err = state.Open(dir, opt.DryRun, secrets)
 	if err != nil {
 		errln("akam: cannot open the state in " + dir + ": " + err.Error())
@@ -208,6 +233,16 @@ func Run(argv []string, st Streams, version string, hooks Hooks) int {
 		}
 	}
 	a.UI = mk(opt, st, a.Log, secrets, opt.DryRun)
+	// The type of a camera that is created now: the one asked (first run) or given with --model. An existing
+	// camera is never retyped here, and one without a type stays a 1080p (see cameraType).
+	if created && a.newType == "" {
+		a.newType = strings.TrimSpace(opt.Model)
+	}
+	if created && a.newType != "" {
+		if _, known := models.ByID(a.newType); known {
+			a.setCameraType(a.newType)
+		}
+	}
 	if opt.Camera != "" {
 		_ = cams.Remember(cams.Name)
 	}
@@ -299,8 +334,32 @@ func (a *App) dispatch(cmd string) error {
 	if len(a.Opt.Args) > 1 {
 		args = a.Opt.Args[1:]
 	}
-	if o := a.Opt; cmd != "config" && (o.CfgGlobal || o.CfgSecrets || o.CfgFrom != "" || o.CfgOnly != "") {
+	if o := a.Opt; cmd != "config" && !(cmd == "import-backup" && !o.CfgGlobal && !o.CfgSecrets && o.CfgOnly == "") && (o.CfgGlobal || o.CfgSecrets || o.CfgFrom != "" || o.CfgOnly != "") {
 		return usageErr("akam: --global, --from, --only and --include-secrets are options of the config command (see " + Prog + " help)")
+	}
+	if err := a.checkRepoOption(cmd); err != nil {
+		return err
+	}
+	if cmd == "api-key" && a.is2K() { // on the 2K it is key-2k
+		return a.cmdKey2K()
+	}
+	if cmd == "update" && a.is2K() { // the 2K has its own flow; every other gated command stays refused on it
+		return a.cmdUpdate2K()
+	}
+	if opts2KCommands[cmd] && a.is2K() { // the options of the 2K go through its signed API (rot2kopts.go)
+		return a.dispatch2KOpts(cmd, args)
+	}
+	if services2KCommands[cmd] && a.is2K() { // MQTT, ONVIF, stream password, NTP, microphone: the user-file rows of the same API (rot2kservices.go)
+		return a.dispatch2KServices(cmd, args)
+	}
+	if cmd == "track" || cmd == "wifi" || cmd == "settings" {
+		return usageErr(fmt.Sprintf("akam: %s is a command of the Rotatable 2K (its options go through the signed API); see %s help", cmd, Prog))
+	}
+	revealOnly := cmd == "config" && a.Opt.CfgReveal                                         // reads this computer's files only: any model
+	if gatedCommands[cmd] && !revealOnly && !((cmd == "talk" || cmd == "say") && a.is2K()) { // talk and say need only RTSP and the API: the 2K serves them
+		if err := a.modelGate(cmd); err != nil {
+			return err
+		}
 	}
 	switch cmd {
 	case "":
@@ -346,7 +405,11 @@ func (a *App) dispatch(cmd string) error {
 	case "led":
 		return a.cmdLed(args)
 	case "debug":
-		return a.cmdDebug(args)
+		return usageErr(fmt.Sprintf("akam: debug was removed: port 8091 is closed to the network and the assistant uses the signed API. For the optional LAN opt-in of that port see: %s control-port status", Prog))
+	case "control-port":
+		return a.cmdControlPort(args)
+	case "api-key":
+		return a.cmdAPIKey(args)
 	case "onvif":
 		return a.cmdOnvif(args)
 	case "key":
@@ -372,6 +435,8 @@ func (a *App) dispatch(cmd string) error {
 			return usageErr("akam: step needs a name: " + strings.Join(state.Steps, " "))
 		}
 		return a.runStep(args[0])
+	case "release-source":
+		return a.cmdReleaseSource(args)
 	case "get-kit":
 		return a.cmdGetKit()
 	case "update":
@@ -394,8 +459,28 @@ func (a *App) dispatch(cmd string) error {
 		return a.cmdFlash()
 	case "image":
 		return a.cmdImage()
+	case "prepare-2k-sd":
+		return a.cmdPrepare2KSD()
+	case "seed-2k":
+		return a.cmdSeed2K()
+	case "key-2k":
+		return a.cmdKey2K()
+	case "backup-2k":
+		return a.cmdBackup2K()
+	case "backup-location":
+		return a.cmdBackupLocation(args)
+	case "assistant-settings":
+		return a.cmdAssistantSettings(args)
+	case "changes":
+		return a.cmdChanges(args)
+	case "import-backup":
+		return a.cmdImportBackup(args)
+	case "appfs-build":
+		return a.cmdAppfsBuild()
+	case "appfs-flash":
+		return a.cmdAppfsFlash()
 	case "build":
-		return a.notYet(cmd)
+		return a.cmdBuild()
 	}
 	return usageErr(fmt.Sprintf("akam: unknown command '%s' (see %s help)", cmd, Prog))
 }
@@ -408,6 +493,11 @@ func (a *App) notYet(cmd string) error {
 }
 
 func (a *App) runStep(name string) error {
+	if gatedCommands[name] {
+		if err := a.modelGate(name); err != nil {
+			return err
+		}
+	}
 	switch name {
 	case "doctor":
 		return a.cmdDoctor()
@@ -602,16 +692,6 @@ func (a *App) run(c *camssh.Client, cmd string, stdin io.Reader, logCmd string) 
 	ctx, cancel := context.WithTimeout(a.Ctx, 60*time.Second)
 	defer cancel()
 	return c.Run(ctx, cmd, stdin)
-}
-
-func joinNonEmpty(parts ...string) string {
-	var out []string
-	for _, p := range parts {
-		if p != "" {
-			out = append(out, p)
-		}
-	}
-	return strings.Join(out, " ")
 }
 
 // envSecret is the value an AKAM_*PASS* variable had at start-up (they are removed from the

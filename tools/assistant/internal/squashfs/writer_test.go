@@ -153,10 +153,6 @@ func TestWriterOptions(t *testing.T) {
 	if _, _, err := Build(root, Options{Time: 1, MaxSize: 4096}); !errors.Is(err, ErrLimit) {
 		t.Errorf("MaxSize: %v", err)
 	}
-	var w bytes.Buffer
-	if _, err := Write(&w, root, Options{Time: 1}); err != nil || !bytes.Equal(w.Bytes(), img) {
-		t.Errorf("Write differs from Build (%v)", err)
-	}
 	// per-inode times without AllTime
 	n := dirN("", 0o755, fileN("a", 0o644, nil))
 	n.MTime, n.Children[0].MTime = 10, 20

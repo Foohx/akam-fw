@@ -14,85 +14,8 @@ import (
 	"github.com/Foohx/akam-fw/tools/assistant/internal/ui"
 )
 
-// This file: debug, onvif, hostname, rtsp-auth, the commands that run a camera helper script
+// This file: onvif, hostname, rtsp-auth, the commands that run a camera helper script
 // over SSH (steps_camera.sh). Secrets go on stdin only.
-
-// ---------------------------------------------------------------- debug
-
-func (a *App) cmdDebug(args []string) error {
-	action := "status"
-	if len(args) > 0 {
-		action = args[0]
-	}
-	min := ""
-	switch action {
-	case "on":
-		if len(args) > 2 {
-			return usageErr(fmt.Sprintf("akam: debug on takes at most one number of minutes (see %s help)", Prog))
-		}
-		if len(args) == 2 {
-			min = args[1]
-			n, err := strconv.Atoi(min)
-			if err != nil || !allDigits(min) || n < 1 || n > 1440 {
-				return usageErr(fmt.Sprintf("akam: debug on: MINUTES must be a whole number from 1 to 1440 (see %s help)", Prog))
-			}
-		}
-	case "off", "status":
-		if len(args) > 1 {
-			return usageErr(fmt.Sprintf("akam: debug %s takes no argument (see %s help)", action, Prog))
-		}
-	default:
-		return usageErr(fmt.Sprintf("akam: debug needs on [MINUTES], off or status (see %s help)", Prog))
-	}
-	remote := remoteDebug(action, min)
-	a.banner("Debug mode of the control port: " + action)
-	ip, err := a.camNeedIP()
-	if err != nil {
-		return err
-	}
-	if a.UI.Dry() {
-		if action == "on" {
-			a.UI.Say("  WOULD ask: Let anyone on your network change the camera settings through port 8091? [y/N]")
-		}
-		a.UI.Say("  WOULD run over SSH on the camera: " + remote)
-		return nil
-	}
-	c, err := a.connectTools(ip)
-	if err != nil {
-		return err
-	}
-	defer c.Close()
-	if action == "on" {
-		if err := a.UI.RequireTTY("allowing writes on the control port"); err != nil {
-			return err
-		}
-		ok, _ := a.UI.AskYN("  Let anyone on your network change the camera settings through port 8091 for a while?")
-		if !ok {
-			a.UI.Say("  Left as it was (read-only).")
-			return nil
-		}
-	}
-	res, err := a.run(c, remote, nil, "")
-	if err != nil {
-		return err
-	}
-	out := strings.TrimRight(res.Combined(), "\n")
-	if res.Status != 0 {
-		if out != "" {
-			a.UI.Say("  " + out)
-		}
-		return a.UI.Fail(fmt.Sprintf("the camera did not run %s %s.", debugCmd, action),
-			fmt.Sprintf("it may run an older Akam image without the debug command (%s update), or ak_rtsp may not be running.", Prog))
-	}
-	a.UI.Say("  " + out)
-	switch action {
-	case "on":
-		a.UI.Warn(fmt.Sprintf("anyone on your network can now change the camera settings through port 8091 until it is switched off: %s debug off.", Prog))
-	case "off":
-		a.UI.Good("  Port 8091 is read-only for the network again.")
-	}
-	return nil
-}
 
 func allDigits(s string) bool {
 	if s == "" {
@@ -417,7 +340,7 @@ func (a *App) rtspAuthSet(c *camssh.Client, ip string) error {
 			fmt.Sprintf("does this image have %s set-creds? Build and flash a current image (%s update).", rtspAuthCmd, Prog))
 	}
 	a.UI.Good(fmt.Sprintf("  The video stream now asks for a user name and password (user: %s).", user))
-	a.secretsAfterSet(profile.AuthPassword, "", user, pw, true) // a copy saved for this camera is now out of date
+	a.secretsAfterSet(profile.AuthPassword, "", user, pw) // the copy kept for this camera follows
 	a.UI.Say("  This password is now also stored on the camera (a file only root can read) so that ONVIF can verify it.")
 	a.UI.Say("  Players that are watching are disconnected within a second and ask again.")
 	a.rtspStreamHint(user, ip)
@@ -465,7 +388,7 @@ func (a *App) rtspAuthDisable(c *camssh.Client, ip string) error {
 		return a.UI.Fail("the camera could not remove the credentials.", fmt.Sprintf("does this image have %s? (%s update)", rtspAuthCmd, Prog))
 	}
 	a.UI.Good("  The video stream is open again (no password; the copy stored for ONVIF is removed too).")
-	a.secretsAfterSet(profile.AuthPassword, "", "", "", false)
+	a.secretsAfterSet(profile.AuthPassword, "", "", "")
 	return nil
 }
 

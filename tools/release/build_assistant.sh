@@ -15,7 +15,7 @@
 # and a second machine's run, before the first public release).
 #
 # Environment (all optional):
-#   AKAM_VERSION          version shown by `akam version` (default: git describe --always)
+#   AKAM_VERSION          version shown by `akam version` (default: tools/assistant/version.txt)
 #   SOURCE_DATE_EPOCH     timestamp of the archives (default: commit date of HEAD)
 #   AKAM_ALLOW_DIRTY=1    build from a dirty tree (never for a release)
 #   AKAM_ALLOW_ANY_GO=1   accept a Go other than the pinned one (never for a release)
@@ -59,7 +59,7 @@ if [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ] && [ "${AKAM_ALLOW_
 fi
 EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct)}"
 case "$EPOCH" in '' | *[!0-9]*) die "SOURCE_DATE_EPOCH must be a number of seconds" ;; esac
-VERSION="${AKAM_VERSION:-$(git -C "$ROOT" describe --always 2>/dev/null || echo dev)}"
+VERSION="${AKAM_VERSION:-$(tr -d "[:space:]" <"$ROOT/tools/assistant/version.txt" 2>/dev/null || echo dev)}"
 export VERSION
 BUILD="$ROOT/tools/assistant/build.sh"
 TARGETS="${AKAM_TARGETS:-linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64}"
@@ -68,7 +68,7 @@ export AKAM_TARGETS="$TARGETS"
 # --- build (build.sh refuses an unpinned Go) -----------------------------------------------------
 case "$OUT" in /*) ;; *) die "--out must be an absolute path" ;; esac
 mkdir -p "$OUT"
-rm -f "$OUT"/akam-* "$OUT"/SHA256SUMS "$OUT"/SHA256SUMS.sig "$OUT"/LICENSE "$OUT"/THIRD_PARTY_NOTICES.md
+rm -f "$OUT"/akam-* "$OUT"/SHA256SUMS "$OUT"/LICENSE "$OUT"/THIRD_PARTY_NOTICES.md
 log "version $VERSION, SOURCE_DATE_EPOCH $EPOCH, targets: $TARGETS"
 "$BUILD" notices >/dev/null || die "THIRD_PARTY_NOTICES.md does not list every linked module (build.sh notices)"
 "$BUILD" flat "$OUT"
@@ -82,7 +82,7 @@ for t in $TARGETS; do
     [ -s "$f" ] || die "missing $f"
     if [ -n "$HOME" ] && [ "$HOME" != / ] && grep -aqF -e "$HOME" "$f"; then die "$f contains the home directory path"; fi
     if grep -aqF -e "$ROOT" "$f"; then die "$f contains the checkout path"; fi
-    [ "$(wc -c <"$f")" -le $((12 * 1024 * 1024)) ] || die "$f is larger than the 12 MiB binary budget"
+    [ "$(wc -c <"$f")" -le $((20 * 1024 * 1024)) ] || die "$f is larger than the 20 MiB binary budget"
     info=$(go version -m "$f")
     case "$info" in *akamtest*) die "$f was built with the akamtest tag" ;; esac
     case "$info" in *CGO_ENABLED=0*) ;; *) die "$f was not built with CGO_ENABLED=0" ;; esac
@@ -109,10 +109,11 @@ for t in $TARGETS; do
     fi
 done
 
-# The archive budget is 5 MiB per target (specs/installer.md)
+# The archive budget is 8 MiB per target (specs/kit-and-release.md): archives are about 0.42 of the binary, which has a 20 MiB hard / 16 MiB soft budget
+# (the 5 MiB figure dated from the 12 MiB binary budget; windows/amd64 measured 5.2 MiB with a 12.5 MiB binary)
 for a in "$OUT"/akam-*.tar.gz "$OUT"/akam-*.zip; do
     [ -f "$a" ] || continue
-    [ "$(wc -c <"$a")" -le $((5 * 1024 * 1024)) ] || die "$(basename "$a") is larger than 5 MiB"
+    [ "$(wc -c <"$a")" -le $((8 * 1024 * 1024)) ] || die "$(basename "$a") is larger than 8 MiB"
 done
 
 # --- signing hooks (not implemented: unsigned binaries, documented in the install guide) -----

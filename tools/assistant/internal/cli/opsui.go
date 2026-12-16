@@ -20,8 +20,6 @@ func (a *App) op() opr {
 	return opr{o}
 }
 
-func (p opr) on() bool { return p.o != nil }
-
 func (p opr) plan(items ...string) {
 	if p.o != nil {
 		p.o.OpPlan(items)

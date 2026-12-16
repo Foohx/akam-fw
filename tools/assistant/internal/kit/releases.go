@@ -13,7 +13,7 @@ import (
 )
 
 // The list of the releases published on GitHub. It is ADVICE, never trust: it only tells the user which
-// versions exist. The kit that is finally chosen is downloaded and verified (SHA256SUMS and signature)
+// versions exist. The kit that is finally chosen is downloaded and verified (SHA256SUMS)
 // exactly as when a version is typed by hand, and nothing the list says (name, date, text) is shown
 // except a version number that passed the strict tag rule below.
 
@@ -60,7 +60,7 @@ func ReleaseTag(ver string) string { return FirmwareTagPrefix + strings.TrimPref
 var ErrBadReleaseList = errors.New("the answer is not a list of releases")
 
 // Release is one usable firmware release for a model: a published, non-draft release whose tag is
-// firmware-vX.Y.Z and that carries the kit of that model, SHA256SUMS and its signature.
+// firmware-vX.Y.Z and that carries the kit of that model and SHA256SUMS.
 type Release struct {
 	Version    string // X.Y.Z, without the prefix
 	Tag        string // firmware-vX.Y.Z
@@ -125,18 +125,6 @@ type apiRelease struct {
 	} `json:"assets"`
 }
 
-// ParseReleases keeps the usable firmware releases of the API answer for one camera model, newest version
-// first. A release is kept when it is not a draft, its tag is exactly firmware-vX.Y.Z, it carries
-// akam-kit-<model>-X.Y.Z.tar.xz, SHA256SUMS and SHA256SUMS.sig, and (unless includePre) it is not marked as a
-// prerelease. A release without a kit for this model (an older release, or a model that was dropped) is simply
-// not listed. Anything else (assistant releases, malformed entries) is skipped silently: it never hides the
-// good ones, but an answer that is not a JSON array is an error.
-func ParseReleases(data []byte, includePre bool, model string) ([]Release, error) {
-	out, _, err := parseReleasePage(data, includePre, model, map[string]bool{})
-	sortReleases(out)
-	return out, err
-}
-
 // parseReleasePage parses one page; seen (versions already kept, updated here) makes a version that shows up
 // twice count once. n is the number of entries of the page (usable or not), to tell a short last page.
 func parseReleasePage(data []byte, includePre bool, model string, seen map[string]bool) (out []Release, n int, err error) {
@@ -159,11 +147,11 @@ func parseReleasePage(data []byte, includePre bool, model string, seen map[strin
 		if m == nil || r.Draft || (r.Prerelease && !includePre) {
 			continue
 		}
-		ver := strings.TrimPrefix(r.Tag, FirmwareTagPrefix)
-		if seen[ver] {
+		ver := m[1] + "." + m[2] + "." + m[3]
+		if CheckFirmwareVersion(ver) != nil || seen[ver] {
 			continue
 		}
-		want := map[string]bool{KitFile(model, ver): true, "SHA256SUMS": true, "SHA256SUMS.sig": true}
+		want := map[string]bool{KitFile(model, ver): true, "SHA256SUMS": true}
 		for _, a := range r.Assets {
 			delete(want, a.Name)
 		}

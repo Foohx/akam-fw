@@ -84,12 +84,14 @@ type Option struct {
 	ReadOnly               bool
 }
 
-// Video limits (src/ak_rtsp/video_cfg).
+// Video limits (platforms/anyka-ak3918/video_cfg).
 const (
 	VideoKbpsMin = 500
 	VideoKbpsMax = 3000
 	VideoGopMin  = 1
 	VideoGopMax  = 4
+	VideoQpMin   = 10
+	VideoQpMax   = 51
 )
 
 // Catalog returns every option, in screen order.
@@ -108,6 +110,12 @@ func Catalog() []Option {
 		num("isp.contrast", "Picture", "Contrast", -50, 50, PersistCamera, Now),
 		num("isp.saturation", "Picture", "Saturation", -50, 50, PersistCamera, Now),
 		num("isp.sharpness", "Picture", "Sharpness", -50, 50, PersistCamera, Now),
+		num("isp.denoise", "Picture", "Denoise (0 = stock, 2 = default)", 0, 4, PersistCamera, Now),
+		num("isp.wdr", "Picture", "Backlight strength (WDR) (90 = camera's own, lower = more contrast)", 0, 100, PersistCamera, Now),
+		num("isp.nr2", "Picture", "Noise reduction, spatial (0 = camera's own)", 0, 4, PersistCamera, Now),
+		enum("image.flip", "Picture", "Flip (vertical)", PersistCamera, Now, "0", "1"),
+		enum("image.mirror", "Picture", "Mirror (horizontal)", PersistCamera, Now, "0", "1"),
+		enum("image.ceiling", "Picture", "Ceiling mount (flip + mirror)", PersistCamera, Now, "0", "1"),
 		enum("img.wb", "Picture", "White balance", PersistRAM, Now, "conf", "manual"),
 		num("audio.out_volume", "Audio", "Speaker volume", 0, 100, PersistCamera, Now),
 		enum("audio.out_enable", "Audio", "Speaker", PersistCamera, Now, "0", "1"),
@@ -116,6 +124,8 @@ func Catalog() []Option {
 		num("video.bitrate_cfg", "Video", "Bitrate (kbit/s)", VideoKbpsMin, VideoKbpsMax, PersistCamera, VideoRestart),
 		enum("video.fps_cfg", "Video", "Frame rate", PersistCamera, VideoRestart, "10", "15", "20", "25"),
 		num("video.gop_cfg", "Video", "Key frame interval (s)", VideoGopMin, VideoGopMax, PersistCamera, VideoRestart),
+		num("video.minqp_cfg", "Video", "Lowest quantiser (minqp)", VideoQpMin, VideoQpMax, PersistCamera, VideoRestart),
+		num("video.maxqp_cfg", "Video", "Highest quantiser (maxqp)", VideoQpMin, VideoQpMax, PersistCamera, VideoRestart),
 		{ID: "video.cfg_pending", Group: "Video", Label: "Settings not running yet", Kind: Int, Key: "video.cfg_pending", Persisted: PersistNone, ReadOnly: true},
 		{ID: "video.bitrate", Group: "Video", Label: "Measured bitrate (kbit/s)", Kind: Int, Key: "video.bitrate", Persisted: PersistNone, ReadOnly: true},
 		{ID: "video.fps_actual", Group: "Video", Label: "Measured frame rate (tenths)", Kind: Int, Key: "video.fps_actual", Persisted: PersistNone, ReadOnly: true},
@@ -126,7 +136,9 @@ func Catalog() []Option {
 		{ID: "net.hostname", Group: "Network", Label: "Host name", Kind: String, Helper: "akam_hostname.sh", Persisted: PersistCamera, Applies: NextPowerCycle},
 		{ID: "net.ssid", Group: "Network", Label: "Wi-Fi network", Kind: String, Key: "net.ssid", Persisted: PersistNone, ReadOnly: true},
 		{ID: "net.wifi_rssi", Group: "Network", Label: "Wi-Fi signal", Kind: Int, Key: "net.wifi_rssi", Persisted: PersistNone, ReadOnly: true},
-		{ID: "debug", Group: "Advanced", Label: "Debug mode", Kind: Action, Helper: "akam_debug.sh", Persisted: PersistRAM, Applies: Now, Danger: DangerAsks},
+		enum("motion.enabled", "Motion", "Motion detection (off by default: where something moves, as an angle from the centre of the picture, for Home Assistant)", PersistCamera, Now, "0", "1"),
+		num("motion.sensitivity", "Motion", "Motion sensitivity (1 least .. 10 most, 5 default)", 1, 10, PersistCamera, Now),
+		enum("control.lan", "Network", "Text port 8091 open to the network", PersistCamera, VideoRestart, "0", "1"),
 	}
 }
 

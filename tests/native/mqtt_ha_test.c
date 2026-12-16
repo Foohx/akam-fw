@@ -1,4 +1,4 @@
-/* Host test of src/ak_rtsp/mqtt_ha.c with a fake camera: entity table, Home Assistant discovery documents (strict
+/* Host test of src/net/mqtt/mqtt_ha.c with a fake camera: entity table, Home Assistant discovery documents (strict
  * JSON check, required keys, unique ids, size), state formatting and change detection, and the command allow-list
  * (every entity against valid, invalid, oversized and hostile payloads; nothing outside the allow-list reaches the
  * setter, whatever the topic). Run under ASan/UBSan. */
@@ -22,7 +22,8 @@ static kv_t g_kv[] = {
     { "audio.talk_enable", "1" }, { "audio.out_test", "0" }, { "night.state", "day" }, { "sys.time_set", "0" },
     { "rtsp.clients", "0" }, { "net.wifi_rssi", "-61" }, { "sys.uptime", "1234" }, { "sys.cpu", "7" },
     { "sys.mem_free", "20480" }, { "sys.temp", "unknown" }, { "video.fps_actual", "149" }, { "video.bitrate", "1500" },
-    { "net.mac", "aa:bb:cc:dd:ee:0f" },
+    { "net.mac", "aa:bb:cc:dd:ee:0f" }, { "image.flip", "0" }, { "image.mirror", "1" }, { "isp.wdr", "90" }, { "isp.nr2", "0" },
+    { "motion.active", "0" }, { "motion.dir", "none" }, { "motion.heading", "-1" }, { "motion.angle", "-1" }, { "motion.dist", "-1" },
 };
 #define NKV (sizeof(g_kv) / sizeof(g_kv[0]))
 
@@ -316,6 +317,10 @@ static void test_state(void)
     CHECK(state_of(&h, "talk", 1, v, sizeof(v), &retain) == 1 && !strcmp(v, "ON") && retain == 1);
     kv_set("audio.talk_enable", "0");
     CHECK(state_of(&h, "talk", 0, v, sizeof(v), &retain) == 1 && !strcmp(v, "OFF"));
+    CHECK(state_of(&h, "image_flip", 1, v, sizeof(v), &retain) == 1 && !strcmp(v, "OFF") && retain == 1);
+    CHECK(state_of(&h, "image_mirror", 1, v, sizeof(v), &retain) == 1 && !strcmp(v, "ON"));
+    CHECK(state_of(&h, "wdr", 1, v, sizeof(v), &retain) == 1 && !strcmp(v, "90"));      /* the backlight and 2D noise-reduction numbers */
+    CHECK(state_of(&h, "nr2", 1, v, sizeof(v), &retain) == 1 && !strcmp(v, "0"));
     CHECK(state_of(&h, "clock_set", 1, v, sizeof(v), &retain) == 1 && !strcmp(v, "OFF") && retain == 0);
     CHECK(state_of(&h, "fps", 1, v, sizeof(v), &retain) == 1 && !strcmp(v, "14.9") && retain == 0);
     kv_set("video.fps_actual", "150");
@@ -371,6 +376,9 @@ static const cmd_t k_cmds[] = {
     { "saturation", "-7", 1, "isp.saturation", "-7", 0 }, { "sharpness", "0", 1, "isp.sharpness", "0", 0 },
     { "talk", "ON", 1, "audio.talk_enable", "1", 1 }, { "talk", "OFF", 1, "audio.talk_enable", "0", 1 },
     { "talk", "on", 0, 0, 0, 0 }, { "talk", "1", 0, 0, 0, 0 }, { "talk", "TOGGLE", 0, 0, 0, 0 },
+    { "image_flip", "ON", 1, "image.flip", "1", 1 }, { "image_flip", "OFF", 1, "image.flip", "0", 1 },
+    { "image_mirror", "ON", 1, "image.mirror", "1", 1 }, { "image_mirror", "OFF", 1, "image.mirror", "0", 1 },
+    { "image_flip", "on", 0, 0, 0, 0 }, { "image_mirror", "1", 0, 0, 0, 0 }, { "image_flip", "TOGGLE", 0, 0, 0, 0 },
     { "beep", "PRESS", 1, "audio.out_test", "1", 0 }, { "beep", "press", 0, 0, 0, 0 }, { "beep", "1", 0, 0, 0, 0 },
     { "beep", "PRESSPRESS", 0, 0, 0, 0 },
 };
@@ -572,11 +580,38 @@ static void test_fuzz(void)
     }
 }
 
+/* motion entities: present when the camera answers the motion keys, states ON/OFF, 8-way direction, degrees, unknown for -1 */
+static void test_motion(void)
+{
+    mqtt_ha_t h;
+    char t[MQTT_HA_TOPIC_MAX], d[MQTT_HA_PAYLOAD_MAX], v[MQTT_HA_VAL_MAX];
+    int retain = -1;
+    static const char *const ids[] = { "motion", "motion_direction", "motion_heading", "motion_angle", "motion_distance" };
+    mqtt_ha_init(&h, &g_ops, "", "", 1);
+    for (size_t k = 0; k < 5; k++) CHECK(mqtt_ha_entity_present(&h, idx_of(ids[k])));
+    CHECK(mqtt_ha_discovery(&h, idx_of("motion"), t, sizeof(t), d, sizeof(d)) > 0 && strstr(t, "/binary_sensor/") && strstr(d, "\"device_class\":\"motion\""));
+    CHECK(mqtt_ha_discovery(&h, idx_of("motion_heading"), t, sizeof(t), d, sizeof(d)) > 0 && strstr(t, "/sensor/") && strstr(d, "\"unit_of_measurement\":\"deg\"") && !strstr(d, "command_topic"));
+    CHECK(mqtt_ha_discovery(&h, idx_of("motion_distance"), t, sizeof(t), d, sizeof(d)) > 0 && strstr(d, "\"unit_of_measurement\":\"%\""));
+    CHECK(mqtt_ha_state(&h, idx_of("motion"), 1, t, sizeof(t), v, sizeof(v), &retain) == 1 && !strcmp(v, "OFF") && retain == 0);
+    CHECK(mqtt_ha_state(&h, idx_of("motion_heading"), 1, t, sizeof(t), v, sizeof(v), &retain) == 1 && !strcmp(v, "unknown"));
+    kv_set("motion.active", "1"); kv_set("motion.dir", "down-right"); kv_set("motion.heading", "131"); kv_set("motion.angle", "62"); kv_set("motion.dist", "87");
+    CHECK(mqtt_ha_state(&h, idx_of("motion"), 0, t, sizeof(t), v, sizeof(v), &retain) == 1 && !strcmp(v, "ON") && !strcmp(t, "akam/akam-0f0f/motion/state"));
+    CHECK(mqtt_ha_state(&h, idx_of("motion_direction"), 0, t, sizeof(t), v, sizeof(v), &retain) == 1 && !strcmp(v, "down-right"));
+    CHECK(mqtt_ha_state(&h, idx_of("motion_heading"), 0, t, sizeof(t), v, sizeof(v), &retain) == 1 && !strcmp(v, "131"));
+    CHECK(mqtt_ha_state(&h, idx_of("motion_angle"), 0, t, sizeof(t), v, sizeof(v), &retain) == 1 && !strcmp(v, "62"));
+    CHECK(mqtt_ha_state(&h, idx_of("motion_distance"), 0, t, sizeof(t), v, sizeof(v), &retain) == 1 && !strcmp(v, "87"));
+    CHECK(mqtt_ha_state(&h, idx_of("motion_angle"), 0, t, sizeof(t), v, sizeof(v), &retain) == 0); /* an unchanged value is not published again */
+    kv_set("motion.active", "0"); kv_set("motion.heading", "-1"); kv_set("motion.angle", "-1"); kv_set("motion.dist", "-1"); kv_set("motion.dir", "none");
+    CHECK(mqtt_ha_state(&h, idx_of("motion_angle"), 0, t, sizeof(t), v, sizeof(v), &retain) == 1 && !strcmp(v, "unknown"));
+    CHECK(!mqtt_ha_is_periodic(idx_of("motion")) && !mqtt_ha_is_periodic(idx_of("motion_heading"))); /* scanned every tick */
+}
+
 int main(void)
 {
     test_init();
     test_discovery();
     test_state();
+    test_motion();
     test_commands();
     test_rate_limit();
     test_flood();

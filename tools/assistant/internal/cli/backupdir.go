@@ -79,9 +79,12 @@ func (a *App) backupSecure(d string, filesOnly bool) bool {
 			ok = false
 		}
 	}
-	names := []string{"SHA256SUMS", "README.txt", "camera_info.txt"}
+	names := []string{"SHA256SUMS", "MD5SUMS", "README.txt", "camera_info.txt"}
 	for n := 0; n < 8; n++ {
 		names = append(names, fmt.Sprintf("mtdblock%d.bin", n))
+	}
+	for n := 0; n < 6; n++ {
+		names = append(names, fmt.Sprintf("mtd%d.bin", n)) // the 2K layout
 	}
 	// only the backup's own files: the folder may be an existing one holding other things
 	for _, n := range names {
@@ -119,8 +122,11 @@ func (a *App) backupSecretsWarning(d string, private bool) {
 
 // backupValidate reports the problems of a new backup folder (not on the SD card guards: those
 // are in the SD commands).
-func (a *App) backupValidate(d string) []string {
-	st := backuploc.State{FreeBytes: platform.FreeSpace(d), NeedBytes: backupDumpBytes()}
+func (a *App) backupValidate(d string) []string { return a.backupValidateNeed(d, backupDumpBytes()) }
+
+// backupValidateNeed is backupValidate for a folder that will hold need bytes.
+func (a *App) backupValidateNeed(d string, need int64) []string {
+	st := backuploc.State{FreeBytes: platform.FreeSpace(d), NeedBytes: need}
 	st.InRepo = inGitTree(d)
 	if fi, err := os.Stat(d); err == nil {
 		st.Exists = true
@@ -135,20 +141,39 @@ func (a *App) backupValidate(d string) []string {
 	return out
 }
 
-// inGitTree reports whether d is inside a git work tree (a backup there could be committed).
+// inGitTree reports whether d is inside a git work tree (a backup there could be committed). Like
+// git, it does not climb into a directory listed in GIT_CEILING_DIRECTORIES (absolute paths separated by
+// the list separator of the OS, ":" on Linux and macOS).
 func inGitTree(d string) bool {
 	p, err := filepath.Abs(d)
 	if err != nil {
 		return false
 	}
+	ceilings := gitCeilings()
 	for {
 		if _, err := os.Lstat(filepath.Join(p, ".git")); err == nil {
 			return true
 		}
 		up := filepath.Dir(p)
-		if up == p {
+		if up == p || ceilings[up] {
 			return false
 		}
 		p = up
 	}
+}
+
+// gitCeilings reads GIT_CEILING_DIRECTORIES: the clean absolute entries, and the same with the links
+// resolved (git compares both).
+func gitCeilings() map[string]bool {
+	out := map[string]bool{}
+	for _, c := range filepath.SplitList(os.Getenv("GIT_CEILING_DIRECTORIES")) {
+		if c == "" || !filepath.IsAbs(c) {
+			continue
+		}
+		out[filepath.Clean(c)] = true
+		if r, err := filepath.EvalSymlinks(c); err == nil {
+			out[r] = true
+		}
+	}
+	return out
 }

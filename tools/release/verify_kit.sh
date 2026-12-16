@@ -6,11 +6,7 @@
 #
 # Tarball mode (the real check):
 #   1. the tarball's sha256 must match its line in SHA256SUMS (next to it, or --sums);
-#   2. SHA256SUMS.sig, if present, must verify with ssh-keygen -Y against
-#      tools/release/allowed_signers (identity and namespace "akam-release");
-#      an INVALID signature always fails; no signature fails too unless
-#      --allow-unsigned is given (a loud warning is printed either way);
-#   3. the archive is listed first (only regular files, directories and the two
+#   2. the archive is listed first (only regular files, directories and the two
 #      dropbear symlinks; names limited to A-Z a-z 0-9 . _ + - /, no absolute or
 #      '..' paths, no duplicates, sane modes and total size), then extracted to a
 #      private temporary directory and checked as in directory mode.
@@ -21,37 +17,28 @@
 # kit_format must be supported, time64_gate must be "pass", kit_grade must be
 # "release" (a "test" kit, built from a dirty tree or with stubs, needs
 # --allow-test-kit), the MANIFEST must name a valid model (the archive directory is akam-kit-<model>-<version>) and
-# supported_hardware.txt must be present and be the registry entry of that model. The signature
-# cannot be checked on a directory: verify the tarball it came from.
+# supported_hardware.txt must be present and be the registry entry of that model. A directory is not checked
+# against any release SHA256SUMS: verify the tarball it came from.
+# Releases carry no signature: SHA256SUMS proves the download is intact, and the GitHub provenance attestation of each
+# CI-built asset (gh attestation verify FILE --repo OWNER/REPO) proves which workflow built it.
 #
 # Options:
-#   --allowed-signers FILE  public keys to trust (default: allowed_signers next to this script)
 #   --sums FILE             SHA256SUMS of the tarball (default: SHA256SUMS in its directory)
-#   --sig FILE              signature file (default: <sums>.sig)
-#   --allow-unsigned        accept a kit with no signature (checksum-only trust)
 #   --expect-sha256 HEX     also require the tarball sha256 to start with HEX (at least 8
 #                           hex digits; cross-check against the release notes / CHANGELOG)
 #   --allow-test-kit        accept kit_grade=test (development kits only)
 #   --extract-to DIR        keep the verified tree in DIR (must not exist yet)
 #   --expect-model ID       also require the kit to be for this camera model (MANIFEST model=ID)
-# Exit: 0 verified, 1 verification failed, 2 usage/missing tool, 3 unsigned and
-# --allow-unsigned not given (everything else was fine).
+# Exit: 0 verified, 1 verification failed, 2 usage/missing tool.
 set -euo pipefail
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SUPPORTED_KIT_FORMATS="1"
-SIG_IDENTITY=akam-release
-SIG_NAMESPACE=akam-release
+SUPPORTED_KIT_FORMATS="1 2"
 
 die() { echo "verify_kit: FAIL: $*" >&2; exit 1; }
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d;s/^# \{0,1\}//' >&2; exit 2; }
 
-ALLOWED="$HERE/allowed_signers"
 SUMS=""
-SIG=""
-ALLOW_UNSIGNED=0
 ALLOW_TEST=0
-SIG_GIVEN=0
 EXPECT=""
 EXPECT_GIVEN=0
 EXTRACT_TO=""
@@ -59,10 +46,7 @@ EXPECT_MODEL=""
 INPUT=""
 while [ $# -gt 0 ]; do
     case "$1" in
-        --allowed-signers) [ $# -ge 2 ] || usage; ALLOWED=$2; shift ;;
         --sums) [ $# -ge 2 ] || usage; SUMS=$2; shift ;;
-        --sig) [ $# -ge 2 ] || usage; SIG=$2; SIG_GIVEN=1; shift ;;
-        --allow-unsigned) ALLOW_UNSIGNED=1 ;;
         --allow-test-kit) ALLOW_TEST=1 ;;
         --expect-sha256) [ $# -ge 2 ] || usage; EXPECT=$2; EXPECT_GIVEN=1; shift ;;
         --extract-to) [ $# -ge 2 ] || usage; EXTRACT_TO=$2; shift ;;
@@ -93,7 +77,6 @@ mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-SIGNED_BY=""
 
 # --- tarball mode -----------------------------------------------------------------------
 verify_tarball() {
@@ -116,33 +99,7 @@ verify_tarball() {
         case "$got" in "$EXPECT"*) echo "ok: sha256 starts with the expected $EXPECT" ;; *) die "sha256 $got does not start with --expect-sha256 $EXPECT" ;; esac
     fi
 
-    check_signature
     list_and_extract "$TB_COPY"
-}
-
-check_signature() {
-    [ -n "$SIG" ] || SIG="$SUMS.sig"
-    if [ ! -f "$SIG" ] && [ "$SIG_GIVEN" = 1 ]; then
-        die "--sig $SIG: no such file (an explicitly named signature must exist)"
-    fi
-    if [ ! -f "$SIG" ]; then
-        SIGNED_BY=""
-        echo "WARNING: no signature ($SIG not found). This kit is NOT authenticated: only its checksum" >&2
-        echo "WARNING: was compared, and a checksum from the same download place proves nothing." >&2
-        return 0
-    fi
-    command -v ssh-keygen >/dev/null 2>&1 || { echo "verify_kit: ssh-keygen not found, cannot check $SIG" >&2; exit 2; }
-    [ -f "$ALLOWED" ] || die "signature present but $ALLOWED not found"
-    if ! grep -qvE '^[[:space:]]*(#|$)' "$ALLOWED"; then
-        die "signature present but $ALLOWED contains no public key (placeholder not replaced): cannot authenticate"
-    fi
-    local out
-    if out="$(ssh-keygen -Y verify -f "$ALLOWED" -I "$SIG_IDENTITY" -n "$SIG_NAMESPACE" -s "$SIG" <"$SUMS" 2>&1)"; then
-        SIGNED_BY="$out"
-        echo "ok: signature valid ($out)"
-    else
-        die "INVALID signature on $(basename "$SUMS"): $out"
-    fi
 }
 
 list_and_extract() {
@@ -218,9 +175,18 @@ verify_dir() {
     if [ -n "$EXPECT_MODEL" ] && [ "$EXPECT_MODEL" != "$model" ]; then
         die "this kit is for the camera model '$model', not '$EXPECT_MODEL': use the kit of your model"
     fi
+    # The kit kind: no kind line = the native-app kit of the 1080p (musl); kind=cardless-appfs = the 2K kit (uClibc
+    # apps and a musl dropbear: target arm-linux, no symlinks, the payload of internal/installer/appfs).
+    KIND="$(sed -n 's/^kind=//p' "$m")"
+    case "$KIND" in
+        '') KIT_TARGET=arm-linux-musleabi ;;
+        cardless-appfs) KIT_TARGET=arm-linux ;;
+        *) die "MANIFEST.txt kind '$KIND' is not known to this verifier" ;;
+    esac
+    [ "$(grep -c '^kind=' "$m")" -le 1 ] || die "MANIFEST.txt has more than one kind line"
     # Each of these keys must appear exactly once, with the expected value.
     local kv
-    for kv in time64_gate=pass target=arm-linux-musleabi; do
+    for kv in time64_gate=pass "target=$KIT_TARGET"; do
         if [ "$(grep -c "^${kv%%=*}=" "$m")" != 1 ] || ! grep -qx "$kv" "$m"; then
             die "MANIFEST.txt must contain exactly one ${kv%%=*} line, equal to ${kv#*=}"
         fi
@@ -256,6 +222,7 @@ verify_dir() {
                 echo "$path" >>"$TMP/man.files"
                 ;;
             link)
+                [ -z "$KIND" ] || die "MANIFEST lists a symlink ($path) in a kit of kind $KIND, which has none"
                 case "$path:$a" in overlay/bin/dropbear:dropbearmulti | overlay/bin/dropbearkey:dropbearmulti) ;; *) die "MANIFEST lists an unexpected symlink $path -> $a" ;; esac
                 [ -L "$d/$path" ] || die "MANIFEST lists $path as a link but it is not"
                 [ "$(readlink "$d/$path")" = "$a" ] || die "link target mismatch for $path"
@@ -272,7 +239,13 @@ verify_dir() {
     [ "$find_links" = "$(grep -c '^link ' "$m" || true)" ] || die "symlinks in the kit are not all listed in MANIFEST.txt"
 
     # 3. the payload we promise.
-    for path in bin/ak_rtsp bin/dropbearmulti bin/flash_tool patches/patch_service_sh.sh supported_hardware.txt licenses/LICENSE.akam licenses/THIRD_PARTY_NOTICES.md licenses/LICENSE.dropbear; do
+    local payload="bin/akamd bin/dropbearmulti bin/flash_tool patches/patch_service_sh.sh supported_hardware.txt licenses/LICENSE.akam licenses/THIRD_PARTY_NOTICES.md licenses/LICENSE.dropbear"
+    [ "$KIND" != cardless-appfs ] || payload="appfs/overlay/own_app_stub.sh appfs/bin/akamd appfs/bin/dropbearmulti appfs/bin/busybox supported_hardware.txt licenses/LICENSE.akam licenses/THIRD_PARTY_NOTICES.md licenses/LICENSE.dropbear"
+    if [ "$kf" = 1 ]; then # kit_format 1 (firmware 0.1.x) carries the programs under their old names
+        payload="${payload//bin\/akamd/bin/ak_rtsp}"
+        [ "$KIND" != cardless-appfs ] || payload="${payload//appfs\/bin\/ak_rtsp/appfs/bin/akam2k_rtsp}"
+    fi
+    for path in $payload; do
         grep -qx "$path" "$TMP/man.sorted" || die "required file $path is not in the kit"
     done
     want="$(sed -n 's/^supported_hardware_sha256=//p' "$m")"
@@ -286,9 +259,9 @@ KIT_DIR=""
 TOP_EXPECTED=""
 if [ -d "$INPUT" ]; then
     KIT_DIR="$(cd "$INPUT" && pwd)"
-    echo "note: directory mode: the tarball signature is not checked here; verify the .tar.xz it came from."
+    echo "note: directory mode: not checked against a release SHA256SUMS; verify the .tar.xz it came from."
     verify_dir "$KIT_DIR"
-    echo "RESULT: kit directory consistent (not authenticated)"
+    echo "RESULT: kit directory consistent (not checked against a release SHA256SUMS)"
     exit 0
 fi
 [ -f "$INPUT" ] || { echo "verify_kit: $INPUT: no such file or directory" >&2; exit 2; }
@@ -298,13 +271,5 @@ if [ -n "$EXTRACT_TO" ]; then
     cp -a "$KIT_DIR/." "$EXTRACT_TO/"
     echo "extracted to $EXTRACT_TO"
 fi
-if [ -n "$SIGNED_BY" ]; then
-    echo "RESULT: VERIFIED and signed"
-    exit 0
-fi
-if [ "$ALLOW_UNSIGNED" = 1 ]; then
-    echo "RESULT: checksums OK, UNSIGNED (accepted with --allow-unsigned)"
-    exit 0
-fi
-echo "RESULT: checksums OK but the kit is UNSIGNED: refusing (use --allow-unsigned to accept checksum-only trust)" >&2
-exit 3
+echo "RESULT: VERIFIED (sha256 matches SHA256SUMS)"
+exit 0

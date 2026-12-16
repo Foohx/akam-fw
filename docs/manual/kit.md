@@ -16,8 +16,8 @@ The kit (`akam-kit-<model>-<version>.tar.xz`) holds **only Akam's own files**:
 
 | Path | Content |
 |---|---|
-| `bin/ak_rtsp`, `bin/dropbearmulti`, `bin/flash_tool` | static ARM EABI5 soft-float binaries, stripped |
-| `overlay/` | files copied into the image: `ak_rtsp_wrapper.sh`, `akam_ssh.sh`, `akam_lockdown.sh`, `akam_hostname.sh`, `akam_rtsp_auth.sh`, `akam_debug.sh`, `akam_onvif.sh, akam_net.sh, akam_ntp.sh, akam_mqtt.sh`, `_ht_process.ini`, `dropbear`/`dropbearkey` links |
+| `bin/akamd`, `bin/dropbearmulti`, `bin/flash_tool` | static ARM EABI5 soft-float binaries, stripped |
+| `overlay/` | files copied into the image: `akam_run.sh`, `akam_ssh.sh`, `akam_lockdown.sh`, `akam_hostname.sh`, `akam_rtsp_auth.sh`, `akam_debug.sh`, `akam_onvif.sh, akam_net.sh, akam_ntp.sh, akam_mqtt.sh`, `_ht_process.ini`, `dropbear`/`dropbearkey` links |
 | `patches/` | `patch_service_sh.sh` turns Telnet/FTP off in the stock `sbin/service.sh`; `patch_ethernet_hostname.sh` makes DHCP announce the camera's name |
 | `scripts/flash/`, `scripts/hwcheck/` | flash, restore and hardware check scripts |
 | `licenses/` | Akam (MIT), `THIRD_PARTY_NOTICES.md`, Dropbear, musl, Zig (compiler-rt), SmolRTSP and its four header-only dependencies |
@@ -29,7 +29,7 @@ It contains **no firmware image, no dump and no vendor file** (Anyka/Tuya
 binaries, kernel modules, stock scripts). Your camera's APP partition is
 proprietary and cannot be redistributed: you dump it from your own camera, and
 the image is assembled on your machine. `flash_tool` is Akam's own MIT-licensed
-program (`src/ak_rtsp/flash_tool.c`), covered by the repository's `LICENSE`.
+program (`firmware/lsc-indoor-1080p-ak3918/image/flash_tool.c`), covered by the repository's `LICENSE`.
 
 Nothing in the kit is executed on your PC: the binaries are for the camera's
 ARM CPU, and the scripts are only copied into the image or used on the camera.
@@ -40,18 +40,15 @@ ARM CPU, and the scripts are only copied into the image or used on the camera.
 tools/release/verify_kit.sh akam-kit-<model>-<version>.tar.xz
 ```
 
-Download `SHA256SUMS` and `SHA256SUMS.sig` into the same folder as the kit. The
-script checks, in this order:
+Download `SHA256SUMS` into the same folder as the kit. The script checks, in this order:
 
 1. the kit's sha256 against `SHA256SUMS`;
-2. the signature `SHA256SUMS.sig` (`ssh-keygen -Y verify`, identity and namespace
-   `akam-release`) against the public key in `tools/release/allowed_signers`;
-3. the archive layout, checked **before** anything is extracted: regular files and
+2. the archive layout, checked **before** anything is extracted: regular files and
    directories plus the two fixed `dropbear` symlinks; no hard link, device, fifo,
    absolute or `..` path, duplicate, odd character in a name, setuid mode or oversized
    content; then every file in `MANIFEST.txt` and the kit's inner `SHA256SUMS`:
    content, mode, nothing missing, nothing extra;
-4. `kit_format` is one this version understands, the MANIFEST records
+3. `kit_format` is one this version understands, the MANIFEST records
    `time64_gate=pass` and `kit_grade=release`, the MANIFEST names a camera model (`model=`,
    the same as the archive directory `akam-kit-<model>-<version>` and as the header of
    `supported_hardware.txt`; `--expect-model ID` also checks it is YOUR model), and
@@ -64,15 +61,14 @@ Outcomes:
 
 | Result | Exit |
 |---|---|
-| everything fine, signature valid | 0 |
-| any mismatch, invalid signature, unsupported `kit_format` | 1 |
-| fine but **unsigned** (a clear warning is printed) | 3, or 0 with `--allow-unsigned` |
+| everything fine, sha256 matches `SHA256SUMS` | 0 |
+| any mismatch (modified or truncated file, file not listed), unsupported `kit_format` | 1 |
+| usage error or missing tool | 2 |
 
-An unsigned kit is only protected against download corruption, not against a
-malicious replacement on the same server. Compare the kit's sha256 with the one
-in the release notes of the firmware release (another channel):
-`--expect-sha256 <first 12 hex digits>` (at least 8). The signature is only worth what the
-copy of the repository and public key you hold is worth.
+Releases are not signed with a key. `SHA256SUMS` protects against a damaged download, not against a malicious replacement
+on the same server. For that, compare the kit's sha256 with the one in another channel (`--expect-sha256 <first 12 hex digits>`,
+at least 8), or check the GitHub provenance attestation of the kit: `gh attestation verify akam-kit-<model>-X.Y.Z.tar.xz --repo Foohx/akam-fw`
+(the Rotatable 2K kit has one too: GitHub builds it, linking against stubs of the vendor libraries).
 
 ## Supported hardware
 
@@ -84,7 +80,7 @@ source: the model file `tools/release/models/<model>.txt`, one per camera model;
 | Status | Device | Fingerprint |
 |---|---|---|
 | **validated** | LSC Smart Indoor 1080p **3215672.3** (board SI D26228), SoC AK3918AV130 | kernel `4.4.302-cip94 #1 Fri Nov 14 19:06:55 CST 2025`; 8 MTD partitions, mtd7 = APP (`00500000`); stock APP squashfs **xz**, block 128 KiB, no BCJ filter; stock APP sha256 `14a2e43f9169575ff181d4027b78da652fb343714b4045b8b1f129b8a0d85294`; BusyBox 1.30.1 |
-| untested | LSC Smart Indoor 1080p **3215672.2** (boards SI B26101 / C26101) | upstream ak_rtsp ran there; Akam never did |
+| untested | LSC Smart Indoor 1080p **3215672.2** (boards SI B26101 / C26101) | upstream akamd ran there; Akam never did |
 | untested | any other camera, kernel build or stock APP (including a gzip-compressed stock APP) | unknown |
 
 What the words mean:
@@ -103,7 +99,7 @@ built with the same squashfs compression as your stock APP (xz or gzip).
 
 The camera's kernel acknowledges musl's 64-bit time syscalls without executing
 them, which would break every clock read ([the clock bug](../how-it-works.md#the-clock-bug-time64)).
-The maintainer's build refuses to produce a kit unless `ak_rtsp` and
+The maintainer's build refuses to produce a kit unless `akamd` and
 `dropbearmulti` pass `tools/build/check_time32.sh --require-263`; the verdict is
 written in `MANIFEST.txt`. You do not need `gdb` to use the kit.
 
@@ -113,7 +109,7 @@ written in `MANIFEST.txt`. You do not need `gdb` to use the kit.
 [build guide](build.md)). Two builds of the same commit with the same
 `SOURCE_DATE_EPOCH` and the same binaries give a byte-identical tarball. The
 binaries themselves embed a build number and timestamp, so recompiling gives
-different `ak_rtsp` bytes. Maintainer procedure:
+different `akamd` bytes. Maintainer procedure:
 [tools/release/README.md](../../tools/release/README.md).
 
 ## Status

@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Foohx/akam-fw/tools/assistant/internal/discover"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/kit"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/testhook"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/ui"
@@ -41,19 +40,6 @@ type fwSource struct {
 	Path    string // kit and image: the file or folder
 	// Checked: the downgrade check was made by the chooser (the question is not asked twice).
 	Checked bool
-}
-
-// record is the text kept in the camera's state: release:X.Y.Z, kit:PATH, image:PATH or stock.
-func (s fwSource) record() string {
-	switch s.Kind {
-	case fwRelease:
-		return "release:" + s.Version
-	case fwKit, fwImage:
-		return s.Kind + ":" + stateLine(s.Path)
-	case fwStock:
-		return "stock"
-	}
-	return ""
 }
 
 func stateLine(s string) string {
@@ -88,11 +74,11 @@ func fwFromOptions(o *Options) fwSource {
 // "image:PATH" with no version.
 func (a *App) fwRecord(img string) {
 	src, ver := "image:"+stateLine(img), ""
-	kv, p, unsigned, kitMode := a.kitFacts() // the staged kit when its install failed after the write
+	kv, p, dirOK, kitMode := a.kitFacts() // the staged kit when its install failed after the write
 	if sha := fileSHA(img); sha != "" && sha == a.St.Get("image_sha") && a.stepStatus("image") == "done" &&
 		a.St.Get("image_origin") != "imported:"+sha && kitMode && kv != "" {
 		ver = kv
-		if p == a.downloadedKitFile(a.kitModelInUse(), kv) && !unsigned {
+		if p == a.downloadedKitFile(a.kitModelInUse(), kv) && !dirOK {
 			src = "release:" + kv
 		} else {
 			src = "kit:" + stateLine(p)
@@ -121,8 +107,8 @@ func (a *App) fwNoteBuild(ip string) {
 	if a.St.Get("fw_pin") != "1" || a.UI.Dry() { // only the first verify after a write recorded here
 		return
 	}
-	if id, err := discover.Identify(a.Ctx, ip, a.ports().CTL, a.Hooks.Discover.Dial); err == nil && id.Version != "" {
-		a.setState("fw_build", ui.Sanitize(id.Version))
+	if v := a.cameraBuildID(ip); v != "" {
+		a.setState("fw_build", ui.Sanitize(v))
 		a.setState("fw_pin", "")
 	}
 }
@@ -132,6 +118,7 @@ func (a *App) fwNoteBuild(ip string) {
 // relCache is the release list of this session (asked once; a failure is remembered too).
 type relCache struct {
 	pre   bool
+	repo  string
 	model string
 	list  []kit.Release
 	err   error
@@ -156,18 +143,19 @@ func (a *App) releaseList() ([]kit.Release, error) {
 	if merr != nil {
 		return nil, merr
 	}
-	if a.rel != nil && a.rel.pre == a.Opt.IncludePre && a.rel.model == model {
+	if a.rel != nil && a.rel.pre == a.Opt.IncludePre && a.rel.repo == a.repo() && a.rel.model == model {
 		return a.rel.list, a.rel.err
 	}
-	rc := &relCache{pre: a.Opt.IncludePre, model: model}
+	rc := &relCache{pre: a.Opt.IncludePre, repo: a.repo(), model: model}
 	base, ok := a.apiBase()
 	if !ok {
 		rc.err = errors.New("no network in a test build")
 	} else {
 		a.UI.Say("  Asking GitHub for the firmware releases for " + models.Label(model) + " (read only) ...")
+		a.UI.Say("  Release source: " + a.repoText() + ".")
 		ctx, cancel := context.WithTimeout(a.Ctx, 20*time.Second)
-		a.Log.Line("CMD list releases %s/repos/%s/releases", base, kitRepo)
-		rc.list, rc.err = kit.ListReleases(ctx, a.Hooks.HTTP, base, kitRepo, a.Opt.IncludePre, model)
+		a.Log.Line("CMD list releases %s/repos/%s/releases", base, a.repo())
+		rc.list, rc.err = kit.ListReleases(ctx, a.Hooks.HTTP, base, a.repo(), a.Opt.IncludePre, model)
 		cancel()
 		if rc.err != nil && a.Ctx.Err() != nil {
 			rc.err = a.Ctx.Err()
@@ -186,7 +174,7 @@ func (a *App) releaseListReport() ([]kit.Release, error) {
 			a.UI.Warn("could not read the list of releases: " + releaseProblem(err) + ". Kits and images on this computer can still be chosen.")
 		}
 	} else if len(rels) == 0 {
-		a.UI.Say("  No Akam firmware release is published on GitHub for this camera model yet (only releases with a signed kit for it are listed).")
+		a.UI.Say("  No Akam firmware release is published on GitHub for this camera model yet (only releases with a kit for it are listed).")
 	}
 	return rels, err
 }
@@ -248,9 +236,9 @@ func (a *App) kitModelInUse() string {
 
 // cmdReleases is `akam releases`: the versions published on GitHub, newest first.
 func (a *App) cmdReleases() error {
-	a.banner("Akam firmware releases published on GitHub (" + kitRepo + ")")
+	a.banner("Akam firmware releases published on GitHub (" + a.repoShort() + ")")
 	if a.UI.Dry() {
-		a.UI.Say("  WOULD ask GitHub (HTTPS, read only) for the newest releases of " + kitRepo + ". Nothing is downloaded.")
+		a.UI.Say("  WOULD ask GitHub (HTTPS, read only) for the newest releases of " + a.repoText() + ". Nothing is downloaded.")
 		return nil
 	}
 	if m, ok := a.wantModel(); ok {
@@ -264,7 +252,7 @@ func (a *App) cmdReleases() error {
 		return a.UI.Fail("cannot list the releases: "+releaseProblem(err)+".", fmt.Sprintf("check your network and retry; kits you already downloaded: %s update --kit FILE.", Prog))
 	}
 	if len(list) == 0 {
-		a.UI.Say("  No release is published yet (only releases with a signed kit are listed).")
+		a.UI.Say("  No release is published yet (only releases with a kit are listed).")
 		return nil
 	}
 	cur := ""
@@ -288,7 +276,7 @@ func (a *App) cmdReleases() error {
 		}
 		a.UI.Say(fmt.Sprintf("  %-12s %s%s", r.Version, d, tag))
 	}
-	a.UI.Say(fmt.Sprintf("  Use one: %s update --version X.Y.Z   (the kit is verified by its signature, as get-kit does).", Prog))
+	a.UI.Say(fmt.Sprintf("  Use one: %s update --version X.Y.Z   (the kit is verified against SHA256SUMS, as get-kit does).", Prog))
 	if !a.Opt.IncludePre {
 		a.UI.Say("  Prereleases are hidden; --include-prereleases shows them.")
 	}
@@ -311,8 +299,8 @@ func (a *App) currentFirmware(ip string, live bool) (text, ver string) {
 	raw := ui.Sanitize(a.St.Get("camera_fw"))
 	fromCamera := false // raw was just read from the camera, not remembered from an earlier look
 	if live && !a.UI.Dry() && ip != "" {
-		if id, err := discover.Identify(a.Ctx, ip, a.ports().CTL, a.Hooks.Discover.Dial); err == nil && id.Version != "" {
-			raw, fromCamera = ui.Sanitize(id.Version), true
+		if v := a.cameraBuildID(ip); v != "" {
+			raw, fromCamera = ui.Sanitize(v), true
 		}
 	}
 	if v, ok := kit.ExtractVersion(raw); ok {
@@ -563,7 +551,7 @@ func (a *App) pickFirmware(mode fwMode, curText, cur string) (fwSource, bool) {
 }
 
 // askKitPath asks for a kit (a .tar.xz with its SHA256SUMS next to it, or a folder). It only checks that the
-// path exists: the kit is verified (SHA256SUMS, signature, layout) when it is used.
+// path exists: the kit is verified (SHA256SUMS, layout) when it is used.
 func (a *App) askKitPath() (string, bool) {
 	p, err := a.UI.Prompt("  Path of the kit (.tar.xz file or folder; empty: go back)", "")
 	p = strings.TrimSpace(p)
@@ -631,14 +619,6 @@ func (a *App) downgradeOK(target, cur string) bool {
 
 // ---------------------------------------------------------------- applying the choice
 
-// runGetKit runs get-kit (stage and install) for a version or a kit path without leaving them in the options.
-func (a *App) runGetKit(version, kitPath string) error {
-	sv, sk := a.Opt.Version, a.Opt.Kit
-	a.Opt.Version, a.Opt.Kit = version, kitPath
-	defer func() { a.Opt.Version, a.Opt.Kit = sv, sk }()
-	return a.cmdGetKit()
-}
-
 // stageKit downloads or opens and verifies a kit without installing it (see fwkit.go).
 func (a *App) stageKit(version, kitPath string) (*stagedKit, error) {
 	sv, sk := a.Opt.Version, a.Opt.Kit
@@ -657,9 +637,9 @@ func (a *App) prepareFirmware(src fwSource, cur string, ask bool) (string, error
 	if a.UI.Dry() { // a rehearsal says what would happen; no step is run, nothing is downloaded or asked
 		switch src.Kind {
 		case fwRelease:
-			a.UI.Say(fmt.Sprintf("  WOULD download the kit of Akam %s (HTTPS only), verify its signature, and build the image from it and your backup.", src.Version))
+			a.UI.Say(fmt.Sprintf("  WOULD download the kit of Akam %s (HTTPS only), verify it against SHA256SUMS, and build the image from it and your backup.", src.Version))
 		case fwKit:
-			a.UI.Say("  WOULD verify the kit " + ui.Sanitize(src.Path) + " (SHA256SUMS, signature, layout) and build the image from it and your backup.")
+			a.UI.Say("  WOULD verify the kit " + ui.Sanitize(src.Path) + " (SHA256SUMS, layout) and build the image from it and your backup.")
 		case fwImage:
 			a.UI.Say("  WOULD use the image " + ui.Sanitize(src.Path) + " (exactly 5242880 bytes, structure checked, md5 shown in the red box).")
 			return src.Path, nil

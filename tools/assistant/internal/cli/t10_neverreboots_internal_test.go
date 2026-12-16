@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -50,8 +53,16 @@ func TestNeverReboots(t *testing.T) {
 			continue
 		}
 		b, _ := os.ReadFile(f)
+		// the one exception (specs/installer.md, section 12): the body of sendReboot in reboot.go
+		exLo, exHi := 0, 0
+		if filepath.Base(f) == "reboot.go" {
+			exLo, exHi = funcLines(t, f, "sendReboot")
+		}
 		for n, line := range strings.Split(string(b), "\n") {
 			if strings.HasPrefix(strings.TrimSpace(line), "//") {
+				continue
+			}
+			if n+1 >= exLo && n+1 <= exHi && exLo > 0 {
 				continue
 			}
 			for _, m := range lit.FindAllStringSubmatch(line, -1) {
@@ -62,5 +73,125 @@ func TestNeverReboots(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// funcLines is the first and last line of a function of a Go file.
+func funcLines(t *testing.T, file, name string) (lo, hi int) {
+	t.Helper()
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, file, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range f.Decls {
+		if fd, ok := d.(*ast.FuncDecl); ok && fd.Name.Name == name {
+			return fset.Position(fd.Pos()).Line, fset.Position(fd.End()).Line
+		}
+	}
+	t.Fatalf("%s has no function %s", file, name)
+	return 0, 0
+}
+
+// callers lists, for every non-test Go file of the package, the functions that call name.
+func callers(t *testing.T, name string) []string {
+	t.Helper()
+	var out []string
+	m, _ := filepath.Glob("*.go")
+	for _, f := range m {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		fset := token.NewFileSet()
+		af, err := parser.ParseFile(fset, f, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range af.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Body == nil {
+				continue
+			}
+			ast.Inspect(fd.Body, func(n ast.Node) bool {
+				ce, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				switch fn := ce.Fun.(type) {
+				case *ast.SelectorExpr:
+					if fn.Sel.Name == name {
+						out = append(out, fd.Name.Name)
+					}
+				case *ast.Ident:
+					if fn.Name == name {
+						out = append(out, fd.Name.Name)
+					}
+				}
+				return true
+			})
+			// a function value taken without a call would be a second way in
+			ast.Inspect(fd.Body, func(n ast.Node) bool {
+				if se, ok := n.(*ast.SelectorExpr); ok && se.Sel.Name == name {
+					if !isCallee(fd.Body, se) {
+						out = append(out, fd.Name.Name+" (as a value)")
+					}
+				}
+				return true
+			})
+		}
+	}
+	return out
+}
+
+func isCallee(body *ast.BlockStmt, se *ast.SelectorExpr) bool {
+	found := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		if ce, ok := n.(*ast.CallExpr); ok && ce.Fun == ast.Expr(se) {
+			found = true
+		}
+		return true
+	})
+	return found
+}
+
+// TestOnlyTheRebootScreenReachesTheReboot: the reboot command is sent by sendReboot only, which only
+// rebootConfirmed calls, which only the screen 11c flow (rebootScreen) calls, which only the control screen
+// opens. Update, install, options, ctl and every other flow have no path to it.
+func TestOnlyTheRebootScreenReachesTheReboot(t *testing.T) {
+	for _, c := range []struct{ fn, want string }{
+		{"sendReboot", "rebootConfirmed"},
+		{"rebootConfirmed", "rebootScreen"},
+		{"rebootScreen", "controlScreen"},
+	} {
+		if got := strings.Join(callers(t, c.fn), ","); got != c.want {
+			t.Errorf("%s is reached from %q, want only %q", c.fn, got, c.want)
+		}
+	}
+	// the literal exists once, in sendReboot, and is exactly the command
+	b, _ := os.ReadFile("reboot.go")
+	lo, hi := funcLines(t, "reboot.go", "sendReboot")
+	lines := strings.Split(string(b), "\n")
+	n := 0
+	for i, l := range lines {
+		if strings.Contains(l, `"reboot"`) && !strings.HasPrefix(strings.TrimSpace(l), "//") {
+			n++
+			if i+1 < lo || i+1 > hi {
+				t.Errorf("reboot.go:%d holds the reboot literal outside sendReboot", i+1)
+			}
+		}
+	}
+	if n != 1 {
+		t.Errorf("the reboot literal appears %d times in reboot.go, want 1", n)
+	}
+	// the reboot word is typed: nothing else is accepted and nothing is sent
+	sent := 0
+	a := &App{Hooks: Hooks{Reboot: func(string) error { sent++; return nil }}}
+	for _, w := range []string{"", "Reboot", "reboot ", "yes", "y", "restart"} {
+		if err := a.rebootConfirmed("192.0.2.1", w); err == nil {
+			t.Errorf("%q was accepted as the word", w)
+		}
+	}
+	if sent != 0 {
+		t.Errorf("%d restarts without the word", sent)
 	}
 }

@@ -1,0 +1,12 @@
+  AKAM  … › /etc › wpa_supplicant.conf            188 B · text · secrets hidden
+ ──────────────────────────────────────────────────────────────────────────────
+ 1  ctrl_interface=/var/run/wpa_supplicant
+ 2  update_config=0
+ 3
+ 4  network={
+ 5      ssid="home-wifi"
+ 6      psk=••••••••••••
+ 7      key_mgmt=WPA-PSK
+ 8  }
+ ──────────────────────────────────────────────────────────────────────────────
+ ↑↓ scroll  x extract  ! show secrets…  Esc back

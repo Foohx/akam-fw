@@ -73,10 +73,18 @@ cmd_init() {
     { yes "fake APP content" | head -c "${MTD_SIZES[7]}"; } >"$R/dev/mtd7" 2>/dev/null
     ln -sfn mtd7 "$R/dev/mtdblock7"
     # Command subset: BusyBox applets only (wc is deliberately absent, as on the camera).
-    for n in cat dd stat md5sum sha256sum ls df tail head grep sed sh sleep mkdir rm cp chmod nc \
+    for n in cat dd stat md5sum sha256sum ls tail head grep sed sh sleep mkdir rm cp chmod nc \
         sync ps awk true false expr tee mv ln rmdir cmp date id seq tr cut sort printf echo test '['; do
         ln -sf "$BB" "$R/.bin/$n"
     done
+    # df: the BusyBox applet, as on the camera; it cannot find the mount point of some host filesystems (a btrfs subvolume),
+    # (it prints its header, then fails), so the fake falls back to the host's POSIX df, which prints the same columns. The camera itself always has BusyBox df.
+    cat >"$R/.bin/df" <<EOF
+#!/bin/sh
+out=\$("$BB" df "\$@" 2>/dev/null) && { printf '%s\\n' "\$out"; exit 0; }
+exec /usr/bin/env -i PATH=/usr/bin:/bin df -P "\$@"
+EOF
+    chmod +x "$R/.bin/df"
     cat >"$R/.bin/mount" <<'EOF'
 #!/bin/sh
 # fake mount: no argument lists the card; --bind SRC DST makes DST a link to SRC

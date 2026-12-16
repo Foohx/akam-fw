@@ -2,23 +2,26 @@
 
 Two programs on the user's PC install and manage Akam, with the same command names and the same state files:
 
-- `./akam` (bash, `tools/wizard/`, root of the repository): the **reference** implementation, Linux only.
-- `akam` (Go, `tools/assistant/`): one static binary with no runtime dependency, for six targets. Built-in SSH, control
-  port client, RTSP talk client, G.711 and WAV, a full-screen interface, and an experimental native image builder.
-  Select it from a checkout with `AKAM_USE_BIN=1 ./akam ARGS...` (never run both at once on the same state).
+- `akam` (Go, `tools/assistant/`): the program new features go to. One static binary with no runtime dependency, for six
+  targets, for both cameras. Built-in SSH, signed-API client, RTSP talk client, G.711 and WAV, a full-screen interface, and an
+  experimental native image builder.
+- `./akam` (bash, `tools/wizard/`, root of the repository): the **bash wizard**, 1080p and Linux only. It did the real first
+  installs and updates, so it is kept until the Go program's install has run on a camera; it will then be removed. It has
+  none of the 2K commands, and none of the commands marked G below.
+  Never run both at once on the same state.
 
 This file covers the commands, the state, configs, install paths, backup and flash rules, safety gates and the platform
 status. The release side is in [kit-and-release.md](kit-and-release.md).
 
-Status: the bash wizard **hardware-validated** on Linux for first install, backup, flash through the maintenance card and
-flash over SSH, on two cameras. The Go assistant: **hardware-validated in part** (Linux amd64: SSH, control-port options,
+Status: the bash wizard (to be retired) **hardware-validated** on Linux for first install, backup, flash through the maintenance card and
+flash over SSH, on two cameras. The Go assistant: **hardware-validated in part** (Linux amd64: SSH, the signed API (camera options),
 `video show`, `led`, `ntp`, `talk`; an earlier Windows build: discovery, options over SSH, talk, clock offer);
 **host-tested only**: update, restore, telnet backup and flash, the SD writer, first install, configs, per-camera keys and
 the firmware chooser; **experimental**: the native image builder, all Windows, macOS and arm64 binaries.
 
 ## 1. Commands
 
-Both programs accept these commands (the Go assistant adds the ones marked G). With no command, the bash wizard opens a
+The commands of the 1080p, as the Go assistant has them (the bash wizard lacks the ones marked G). With no command, the bash wizard opens a
 step menu and the Go assistant opens a home screen. Every command that changes the camera accepts `--dry-run`.
 
 | Command | What it does |
@@ -40,9 +43,9 @@ step menu and the Go assistant opens a home screen. Every command that changes t
 | `rtsp-auth [set\|disable\|status]` | Digest login on the stream. Password typed on the PC, never shown |
 | `led [show \| status on\|off\|auto] [ir auto\|off]` | Front LED and IR LEDs |
 | `audio [show \| volume N \| beep \| on \| off \| talk on\|off \| mic on\|off]` | Speaker and microphone |
-| `picture [show \| brightness N \| contrast N \| saturation N \| sharpness N \| wb conf\|manual \| night auto\|day\|night \| reset]` | Picture. Sliders are saved; `wb` and `night` follow the camera's own rules ([image-day-night-leds.md](image-day-night-leds.md)) |
+| `picture [show \| brightness N \| contrast N \| saturation N \| sharpness N \| denoise N \| wb conf\|manual \| night auto\|day\|night \| flip\|mirror\|ceiling on\|off \| reset]` | Picture. The sliders, `wb` and `night` are saved on the camera and applied at every start ([image-day-night-leds.md](image-day-night-leds.md)) |
 | `video [show \| bitrate N \| fps N \| gop N]` | Encoder settings; asks (default No) whether to restart the video service |
-| `debug [on [MIN] \| off \| status]` | The 8091 debug flag |
+| `control-port [status \| open \| close]` (G), `api-key [status \| replace]` (G) | The LAN opt-in of the text port 8091 (it is closed by default); the API key of this PC (the 1080p settings go through the signed API). `debug` was removed |
 | `ntp [status \| set SERVER... \| off]` | Opt-in time sync |
 | `onvif [enable [PORT] \| disable \| status]` | ONVIF; `enable` asks first and needs the stream password |
 | `mqtt [status \| set \| disable \| forget \| test]` | MQTT client |
@@ -55,7 +58,7 @@ step menu and the Go assistant opens a home screen. Every command that changes t
 | `forget-host-key IP` (G) | Forgets a pinned SSH host key (asks first) |
 | `licenses`, `version`, `self-test` (G) | Licences of the built-in software; version; offline checks |
 
-Global options: `--dry-run`, `--kit FILE`, `--version X.Y.Z` (a firmware release), `--model ID`, `--allow-unsigned`, `--expect-sha256 H`, `--backup-dir DIR`,
+Global options: `--dry-run`, `--kit FILE`, `--version X.Y.Z` (a firmware release), `--model ID`, `--allow-dir`, `--expect-sha256 H`, `--backup-dir DIR`,
 `--backup-copy DIR`, `--ip ADDRESS`, `--identity FILE`, `--image FILE`, `--stock`, `--manual-telnet`, `--out DIR`,
 `--comp xz|gzip`, `--allow-unknown-stock-comp`, `--builder native|tools` (G), `--i-understand-untested`, `--device DEV`,
 `--pubkey FILE`, `--ssid NAME`, `--camera NAME`, `--state-dir DIR`, `--no-color`, `--plain`.
@@ -67,6 +70,23 @@ rechecked against the disk (a vanished image makes its step "todo" again).
 
 The camera-side helper scripts the commands run over SSH are listed in [architecture.md](architecture.md) and in the
 specs of the features they manage. The installers MUST NOT send a command shape the camera scripts do not accept.
+
+### The 2K commands (Go assistant only)
+
+| Command | What it does |
+|---|---|
+| `prepare-2k-sd` | Writes the first-install card from the 2K kit (checked against `SHA256SUMS`) (no flash write; `--rescue-telnet` keeps the card's telnet) |
+| `backup-2k` | Backs up the six partitions over SSH, read only, each read twice |
+| `seed-2k` | Copies the Wi-Fi settings and SSH key of the card into `/config/akam`, once |
+| `appfs-build`, `appfs-flash` | Builds the appfs image from your `mtd3.bin` and the kit; rehearses or writes it to `mtd3` (`--execute`, recovery acknowledgement, typed confirmation) |
+| `key-2k` | Has the camera create the API key of this PC (every 2K setting command needs it); `api-key` is `key-2k` on a 2K |
+| `update` | The 2K's card-less flow (`--rollback`, `--kit`, `--version`, `--current-image`) |
+| `settings [list\|get\|set]`, `track`, `wifi` | Registry settings through the signed API |
+| `led`, `picture`, `video`, `hostname`, `audio`, `ntp`, `onvif`, `mqtt`, `rtsp-auth`, `talk`, `say` | As the 1080p, through the signed API |
+| `backup-location`, `import-backup`, `release-source` | Both cameras |
+
+Refused on a 2K: `backup`, `restore`, `verify`, `image`, `flash`, `get-kit`, `prepare-backup-sd`, `prepare-flash-sd`, `config`, `key`,
+`control-port`. The 2K flows in detail: [assistant/rot2k-flows.md](../docs/assistant/rot2k-flows.md).
 
 ## 2. State
 
@@ -127,7 +147,7 @@ question. `forget-secrets` deletes the saved secrets; nothing is ever synchronis
    maintenance Telnet alive and enables the SD hooks), `akam/authorized_keys` with the user's public key, the image,
    `flash_tool`, `flash_guard.sh`, `install_with_flash_tool.sh` and `preflight_check.sh`, and **no `*.bin` at the root**
    (the stock updater would flash it).
-6. **Flash** (section 7.1), power cycle by hand, then **verify** (SSH by key, hardware check, ports 22, 554 and 8091 only).
+6. **Flash** (section 7.1), power cycle by hand, then **verify** (SSH by key, hardware check, ports 22 and 554 only; then the API key of this PC is offered).
 7. Remove the card and power cycle again; `verify` repeats the checks without the card.
 
 The card writer refuses anything that is not a whole, removable (or SD/MMC), plausibly sized disk (128 MiB to 128 GiB)
@@ -175,8 +195,8 @@ camera streams the partitions over SSH.
 ## 6. Image build
 
 Inputs: the user's backup (`mtdblock7.bin` and the kernel name from `mtdblock4.bin`) and a verified kit.
-Bash path: `tools/image/assemble_from_kit.sh` unpacks `mtdblock7.bin` with `unsquashfs` as a normal user, then runs
-`src/ak_rtsp/build_firmware.sh --kit`. Steps and gates:
+Bash path: `firmware/lsc-indoor-1080p-ak3918/image/assemble_from_kit.sh` unpacks `mtdblock7.bin` with `unsquashfs` as a normal user, then runs
+`firmware/lsc-indoor-1080p-ak3918/image/build_image.sh --kit`. Steps and gates:
 
 1. Verify the kit ([kit-and-release.md](kit-and-release.md)). A `kit_format` the installer does not know
    (`tools/wizard/kit_compat.txt`, currently `1`) is refused, and so is a kit made for another camera model than the
@@ -204,7 +224,7 @@ the image on Linux or WSL and pass it with `--image FILE`; the assistant checks 
 
 ## 7. Flash
 
-`flash_tool` (`src/ak_rtsp/flash_tool.c`, an ARM binary from the kit) writes the APP partition through the raw
+`flash_tool` (`firmware/lsc-indoor-1080p-ak3918/image/flash_tool.c`, an ARM binary from the kit) writes the APP partition through the raw
 `/dev/mtd7` character device, reading back every 4 KB erase block and retrying a mismatch. A plain `dd` to
 `/dev/mtdblock7` corrupts writes through DMA contention with the SPI-NOR controller while Wi-Fi, camera or ISP drivers
 are active and MUST NOT be used.
@@ -236,7 +256,7 @@ resolve under the RAM directory, none under `/usr`, and that directory is a tmpf
 detached from the SSH session (no SSH variables, no `dropbear` among its ancestors, session leader). `restore.sh` refuses
 the same way.
 
-The Go flash path (`internal/flash`) is the one audited place that can write a camera's flash. It needs a Confirmation
+The Go flash path (`internal/installer/nativeapp/flash`) is the one audited place that can write a camera's flash. It needs a Confirmation
 that only an explicit yes (default No, refused without a terminal, bound to one image md5) can create; it checks the
 size and md5 on the PC, the sha256 on the camera after upload, the md5 again in `prepare`, once more just before the
 erase, and after the write requires **two independent read-backs** (the camera script's and the assistant's) to equal the
@@ -253,8 +273,15 @@ worker.
   Wi-Fi configuration Akam would boot with no network; `--ensure-wifi` writes the file on the camera from the card's own
   Wi-Fi config (the password never travels through the PC; refused for quotes, backslashes, line breaks, a WPA password
   outside 8 to 63 characters, or a security mode other than WPA-PSK or open).
-- The program never reboots or power-cycles the camera. After a flash it tells the user to unplug and replug USB-C by hand.
-  Software `reboot` is unreliable on this hardware.
+- The program never reboots or power-cycles the camera, with ONE exception: the reboot screen of the control
+  screens (mockup 11c, 2K and 1080p control) restarts the camera over SSH when the user asks for it and types the
+  word `reboot`. The command exists as a string literal in one function (`sendReboot`, `cli/reboot.go`), which is
+  called only by `rebootConfirmed`, which is called only by the screen-11c flow, and which refuses anything but the typed
+  word; the allow-list of `remote.go` still refuses the command everywhere else. `TestNeverReboots` enforces all of it
+  (the literal, the call graph) and fails on any other reboot, halt, watchdog or SysRq command, or on a second path
+  to the function. The assistant then waits for the camera to answer again, and writes the restart in the technical log.
+  After a flash it still tells the user to unplug and replug USB-C by hand: software `reboot` is unreliable on this
+  hardware, and no flow of the install or update ever restarts the camera by itself.
 - The only camera process it ever stops is the video service, behind one yes/no (default No) after a video change.
 - `sudo` is never run by the wizard on its own; it prints the command.
 - Every destructive step (erase a card, write the flash) needs an explicit yes, default No; Enter, Esc and `q` mean No;
@@ -284,7 +311,7 @@ binary). It learns the model of a camera from facts it already reads: the sha256
 yet is the only model of the registry; with several models, `--model ID` or a backup is needed.
 
 The GitHub release list is advice, never trust. It keeps only releases that are not drafts, whose tag is exactly
-`firmware-vX.Y.Z`, and that carry `akam-kit-<model>-X.Y.Z.tar.xz`, `SHA256SUMS` and `SHA256SUMS.sig` for the camera's model
+`firmware-vX.Y.Z`, and that carry `akam-kit-<model>-X.Y.Z.tar.xz` and `SHA256SUMS` for the camera's model
 (prereleases only with `--include-prereleases`); assistant releases and releases without a kit for this model are simply
 not listed. The same list feeds `releases`, the chooser, `get-kit` without `--version` (the newest one) and the version
 checks. Downloaded kits are kept as `downloads/<ver>/akam-kit-<model>-<ver>.tar.xz`. A kit whose `model=` is not the
@@ -292,6 +319,17 @@ camera's (or not `--model`'s) is refused with a clear message before anything is
 model is not known, nothing can be compared (the stock APP fingerprint check of the image step still applies). The bash
 wizard follows the same rule: its `get-kit` needs `--version` (the wizard version is not the firmware version), downloads
 from `firmware-vX.Y.Z`, passes `--expect-model` to `verify_kit.sh` and records `camera_model` at the backup.
+
+**Kit staging and the final swap.** In a source checkout (`mode=source`) the first install shows no list: the kit comes from the
+checkout. When no builder is available and an image built from your backup is ready, that image is the first row and the
+default. A kit is always downloaded or opened and verified again (a recorded kit of the same version is never trusted), into a
+staging folder: the recorded downloads, the kit folder and the state change only after every check passed (SHA256, downgrade
+question, image ready) and, in the update, after the camera was written and read back. A refusal, a failure, a No at the red box
+or an interruption leave the previous kit, its downloaded files, the state and the image as they were; a crash inside the final
+swap is repaired at the next start (the swap is judged from a marker file, `kit.swap`, never from the state of whichever camera is
+selected). With `--builder native` an image built for a refused kit stays on disk as a file but is not recorded. If the kit cannot
+be installed after a successful write, the camera is still recorded and the user is told to run `get-kit`. A rehearsal
+(`--dry-run`) never installs a kit.
 
 ## 10. Home screen and interface (Go)
 
@@ -302,7 +340,7 @@ from `firmware-vX.Y.Z`, passes `--expect-model` to `verify_kit.sh` and records `
   says whether it is saved on the camera and when it applies (now, next video restart, next reboot). An option an old image
   does not know is shown as "not available on this image (update first)".
 - **Camera chooser.** Known cameras are shown at once and probed in parallel. Further sources: a name (DNS then
-  `<name>.local`), ONVIF WS-Discovery, and a scan of the local /24 on ports 22, 24, 554 and 8091 only. The two searches
+  `<name>.local`), ONVIF WS-Discovery, and a scan of the local /24 on ports 22, 24, 554 and 8091 only (8091 is closed on a current image: Akam is SSH + video + the Dropbear banner). The two searches
   that send packets each ask first (default No) and show range and ports. A camera answering on 8091 is identified read-only
   (`GET fw.version`, `GET sys.hostname`). Names a camera reports are cleaned before display. VPN, point-to-point and virtual
   adapters are not scanned.
@@ -318,8 +356,8 @@ from `firmware-vX.Y.Z`, passes `--expect-model` to `verify_kit.sh` and records `
 | macOS (Intel and Apple Silicon) | Not supported by the wizard | darwin/amd64 and darwin/arm64: built and host-tested, **not hardware-tested**; the SD helper and `osascript` path were never run |
 | Windows | Not supported (use WSL2 as Debian/Ubuntu) | windows/amd64: an earlier build tested on a real camera (discovery, SSH options, talk, clock offer); the current interface build, the SD writer, UAC flow and flash are not tested. windows/arm64: built only |
 
-The binaries are not signed: Windows SmartScreen and macOS Gatekeeper warn. The user compares the SHA-256 with the signed
-`SHA256SUMS` first. Tools the bash wizard needs: `curl`, `tar`, `xz`, `squashfs-tools`, `ssh`, `ssh-keygen`, and the SD
+The binaries are not signed: Windows SmartScreen and macOS Gatekeeper warn. The user compares the SHA-256 with `SHA256SUMS` of the release (and can check the
+GitHub provenance attestation) first. Tools the bash wizard needs: `curl`, `tar`, `xz`, `squashfs-tools`, `ssh`, `ssh-keygen`, and the SD
 tools (`util-linux`, `dosfstools`, `parted`); to build from source also `make git bzip2 file shellcheck`, the pinned Zig
 and an ARM disassembler. The Go assistant needs nothing at run time except `ffmpeg` for microphone capture on macOS, and
 `unsquashfs`/`mksquashfs` for the interim image rule.

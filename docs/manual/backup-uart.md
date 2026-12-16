@@ -1,12 +1,14 @@
 # Back Up Your Camera First (manual, by UART)
 
+> **LSC Indoor 1080p only** (8 partitions, APP in `mtd7`). The 2K has its own pages: [install](../porting/lsc-rotatable-2k/README.md#install), [back to stock](../porting/lsc-rotatable-2k/README.md#back-to-stock), [UART recovery](../porting/lsc-rotatable-2k/uart-recovery.md).
+
 > **Advanced / manual procedure (without the wizard).** `./akam backup` does all of this for you, over
-> the maintenance telnet ([README](../../README.md#install-quick-start)). Read on to understand it, audit it, or when
+> the maintenance telnet ([README](../../README.md#quick-start)). Read on to understand it, audit it, or when
 > you cannot run the wizard.
 
 > **Do this before anything else.** Do not build, flash or even boot a modified image until you
 > hold a verified copy of all 8 flash partitions. The backup is also the source for building your
-> image: the APP partition (`mtdblock7`) is the input of `build_firmware.sh`.
+> image: the APP partition (`mtdblock7`) is the input of `build_image.sh`.
 >
 > Status: the dump commands are upstream's (`dd` per partition); the double read and the size and hash
 > checks are the ones the wizard runs, which were validated on two cameras. The

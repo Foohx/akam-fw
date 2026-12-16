@@ -4,7 +4,6 @@ import (
 	"archive/tar"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,7 +15,7 @@ import (
 func verify(t *testing.T, b kittest.Built, mod func(*kit.Options)) (*kit.Result, error, []string) {
 	t.Helper()
 	var said []string
-	o := kit.Options{AllowedSigners: b.AllowedSigners, Say: func(s string) { said = append(said, s) }, Warn: func(s string) { said = append(said, "WARN "+s) }}
+	o := kit.Options{Say: func(s string) { said = append(said, s) }, Warn: func(s string) { said = append(said, "WARN "+s) }}
 	if mod != nil {
 		mod(&o)
 	}
@@ -35,29 +34,24 @@ func wantFail(t *testing.T, err error, sub string) {
 	}
 }
 
-func TestSignedKitVerifies(t *testing.T) {
-	for _, alg := range []string{"sha256", "sha512"} {
-		b := kittest.Build(t, t.TempDir(), kittest.Spec{HashAlg: alg})
-		r, err, said := verify(t, b, nil)
-		if err != nil {
-			t.Fatalf("%s: %v", alg, err)
+func TestGoodKitVerifies(t *testing.T) {
+	b := kittest.Build(t, t.TempDir(), kittest.Spec{})
+	r, err, said := verify(t, b, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	joined := strings.Join(said, "\n")
+	for _, w := range []string{"ok: akam-kit-lsc-indoor-1080p-ak3918-1.0.0.tar.xz sha256 ", "ok: archive layout is safe", "ok: kit_format 2 is supported", "MANIFEST entries match (akam_version 1.0.0, source 0123456789ab)"} {
+		if !strings.Contains(joined, w) {
+			t.Errorf("missing %q in:\n%s", w, joined)
 		}
-		defer r.Close()
-		if !r.Signed || !strings.Contains(r.SignedBy, `Good "akam-release" signature for akam-release with ED25519 key SHA256:`) {
-			t.Errorf("%s: signer text %q", alg, r.SignedBy)
-		}
-		joined := strings.Join(said, "\n")
-		for _, w := range []string{"ok: akam-kit-lsc-indoor-1080p-ak3918-1.0.0.tar.xz sha256 ", "ok: signature valid (", "ok: archive layout is safe", "ok: kit_format 1 is supported", "MANIFEST entries match (akam_version 1.0.0, source 0123456789ab)"} {
-			if !strings.Contains(joined, w) {
-				t.Errorf("missing %q in:\n%s", w, joined)
-			}
-		}
-		if r.Manifest["akam_version"] != "1.0.0" {
-			t.Errorf("manifest not returned: %v", r.Manifest)
-		}
-		if _, err := os.Stat(filepath.Join(r.Dir, "bin", "flash_tool")); err != nil {
-			t.Error(err)
-		}
+	}
+	if r.Manifest["akam_version"] != "1.0.0" {
+		t.Errorf("manifest not returned: %v", r.Manifest)
+	}
+	if _, err := os.Stat(filepath.Join(r.Dir, "bin", "flash_tool")); err != nil {
+		t.Error(err)
 	}
 }
 
@@ -80,59 +74,43 @@ func TestExtractTo(t *testing.T) {
 	wantFail(t, err, "already exists")
 }
 
-func TestUnsigned(t *testing.T) {
-	b := kittest.Build(t, t.TempDir(), kittest.Spec{Unsigned: true})
-	_, err, said := verify(t, b, nil)
-	if !errors.Is(err, kit.ErrUnsigned) {
-		t.Fatalf("want ErrUnsigned, got %v", err)
+// The only authentication of a kit is its line in SHA256SUMS (the release also carries a GitHub provenance
+// attestation, checked by the user with `gh attestation verify`).
+func TestModifiedKitFileIsRefused(t *testing.T) {
+	b := kittest.Build(t, t.TempDir(), kittest.Spec{})
+	data, _ := os.ReadFile(b.Tarball)
+	data[len(data)/2] ^= 0xff
+	if err := os.WriteFile(b.Tarball, data, 0o644); err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(strings.Join(said, "\n"), "WARN no signature (") {
-		t.Errorf("no warning: %v", said)
-	}
-	r, err, _ := verify(t, b, func(o *kit.Options) { o.AllowUnsigned = true })
-	if err != nil || r.Signed {
-		t.Fatalf("allow-unsigned: %v signed=%v", err, r != nil && r.Signed)
-	}
-	r.Close()
-	// an explicitly named signature must exist
-	_, err, _ = verify(t, b, func(o *kit.Options) { o.Sig = filepath.Join(b.Dir, "nope.sig"); o.SigGiven = true })
-	wantFail(t, err, "an explicitly named signature must exist")
+	_, err, _ := verify(t, b, nil)
+	wantFail(t, err, "sha256 mismatch for akam-kit-lsc-indoor-1080p-ak3918-1.0.0.tar.xz")
 }
 
-func TestSignatureRefusals(t *testing.T) {
+func TestTruncatedKitFileIsRefused(t *testing.T) {
 	b := kittest.Build(t, t.TempDir(), kittest.Spec{})
-	// the placeholder file of today (comments only): a signed kit is refused
-	_, err, _ := verify(t, b, func(o *kit.Options) { o.AllowedSigners = []byte("# placeholder\n\n") })
-	wantFail(t, err, "contains no public key (placeholder not replaced)")
-	// a signature from another key
-	other := kittest.NewSigner(t)
-	_, err, _ = verify(t, b, func(o *kit.Options) { o.AllowedSigners = kittest.AllowedLine(other) })
-	wantFail(t, err, "INVALID signature")
-	// the right key but only for another namespace
-	wrongNS := []byte(strings.Replace(string(b.AllowedSigners), `namespaces="akam-release"`, `namespaces="other"`, 1))
-	_, err, _ = verify(t, b, func(o *kit.Options) { o.AllowedSigners = wrongNS })
-	wantFail(t, err, "INVALID signature")
-	// the right key under another principal
-	wrongP := []byte(strings.Replace(string(b.AllowedSigners), "akam-release ", "someone ", 1))
-	_, err, _ = verify(t, b, func(o *kit.Options) { o.AllowedSigners = wrongP })
-	wantFail(t, err, "INVALID signature")
-	// a tampered SHA256SUMS no longer matches its signature
-	sums, _ := os.ReadFile(b.Sums)
-	// keep the digest valid but change the layout of the file
-	if err := os.WriteFile(b.Sums, append(sums, []byte("\n# x\n")...), 0o644); err != nil {
+	data, _ := os.ReadFile(b.Tarball)
+	if err := os.WriteFile(b.Tarball, data[:len(data)-7], 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, err, _ = verify(t, b, nil)
-	wantFail(t, err, "INVALID signature")
-	// garbage signature
-	if err := os.WriteFile(b.Sums, sums, 0o644); err != nil {
+	_, err, _ := verify(t, b, nil)
+	wantFail(t, err, "sha256 mismatch")
+}
+
+func TestKitWithoutSumsIsRefused(t *testing.T) {
+	b := kittest.Build(t, t.TempDir(), kittest.Spec{NoSums: true})
+	_, err, _ := verify(t, b, nil)
+	wantFail(t, err, "not found (download SHA256SUMS next to the kit)")
+}
+
+func TestTamperedSumsAreRefused(t *testing.T) {
+	b := kittest.Build(t, t.TempDir(), kittest.Spec{})
+	// SHA256SUMS naming the digest of ANOTHER file for this kit: refused, whoever wrote it
+	if err := os.WriteFile(b.Sums, []byte(strings.Repeat("a", 64)+"  "+filepath.Base(b.Tarball)+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(b.Sig, []byte("not a signature\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	_, err, _ = verify(t, b, nil)
-	wantFail(t, err, "INVALID signature")
+	_, err, _ := verify(t, b, nil)
+	wantFail(t, err, "sha256 mismatch")
 }
 
 func TestChecksumRefusals(t *testing.T) {
@@ -150,7 +128,7 @@ func TestChecksumRefusals(t *testing.T) {
 	b = kittest.Build(t, t.TempDir(), kittest.Spec{})
 	sums, _ := os.ReadFile(b.Sums)
 	_ = os.WriteFile(b.Sums, append(sums, sums...), 0o644)
-	_, err, _ = verify(t, b, func(o *kit.Options) { o.AllowUnsigned = true })
+	_, err, _ = verify(t, b, nil)
 	wantFail(t, err, "is listed more than once")
 
 	b = kittest.Build(t, t.TempDir(), kittest.Spec{})
@@ -242,7 +220,7 @@ func TestManifestRefusals(t *testing.T) {
 		// the file content differs from MANIFEST and SHA256SUMS (made after the digests were taken)
 		b := kittest.Build(t, t.TempDir(), kittest.Spec{TarMutate: func(e *[]kittest.Entry) {
 			for i := range *e {
-				if strings.HasSuffix((*e)[i].Name, "bin/ak_rtsp") {
+				if strings.HasSuffix((*e)[i].Name, "bin/akamd") {
 					(*e)[i].Body = []byte("evil\n")
 				}
 			}
@@ -258,9 +236,9 @@ func TestManifestRefusals(t *testing.T) {
 		wantFail(t, err, "files differ from SHA256SUMS")
 	})
 	t.Run("unsupported format", func(t *testing.T) {
-		b := kittest.Build(t, t.TempDir(), kittest.Spec{Format: "2"})
+		b := kittest.Build(t, t.TempDir(), kittest.Spec{Format: "3"})
 		_, err, _ := verify(t, b, nil)
-		wantFail(t, err, "kit_format 2 is not supported")
+		wantFail(t, err, "kit_format 3 is not supported")
 	})
 	t.Run("test grade", func(t *testing.T) {
 		b := kittest.Build(t, t.TempDir(), kittest.Spec{Grade: "test"})
@@ -345,73 +323,9 @@ func TestDirectoryMode(t *testing.T) {
 	if _, err := o.VerifyExtracted(to); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(to, "bin", "ak_rtsp"), []byte("changed"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(to, "bin", "akamd"), []byte("changed"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	_, err = o.VerifyExtracted(to)
 	wantFail(t, err, "SHA256SUMS check failed")
-}
-
-// The signature scheme is OpenSSH's SSHSIG: it must interoperate with ssh-keygen -Y in both
-// directions (skipped where ssh-keygen is not installed; the files live in a private temp dir).
-func TestSSHSIGInteropWithSSHKeygen(t *testing.T) {
-	sk, err := exec.LookPath("ssh-keygen")
-	if err != nil {
-		t.Skip("skip: ssh-keygen is not installed")
-	}
-	dir := t.TempDir()
-	key := filepath.Join(dir, "k")
-	if out, err := exec.Command(sk, "-q", "-t", "ed25519", "-N", "", "-C", "t", "-f", key).CombinedOutput(); err != nil {
-		t.Skipf("skip: cannot generate a key: %v %s", err, out)
-	}
-	pub, _ := os.ReadFile(key + ".pub")
-	allowed := []byte("akam-release namespaces=\"akam-release\" " + string(pub))
-	msg := filepath.Join(dir, "SHA256SUMS")
-	if err := os.WriteFile(msg, []byte("abc  file\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	// ssh-keygen signs, Go verifies
-	if out, err := exec.Command(sk, "-Y", "sign", "-f", key, "-n", "akam-release", msg).CombinedOutput(); err != nil {
-		t.Fatalf("sign: %v %s", err, out)
-	}
-	sigb, _ := os.ReadFile(msg + ".sig")
-	sig, err := kit.ParseSignature(sigb)
-	if err != nil {
-		t.Fatal(err)
-	}
-	al, err := kit.ParseAllowedSigners(allowed)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := kit.Verify(al, "akam-release", "akam-release", sig, []byte("abc  file\n")); err != nil {
-		t.Fatalf("Go refuses a ssh-keygen signature: %v", err)
-	}
-	if _, err := kit.Verify(al, "akam-release", "akam-release", sig, []byte("abc  filf\n")); err == nil {
-		t.Fatal("Go accepts a modified message")
-	}
-	// Go signs, ssh-keygen verifies
-	signer := kittest.NewSigner(t)
-	gsig := kit.SignForTest(signer, "akam-release", "sha512", []byte("hello\n"))
-	_ = os.WriteFile(filepath.Join(dir, "g.sig"), gsig, 0o644)
-	_ = os.WriteFile(filepath.Join(dir, "g.allowed"), kittest.AllowedLine(signer), 0o644)
-	cmd := exec.Command(sk, "-Y", "verify", "-f", filepath.Join(dir, "g.allowed"), "-I", "akam-release", "-n", "akam-release", "-s", filepath.Join(dir, "g.sig"))
-	cmd.Stdin = strings.NewReader("hello\n")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("ssh-keygen refuses a Go signature: %v %s", err, out)
-	} else if !strings.Contains(string(out), "Good \"akam-release\" signature for akam-release") {
-		t.Fatalf("unexpected ssh-keygen text %q", out)
-	}
-	// the text we print equals ssh-keygen's for the same signature
-	a2, _ := kit.ParseAllowedSigners(kittest.AllowedLine(signer))
-	s2, _ := kit.ParseSignature(gsig)
-	ours, err := kit.Verify(a2, "akam-release", "akam-release", s2, []byte("hello\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd = exec.Command(sk, "-Y", "verify", "-f", filepath.Join(dir, "g.allowed"), "-I", "akam-release", "-n", "akam-release", "-s", filepath.Join(dir, "g.sig"))
-	cmd.Stdin = strings.NewReader("hello\n")
-	theirs, _ := cmd.Output()
-	if strings.TrimSpace(string(theirs)) != ours {
-		t.Errorf("text differs:\n ours:   %s\n theirs: %s", ours, theirs)
-	}
 }

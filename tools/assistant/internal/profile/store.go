@@ -155,13 +155,3 @@ func Forget(p Place) (bool, error) {
 	had := Exists(p, Secrets)
 	return had, remove(p.Secrets)
 }
-
-// Remove deletes both files of the place.
-func Remove(p Place) error {
-	mu.Lock()
-	defer mu.Unlock()
-	if err := remove(p.Settings); err != nil {
-		return err
-	}
-	return remove(p.Secrets)
-}

@@ -229,7 +229,7 @@ type cfgRead struct {
 	f       *profile.File
 	ssid    string   // the Wi-Fi name the camera reports (a default for the Wi-Fi question)
 	missing []string // what could not be read (an older image, a helper that did not answer)
-	ctlOK   bool     // the control port answered at least one option: false means ak_rtsp said nothing
+	ctlOK   bool     // the control port answered at least one option: false means akamd said nothing
 	miss    []string // the settings keys, or the helper groups (onvif, ntp, mqtt, auth), that could not be read
 }
 
@@ -705,7 +705,7 @@ func (a *App) cfgApply(c *camssh.Client, ip string, ch []cfgChange, pws map[stri
 			a.UI.Say(fmt.Sprintf("  WILL send: SET %s %s", o.Key, x.Value))
 		}
 		op.writing(true)
-		res, err := camopt.Apply(a.exchanger(c), changes)
+		res, err := a.applyOpts(c, changes)
 		op.writing(false)
 		for j, i := range ctlIdx {
 			o := cfgOutcome{ch: ch[i]}
@@ -825,7 +825,7 @@ func (a *App) cfgRunOne(c *camssh.Client, ip string, x cfgChange, pws map[string
 		out, good := a.cfgHelper(c, remoteRtspAuth("set-creds"), payload)
 		if good {
 			o.state, o.note = "applied", "on; players that are watching log in again"
-			a.secretsAfterSet(profile.AuthPassword, "", x.Want.Get(profile.AuthUser), pw, false)
+			a.secretsAfterSet(profile.AuthPassword, "", x.Want.Get(profile.AuthUser), pw)
 			return o
 		}
 		return fail(firstLine(out))
@@ -860,7 +860,7 @@ func (a *App) cfgRunOne(c *camssh.Client, ip string, x cfgChange, pws map[string
 		if good {
 			o.state, o.note = "applied", "on"
 			if user != "" {
-				a.secretsAfterSet(profile.MQTTPassword, x.Want.Get(profile.MQTTHost), user, pw, false)
+				a.secretsAfterSet(profile.MQTTPassword, x.Want.Get(profile.MQTTHost), user, pw)
 			}
 			return o
 		}

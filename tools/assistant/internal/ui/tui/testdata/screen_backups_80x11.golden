@@ -1,0 +1,11 @@
+  AKAM  living-room › Backups                                 4 backups · 60 MB
+ ──────────────────────────────────────────────────────────────────────────────
+ in ~/Documents/Akam backups/living-room · read-only, never modified
+
+   DATE         FIRMWARE     SIZE    SOURCE   INTEGRITY          NOTE
+ ▌ 2026-11-28   Akam 2.3.1   16 MB   ssh      ✓ verified
+   2026-11-14   stock        16 MB   ssh      ✓ verified         before install
+   2026-10-02   stock        16 MB   import   ! no checksums
+   2026-09-30   unknown      12 MB   ssh      ✗ ERROR mtd3.bin   incomplete
+ ──────────────────────────────────────────────────────────────────────────────
+ Enter open  n new backup  v verify  D delete…  / filter  Esc back

@@ -15,7 +15,7 @@ func errSpec() ui.ErrorSpec {
 		Body:    []string{"It was reachable a minute ago.", "Nothing was written to the camera."},
 		Todo:    []string{"check the camera's power and its Wi-Fi light", "run \"Find cameras\" to see whether its address changed"},
 		Tech:    "camera answered: DESCRIBE 503, Retry-After 10",
-		Help:    "More help: l shows the log; akam doctor checks this computer.",
+		Help:    "More help: d shows the log; akam doctor checks this computer.",
 		Retry:   true,
 		Log:     "2026-11-12T10:00:00Z START akam\n2026-11-12T10:00:01Z SSH error: i/o timeout",
 	}
@@ -36,7 +36,7 @@ func TestErrorViewGoldens(t *testing.T) {
 		m, _ := errModel(w, h, errSpec())
 		v := m.View()
 		checkFits(t, "error "+tag, v, w, h)
-		for _, want := range []string{"The camera did not answer", "What to do", "DESCRIBE 503", "r retry", "l show the log", "c other camera", "Esc back"} {
+		for _, want := range []string{"The camera did not answer", "What to do", "DESCRIBE 503", "r retry", "d details", "c other camera", "Esc back"} {
 			if !strings.Contains(v, want) {
 				t.Errorf("error %s lacks %q:\n%s", tag, want, v)
 			}

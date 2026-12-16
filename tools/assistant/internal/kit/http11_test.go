@@ -26,7 +26,7 @@ func TestDownloadWorksOverHTTP11WhenServerOffersHTTP2(t *testing.T) {
 	defer srv.Close()
 	c := kittest.ClientFor(srv)
 	out := filepath.Join(t.TempDir(), "f")
-	if err := kit.Fetch(context.Background(), c, srv.URL+"/f", out); err != nil {
+	if err := kit.FetchLimit(context.Background(), c, srv.URL+"/f", out, kit.MaxKitDownload); err != nil {
 		t.Fatalf("download: %v", err)
 	}
 	if b, _ := os.ReadFile(out); string(b) != "kit bytes" {

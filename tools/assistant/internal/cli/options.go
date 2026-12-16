@@ -8,26 +8,42 @@ import (
 	"strconv"
 )
 
-// Prog is how the commands name themselves in messages. It is "./akam" so that the texts equal
-// the bash wizard's (golden tests compare them); both programs share the same help text.
-const Prog = "./akam"
+// Prog is how the commands name themselves in messages, as help.txt writes them (the bash wizard still prints ./akam;
+// gen_golden.sh normalises that in the reference output).
+const Prog = "akam"
 
 // Options are the command-line flags (same names as ./akam help, plus --trust-new-host-key).
 type Options struct {
-	Kit, Version, Model, ExpectSHA256, BackupDir, BackupCopy, IP, Identity, Image string
-	Out, Comp, Device, Pubkey, SSID, Profile, Camera, StateDir                    string
-	TrustNewHostKey                                                               string
-	Builder                                                                       string // --builder native|tools (the image step)
-	PasswordFile                                                                  string
-	AllowUnsigned, AllowUnknownComp, ManualTelnet, Plain, DryRun, NoColor         bool
-	Stock, IncludePre                                                             bool // --stock (update: back to the stock firmware), --include-prereleases (releases, update)
-	UntestedOK                                                                    bool // --i-understand-untested (the native image builder)
+	Kit, Version, Model, ExpectSHA256, BackupDir, BackupCopy, IP, Identity, Image                      string
+	ChSetting, ChSource, ChSince, ChFormat, Out, Comp, Device, Pubkey, SSID, Profile, Camera, StateDir string
+	TrustNewHostKey                                                                                    string
+	Builder                                                                                            string // --builder native|tools (the image step)
+	PasswordFile                                                                                       string
+	AllowDir, AllowUnknownComp, ManualTelnet, Plain, DryRun, NoColor                                   bool
+	RescueTelnet                                                                                       bool // prepare-2k-sd --rescue-telnet
+	Stock, IncludePre                                                                                  bool // --stock (update: back to the stock firmware), --include-prereleases (releases, update)
+	UntestedOK                                                                                         bool // --i-understand-untested (the native image builder)
 	// TelnetNegotiate (hidden): answer telnet option negotiation (default: stay silent, as validated on hardware).
 	TelnetNegotiate bool
 	Args            []string // command and its words
 	// The config command (config.go): --global, --from CAMERA, --only GROUPS, --include-secrets.
 	CfgGlobal, CfgSecrets bool
+	CfgReveal, CfgAll     bool // config show --reveal [--all] (--yes is shared)
 	CfgFrom, CfgOnly      string
+	// The appfs commands (appfscmds.go): the card-less 2K installer.
+	ImageDir, CurrentImage, WorkDir      string
+	Hot, HotPreflight, Execute, NVRAMSet bool
+	// The 2K update flow (rot2k_install.go): --rollback, --force (downgrade), --card (update from an SD card boot instead
+	// of card-less), --yes (answers the rehearsal and the typed write question), --recovery-at-hand (answers the
+	// recovery question, only together with --yes), --api-key-file FILE (the camera's signed API key).
+	Rollback, Force, Card, Yes, RecoveryAtHand bool
+	APIKeyFile                                 string
+	// import-backup: --date YYYYMMDD (the folder's date), --record (make it the camera's backup). --from, --camera,
+	// --model and --yes are shared with other commands.
+	Date string
+	// --repo owner/name: the release source of one run (releasesource.go).
+	Repo   string
+	Record bool
 }
 
 var negNum = regexp.MustCompile(`^-[0-9]`)
@@ -59,8 +75,10 @@ func ParseArgs(argv []string) (*Options, error) {
 			os.Setenv("NO_COLOR", "1")
 		case "--plain":
 			o.Plain = true
-		case "--allow-unsigned":
-			o.AllowUnsigned = true
+		case "--allow-dir":
+			o.AllowDir = true
+		case "--rescue-telnet":
+			o.RescueTelnet = true
 		case "--allow-unknown-stock-comp":
 			o.AllowUnknownComp = true
 		case "--i-understand-untested":
@@ -95,6 +113,32 @@ func ParseArgs(argv []string) (*Options, error) {
 			set(&o.Image)
 		case "--out":
 			set(&o.Out)
+		case "--image-dir":
+			set(&o.ImageDir)
+		case "--current-image":
+			set(&o.CurrentImage)
+		case "--work-dir":
+			set(&o.WorkDir)
+		case "--hot":
+			o.Hot = true
+		case "--hot-preflight":
+			o.HotPreflight = true
+		case "--execute":
+			o.Execute = true
+		case "--nvram":
+			o.NVRAMSet = true
+		case "--rollback":
+			o.Rollback = true
+		case "--force":
+			o.Force = true
+		case "--card":
+			o.Card = true
+		case "--yes":
+			o.Yes = true
+		case "--recovery-at-hand":
+			o.RecoveryAtHand = true
+		case "--api-key-file":
+			set(&o.APIKeyFile)
 		case "--comp":
 			set(&o.Comp)
 		case "--device":
@@ -113,10 +157,28 @@ func ParseArgs(argv []string) (*Options, error) {
 			set(&o.PasswordFile)
 		case "--global":
 			o.CfgGlobal = true
+		case "--reveal":
+			o.CfgReveal = true
+		case "--all":
+			o.CfgAll = true
 		case "--include-secrets":
 			o.CfgSecrets = true
 		case "--from":
 			set(&o.CfgFrom)
+		case "--setting":
+			set(&o.ChSetting)
+		case "--source":
+			set(&o.ChSource)
+		case "--since":
+			set(&o.ChSince)
+		case "--format":
+			set(&o.ChFormat)
+		case "--repo":
+			set(&o.Repo)
+		case "--date":
+			set(&o.Date)
+		case "--record":
+			o.Record = true
 		case "--only":
 			set(&o.CfgOnly)
 		case "--camera":
@@ -152,6 +214,9 @@ func ParseArgs(argv []string) (*Options, error) {
 		if o.Kit != "" || o.Version != "" || o.Image != "" {
 			return nil, usageErr("akam: --stock cannot be combined with --kit, --version or --image: choose one firmware (see " + Prog + " help)")
 		}
+	}
+	if o.RecoveryAtHand && !o.Yes && (len(o.Args) == 0 || o.Args[0] != "help") {
+		return nil, usageErr("akam: --recovery-at-hand only goes with --yes (it answers the recovery question of an update)")
 	}
 	switch o.Builder {
 	case "", "native", "tools":

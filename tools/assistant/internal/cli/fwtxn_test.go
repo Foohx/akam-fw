@@ -18,7 +18,7 @@ func recordKit(t *testing.T, w *fwWorld) (tarball string) {
 	if err := os.MkdirAll(dl, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"akam-kit-lsc-indoor-1080p-ak3918-1.0.0.tar.xz", "SHA256SUMS", "SHA256SUMS.sig"} {
+	for _, f := range []string{"akam-kit-lsc-indoor-1080p-ak3918-1.0.0.tar.xz", "SHA256SUMS"} {
 		b, _ := os.ReadFile(filepath.Join(w.api.kb.Dir, f))
 		if err := os.WriteFile(filepath.Join(dl, f), b, 0o600); err != nil {
 			t.Fatal(err)
@@ -29,7 +29,7 @@ func recordKit(t *testing.T, w *fwWorld) (tarball string) {
 	_ = os.WriteFile(filepath.Join(kd, "MARK"), []byte("recorded kit"), 0o600)
 	tarball = filepath.Join(dl, "akam-kit-lsc-indoor-1080p-ak3918-1.0.0.tar.xz")
 	st := strings.ReplaceAll(readAll(t, filepath.Join(w.state, "state")), "mode=source\n", "mode=kit\n")
-	w.writeState(st + "kit_path=" + tarball + "\nkit_sha=" + w.api.kb.TarSHA + "\nkit_version=1.0.0\nkit_format=1\nkit_unsigned_ok=0\n")
+	w.writeState(st + "kit_path=" + tarball + "\nkit_sha=" + w.api.kb.TarSHA + "\nkit_version=1.0.0\nkit_format=1\nkit_dir_ok=0\n")
 	return tarball
 }
 
@@ -51,7 +51,7 @@ func TestFailedDownloadOrVerificationLeavesTheRecordedKitAlone(t *testing.T) {
 			_ = os.Remove(filepath.Join(w.api.kb.Dir, "akam-kit-lsc-indoor-1080p-ak3918-1.0.0.tar.xz"))
 		},
 		"sums fail": func(w *fwWorld) { _ = os.WriteFile(filepath.Join(w.api.kb.Dir, "SHA256SUMS"), []byte("junk\n"), 0o600) },
-		"tarball is not the signed one": func(w *fwWorld) {
+		"tarball is not the one of the release": func(w *fwWorld) {
 			_ = os.WriteFile(filepath.Join(w.api.kb.Dir, "akam-kit-lsc-indoor-1080p-ak3918-1.0.0.tar.xz"), []byte("tampered"), 0o600)
 		},
 	} {
@@ -198,17 +198,17 @@ func TestUnremovableKitOldStopsTheInstall(t *testing.T) {
 	}
 }
 
-// --version or --kit on the first install is never ignored: the recorded kit (here a local unsigned one) is
+// --version or --kit on the first install is never ignored: the recorded kit (here a local folder one) is
 // replaced by the verified release; a failed download keeps the recorded kit and its done mark.
 func TestInstallFlagsApplyTheSameInvalidation(t *testing.T) {
 	a := newFwAPI(t, relList(relJSON("v1.0.0", false, false)))
 	e := newEnv(t)
 	useAPI(t, e, a)
-	e.writeState("mode=kit\nkit_path=" + a.kb.Tarball + "\nkit_sha=" + a.kb.TarSHA + "\nkit_version=1.0.0\nkit_format=1\nkit_unsigned_ok=1\ncamera_ip=127.0.0.1\ncamera_kind=stock\ncamera_telnet=1\nstep_doctor_done=" + doneAt + "step_get_kit_done=" + doneAt)
+	e.writeState("mode=kit\nkit_path=" + a.kb.Tarball + "\nkit_sha=" + a.kb.TarSHA + "\nkit_version=1.0.0\nkit_format=1\nkit_dir_ok=1\ncamera_ip=127.0.0.1\ncamera_kind=stock\ncamera_telnet=1\nstep_doctor_done=" + doneAt + "step_get_kit_done=" + doneAt)
 	r := e.run("1\n", "--camera", "default", "--version", "1.0.0")
-	contains(t, r.out+r.err, "ok: signature valid")
-	if a.kitHits() != 3 || e.readState("kit_unsigned_ok") != "0" {
-		t.Errorf("hits %v unsigned %q", a.hits, e.readState("kit_unsigned_ok"))
+	contains(t, r.out+r.err, "matches SHA256SUMS")
+	if a.kitHits() != 2 || e.readState("kit_dir_ok") != "0" {
+		t.Errorf("hits %v dir_ok %q", a.hits, e.readState("kit_dir_ok"))
 	}
 	// a download that fails keeps what was recorded (the done mark included)
 	a2 := newFwAPI(t, relList(relJSON("v1.0.0", false, false)))
@@ -218,10 +218,10 @@ func TestInstallFlagsApplyTheSameInvalidation(t *testing.T) {
 	kb, _ := os.ReadFile(a2.kb.Tarball)
 	_ = os.WriteFile(kept, kb, 0o600)
 	_ = os.Remove(filepath.Join(a2.kb.Dir, "akam-kit-lsc-indoor-1080p-ak3918-1.0.0.tar.xz"))
-	e2.writeState("mode=kit\nkit_path=" + kept + "\nkit_sha=" + a2.kb.TarSHA + "\nkit_version=1.0.0\nkit_format=1\nkit_unsigned_ok=1\ncamera_ip=127.0.0.1\ncamera_kind=stock\ncamera_telnet=1\nstep_doctor_done=" + doneAt + "step_get_kit_done=" + doneAt)
+	e2.writeState("mode=kit\nkit_path=" + kept + "\nkit_sha=" + a2.kb.TarSHA + "\nkit_version=1.0.0\nkit_format=1\nkit_dir_ok=1\ncamera_ip=127.0.0.1\ncamera_kind=stock\ncamera_telnet=1\nstep_doctor_done=" + doneAt + "step_get_kit_done=" + doneAt)
 	r = e2.run("1\n", "--camera", "default", "--version", "1.0.0")
 	contains(t, r.out+r.err, "Nothing was changed: the previous kit stays in use.")
-	if e2.readState("step_get_kit_done") == "" || e2.readState("kit_unsigned_ok") != "1" {
+	if e2.readState("step_get_kit_done") == "" || e2.readState("kit_dir_ok") != "1" {
 		t.Error("the recorded kit was touched by a failed download")
 	}
 }

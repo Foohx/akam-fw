@@ -14,7 +14,7 @@ import (
 	"time"
 
 	camssh "github.com/Foohx/akam-fw/tools/assistant/internal/camera/ssh"
-	"github.com/Foohx/akam-fw/tools/assistant/internal/flash"
+	"github.com/Foohx/akam-fw/tools/assistant/internal/installer/nativeapp/flash"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/ui"
 )
 
@@ -63,14 +63,8 @@ func (a *App) flashToolPath() string {
 
 // ---------------------------------------------------------------- image gate and confirmation
 
-// imageGate is cam_image_gate: exactly the APP partition size; returns the md5.
-func (a *App) imageGate(img string) (string, error) {
-	_, m, err := a.imageRead(img)
-	return m, err
-}
-
-// imageGateChecked is imageGate plus the squashfs check, both on the SAME bytes (the file is read once):
-// the md5 it returns is the md5 of the bytes that were checked, and flash.Flash / flashTelnet refuse any
+// imageGateChecked is cam_image_gate: exactly the APP partition size, plus the squashfs check, both on the
+// SAME bytes (the file is read once): the md5 it returns is the md5 of the bytes that were checked, and flash.Flash / flashTelnet refuse any
 // bytes whose md5 differs, so a file swapped after the check cannot be written.
 func (a *App) imageGateChecked(img string) (string, error) {
 	b, m, err := a.imageRead(img)
@@ -272,6 +266,16 @@ func (a *App) afterFlash() {
 	a.UI.Say(fmt.Sprintf("  Keep the card in for now; then run: %s step verify", Prog))
 }
 
+// afterUpdate is the end of a write over SSH, with no card: the follow-up is the post-update check of verify
+// (verify_mode=update in the state), not the install check that asks to take a card out.
+func (a *App) afterUpdate() {
+	a.UI.Blank()
+	a.UI.Good("  Update written and verified. The wizard NEVER power-cycles the camera.")
+	a.UI.Say("  Now power-cycle it BY HAND: unplug the USB-C power, wait 5 seconds, plug it back. There is no card to take out.")
+	a.UI.Say(fmt.Sprintf("  When the camera is back on the network, run: %s verify", Prog))
+	a.UI.Say("  (after an update it only waits for SSH, runs the read-only check and shows the image the camera runs.)")
+}
+
 // ---------------------------------------------------------------- update
 
 // cmdUpdate is `update`. Without a choice it writes the image on record (or --image FILE). The firmware can
@@ -335,7 +339,8 @@ func (a *App) updateWrite(ip, img string) error {
 		a.UI.Warn("the camera was written and verified, but the kit that went with it is NOT installed on this computer (" + ui.Sanitize(err.Error()) +
 			"). Run: " + Prog + " get-kit --version X.Y.Z (or --kit FILE) when convenient; the next update needs it.")
 	}
-	a.afterFlash()
+	a.setState("verify_mode", "update")
+	a.afterUpdate()
 	return nil
 }
 
@@ -394,6 +399,7 @@ func (a *App) cmdRestore() error {
 	}
 	_ = a.St.ClearDone("flash")
 	_ = a.St.ClearDone("verify")
+	a.setState("verify_mode", "")
 	a.fwRecordStock()
 	a.UI.Blank()
 	a.UI.Good(fmt.Sprintf("  Restore written and verified (read-back md5 = %s).", md5))
@@ -496,8 +502,9 @@ func parseOnvifFlag(out string) (on bool, port int) {
 
 const onvifFlagFile = "/etc/config/akam/onvif"
 
-// portsCheck is cam_ports_check: open = 22 554 8091 only (24 allowed while the card is in; the ONVIF
-// HTTP port only when ONVIF is on).
+// portsCheck is cam_ports_check: open = 22 and 554 (24 allowed while the card is in; the ONVIF HTTP port only when ONVIF is
+// on; 8092, the signed API, listens only once an API key exists and is not judged here). The text port 8091 is closed to the
+// network by default: open is an error unless the user opted in (control.lan) or the image is older than that change.
 func (a *App) portsCheck(ip string, expectTelnet string) bool {
 	c, err := a.connectTools(ip)
 	if err != nil {
@@ -525,10 +532,21 @@ func (a *App) portsCheck(ip string, expectTelnet string) bool {
 		return false
 	}
 	bad := false
-	for _, p := range []int{a.Env.PortSSH, a.Env.PortRTSP, a.Env.PortCTL} {
+	for _, p := range []int{a.Env.PortSSH, a.Env.PortRTSP} {
 		if !isOpen(p) {
 			a.UI.Err(fmt.Sprintf("port %d should be open and is not.", p))
 			bad = true
+		}
+	}
+	if isOpen(a.Env.PortCTL) {
+		switch a.controlLAN(ip) {
+		case "1":
+			a.UI.Say(fmt.Sprintf("  Port %d is open to the network because you chose that (%s control-port close undoes it).", a.Env.PortCTL, Prog))
+		case "0":
+			a.UI.Err(fmt.Sprintf("port %d should be closed to the network (the camera has not been told to open it) and is open.", a.Env.PortCTL))
+			bad = true
+		default:
+			a.UI.Warn(fmt.Sprintf("port %d is open to the network: an image from before it was closed does that. %s update brings the current one.", a.Env.PortCTL, Prog))
 		}
 	}
 	for _, p := range []int{a.Env.PortTelnet, ftp, tel23} {
@@ -544,7 +562,7 @@ func (a *App) portsCheck(ip string, expectTelnet string) bool {
 		a.UI.Err(fmt.Sprintf("port %d should be closed (ONVIF is off) and is open.", http))
 		bad = true
 	case on:
-		a.UI.Err(fmt.Sprintf("ONVIF is on but port %d is not open: ak_rtsp may not have started it (%s onvif status).", http, Prog))
+		a.UI.Err(fmt.Sprintf("ONVIF is on but port %d is not open: akamd may not have started it (%s onvif status).", http, Prog))
 		bad = true
 	}
 	return !bad
@@ -613,14 +631,59 @@ func (a *App) wifiGate(ip string) bool {
 	return a.wifiVerdict(res.Combined())
 }
 
+// cmdVerifyUpdate is verify after an update over SSH: no card is involved, so there is no card wording and no second
+// power cycle. It waits for SSH (the camera was power-cycled by hand), runs the read-only hwcheck, checks the ports and
+// shows the image the camera runs now.
+func (a *App) cmdVerifyUpdate() error {
+	a.UI.Say("  This follows an update over SSH (no card): the camera is checked once, as it runs now. Nothing is power-cycled here.")
+	ip, err := a.camNeedIP()
+	if err != nil {
+		return err
+	}
+	wait := a.Env.WaitSecs
+	if !a.waitPort(ip, a.Env.PortSSH, wait, "the camera to answer on SSH after the power cycle") {
+		return a.UI.Fail("the camera does not answer on SSH.", "it may still be starting (wait a minute and run verify again), the address may have changed (check your router), or the power cycle was not done: see docs/manual/flash-and-restore.md (Recovery). The check is NOT done.")
+	}
+	c, err := a.dial(ip)
+	if err != nil {
+		var hk *camssh.HostKeyChangedError
+		if errors.As(err, &hk) || errors.Is(err, camssh.ErrHostKeyRefused) {
+			return a.dialFailure(ip, err, "", "")
+		}
+		return a.UI.Fail(fmt.Sprintf("SSH with %s was refused.", a.keyPath()), "is this the key the camera was installed with (--identity FILE)? The check is NOT done.")
+	}
+	c.Close()
+	a.UI.Good("  SSH with your key works.")
+	if !a.hwcheck(ip) {
+		return a.UI.Fail("akam_hwcheck.sh reported a failure (lines above).", "read docs/hardware-test-checklists.md; the camera was not changed by this check.")
+	}
+	if !a.portsCheck(ip, "closed") {
+		return a.UI.Fail("unexpected port state.", "see docs/manual/ssh-and-lockdown.md.")
+	}
+	_ = a.St.MarkDone("verify")
+	a.setState("verify_mode", "")
+	a.fwNoteBuild(ip)
+	if v := a.cameraBuildID(ip); v != "" {
+		a.UI.Say("  The camera runs Akam " + ui.Sanitize(v) + ".")
+	} else {
+		a.UI.Say("  The running Akam version could not be read (no API key on this PC yet?); the checks above passed.")
+	}
+	a.UI.Good("  Update checked: SSH works, only 22 and 554 are open, telnet and FTP are off.")
+	return nil
+}
+
 func (a *App) cmdVerify() error {
 	if err := a.stepNeed("verify"); err != nil {
 		return err
 	}
+	if !a.UI.Dry() && a.St.Get("verify_mode") == "update" {
+		a.stepBanner("verify")
+		return a.cmdVerifyUpdate()
+	}
 	a.stepBanner("verify")
 	if a.UI.Dry() {
 		a.UI.Say("  WOULD wait for the camera, check SSH with your key, copy and run akam_hwcheck.sh (expecting no FAIL),")
-		a.UI.Say("  check that the open ports are 22, 554 and 8091 (24 allowed while the card is in; 80 only if ONVIF is on), make sure the camera has a saved")
+		a.UI.Say("  check that the open ports are 22 and 554 (8091 stays closed to the network; 24 allowed while the card is in; 80 only if ONVIF is on), make sure the camera has a saved")
 		a.UI.Say("  Wi-Fi network (preflight_check.sh --ensure-wifi on the camera; it is created from the card's wifi.conf when missing,")
 		a.UI.Say("  and you are never asked to remove the card before that is done), then ask you to")
 		a.UI.Say("  unplug the power, take the card out and plug the power back in BY HAND, and repeat the checks:")
@@ -631,6 +694,7 @@ func (a *App) cmdVerify() error {
 		a.wipeOffer()
 		a.onvifOffer("")
 		a.ntpOffer("")
+		a.featuresOffer("")
 		return nil
 	}
 	ip, err := a.camNeedIP()
@@ -686,13 +750,15 @@ func (a *App) cmdVerify() error {
 	}
 	_ = a.St.MarkDone("verify")
 	a.fwNoteBuild(ip)
-	a.UI.Good("  Verified: SSH works, only 22, 554 and 8091 are open, telnet and FTP are off.")
+	a.UI.Good("  Verified: SSH works, only 22 and 554 are open, telnet and FTP are off.")
 	a.verifyHostname(nil, ip)
+	a.apiKeyOffer(ip)   // the key the settings need: made now, over the SSH session that just proved the install
 	a.cfgApplyPending() // the config chosen at the start of the install, if any (differences shown, one yes/no)
 	a.rtspAuthOffer(ip)
 	a.wipeOffer()
 	a.onvifOffer(ip)
 	a.ntpOffer(ip)
+	a.featuresOffer(ip)
 	return nil
 }
 
@@ -700,7 +766,7 @@ func (a *App) cmdVerify() error {
 func (a *App) verifyHostname(_ *camssh.Client, ip string) {
 	if a.Cams.Name == "default" {
 		if a.UI.Dry() {
-			a.UI.Say("  WOULD also set the camera's network name over SSH when you gave the camera a name (./akam --camera NAME).")
+			a.UI.Say("  WOULD also set the camera's network name over SSH when you gave the camera a name (akam --camera NAME).")
 		}
 		return
 	}
@@ -725,7 +791,7 @@ func (a *App) rtspAuthOffer(ip string) {
 		disp = "<camera-ip>"
 	}
 	a.UI.Say("  Optional: protect the video stream with a password.")
-	a.UI.Say(fmt.Sprintf("  Without one, anyone on your network can watch the camera at rtsp://%s:554/.", disp))
+	a.UI.Say(fmt.Sprintf("  Without one, anyone on your network can watch the camera at rtsp://%s:554/stream0.", disp))
 	a.UI.Say("  With one, players ask for a user name and password (Digest login: VLC, ffmpeg, go2rtc and Frigate support it)")
 	a.UI.Say(fmt.Sprintf("  You can change your mind at any time: %s rtsp-auth set | disable | status", Prog))
 	if a.UI.Dry() {

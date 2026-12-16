@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	camssh "github.com/Foohx/akam-fw/tools/assistant/internal/camera/ssh"
+	"github.com/Foohx/akam-fw/tools/assistant/internal/fsutil"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/platform"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/rtsp"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/state"
@@ -53,6 +54,9 @@ func (a *App) cmdDoctor() error {
 		} else {
 			a.UI.Say("  Console: this console refuses colours; the plain text screens are used (use Windows Terminal for the full-screen menu).")
 		}
+	}
+	for _, w := range fsutil.Warnings() {
+		a.UI.Warn(w + " (the folder may sit on a FAT/exFAT or network drive; other accounts of this computer may read it)")
 	}
 	if os_ == "unknown" && runtime.GOOS == "linux" {
 		a.UI.Warn("only Arch Linux and Debian/Ubuntu packages are named here; other Linux systems work, install the tools with your package manager.")
@@ -298,7 +302,7 @@ func (a *App) menuEntries() []menuEntry {
 	tool("Camera: show picture settings", "Brightness, contrast, saturation, sharpness (read-only).", "picture")
 	tool("Camera: video password status", "Whether the stream asks for a password (read-only).", "rtsp-auth", "status")
 	tool("Camera: ONVIF status", "Whether ONVIF is on (read-only).", "onvif", "status")
-	tool("Camera: debug status", "Whether port 8091 accepts writes from the network (read-only).", "debug", "status")
+	tool("Camera: text port 8091", "Whether the text control port is open to the network (read-only).", "control-port", "status")
 	tool("Camera: talk test tone", "Plays a 2 second tone on the camera's speaker.", "talk", "test")
 	tool("Cameras", "List the cameras you set up.", "cameras")
 	return out

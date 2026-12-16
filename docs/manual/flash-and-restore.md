@@ -1,8 +1,10 @@
 # Flashing and Restoring (manual procedures)
 
+> **LSC Indoor 1080p only** (8 partitions, APP in `mtd7`). The 2K has its own pages: [install](../porting/lsc-rotatable-2k/README.md#install), [back to stock](../porting/lsc-rotatable-2k/README.md#back-to-stock), [UART recovery](../porting/lsc-rotatable-2k/uart-recovery.md).
+
 > **Advanced / manual procedure (without the wizard).** `./akam flash`, `./akam update` and `./akam restore`
 > run these routes for you, with the same checks and a red yes/no (default No) before any write
-> ([README](../../README.md#install-quick-start)). Use this page to understand them, audit them, or when you cannot run
+> ([README](../../README.md#quick-start)). Use this page to understand them, audit them, or when you cannot run
 > the wizard.
 
 > **RISK.** Writing the SPI NOR can brick the camera. Restoring is **not guaranteed** to work (section
@@ -24,16 +26,16 @@ The [Action-Smart-Connect-Flasher](https://github.com/4ddict/Action-Smart-Connec
 a good tool, but Akam does **not** use it:
 
 - Its repository and commit constants (`FIRMWARE_REPO`, `FIRMWARE_COMMIT`) are hard-coded to the upstream
-  project. It builds upstream's `ak_rtsp`, not this tree, and knows nothing about Dropbear, the SSH
+  project. It builds upstream's `akamd`, not this tree, and knows nothing about Dropbear, the SSH
   boot script, or the lockdown patch.
-- It patches `ak_rtsp` sources on the fly. Its fourth patch (the `night.c` day/night override) is
+- It patches `akamd` sources on the fly. Its fourth patch (the `night.c` day/night override) is
   expected to **fail on this source tree**, where the flasher's fixes are already integrated
   (see [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)).
 - It talks to the camera through an unauthenticated Telnet shell on port 24, opened by an SD-card hook,
   which is exactly what Akam closes. A card left over from the flasher keeps that hook.
 - The flasher's own post-flash check does not look at SSH.
 
-Akam's procedure is: backup, `build_firmware.sh`, then `install_with_flash_tool.sh` below. The
+Akam's procedure is: backup, `build_image.sh`, then `install_with_flash_tool.sh` below. The
 flasher stays a reference. The image builder still honours the flasher's interface (`APP_EXTRACTED`, `FW_DIR`, output name,
 exact size).
 
@@ -60,7 +62,7 @@ mkdir -p "$SD/custom_firmware" "$SD/akam" "$SD/original_firmware"
 cp ak_rtsp_firmware_*.squashfs "$SD/custom_firmware/"
 cp ~/akam-backup/mtdblock*.bin "$SD/original_firmware/"          # for restore
 REPO=~/akam-fw                                                   # your checkout of the repository
-cp "$REPO/src/ak_rtsp/flash_tool" "$SD/"
+cp "$REPO/build/lsc-indoor-1080p-ak3918/flash_tool" "$SD/"
 cp "$REPO/tools/flash_scripts/install_with_flash_tool.sh" \
    "$REPO/tools/flash_scripts/restore.sh" \
    "$REPO/tools/flash_scripts/flash_guard.sh" "$SD/"           # flash_guard.sh is mandatory
@@ -75,7 +77,7 @@ and no `*.bin` at the root all checked, then verified:
 
 ```bash
 tools/sd/sd_card.sh prepare --mode flash-files --device /dev/sdX \
-    --image ~/akam-work/out/ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs --flash-tool src/ak_rtsp/flash_tool --backup-dir ~/akam-backup
+    --image ~/akam-work/out/ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs --flash-tool build/lsc-indoor-1080p-ak3918/flash_tool --backup-dir ~/akam-backup
 tools/sd/sd_card.sh verify --mode flash-files --device /dev/sdX
 ```
 
@@ -157,7 +159,7 @@ that the camera boots stock and opens `telnet CAMERA_IP 24`). Add, on the PC, in
 | On the card | What |
 |---|---|
 | `custom_firmware/ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs` | the one image to flash (keep only one) |
-| `flash_tool` | `src/ak_rtsp/flash_tool` (built by `make -C src/ak_rtsp flash_tool`) |
+| `flash_tool` | `build/lsc-indoor-1080p-ak3918/flash_tool` (built by `make -C platforms/anyka-ak3918 flash_tool`) |
 | `install_with_flash_tool.sh`, `flash_guard.sh` | from `tools/flash_scripts/`; `flash_guard.sh` is mandatory, a missing file makes the script refuse |
 | `original_firmware/mtdblock7.bin` | your stock APP backup, **in this subdirectory only** (section 3) |
 | `restore.sh` | optional, from `tools/flash_scripts/` |
@@ -202,7 +204,7 @@ rewrites or deletes the file is `recover_cfg.sh` (factory reset, run when the se
 512 bytes; it is 3010 bytes here) and Tuya pairing inside `anyka_ipc`, which Akam removes. Akam's flash does
 not touch CONFIG. The router must still accept the saved credentials (same SSID, 2.4 GHz).
 - `/etc/config/wpa_supplicant.conf` must exist and be non-empty. Akam removes the Tuya agent that
-  used to write it, and `ak_rtsp_wrapper.sh` only starts Wi-Fi when this file exists. The SD backup
+  used to write it, and `akam_run.sh` only starts Wi-Fi when this file exists. The SD backup
   route does **not** write it (the toolkit keeps the Wi-Fi settings in RAM). If it is missing, the
   camera will boot Akam without a network. Create it first, from the same shell, with the block
   below (the wizard's `--ensure-wifi` writes the same format, validated on hardware; this is a
@@ -282,7 +284,7 @@ to investigate (Wi-Fi, `/tmp/akam_ssh.log`) before touching anything else.
 Do **not** re-flash a running Akam camera by running the flash script from an ordinary SSH login (the SSH
 route below is different: it runs from RAM). On a running Akam camera the APP
 partition is mounted on `/usr`, and everything Akam starts lives there: `dropbear` and `dropbearkey`
-(`/usr/bin`), `ak_rtsp_wrapper.sh`, `akam_ssh.sh`, `akam_lockdown.sh`, and the stock
+(`/usr/bin`), `akam_run.sh`, `akam_ssh.sh`, `akam_lockdown.sh`, and the stock
 `/usr/bin/watchdog` that supervises the system. `flash_tool` erases `/dev/mtd7` in place while those
 programs are paged in from it. Expected consequences *(reasoned from the layout and from
 the fact that killing the watchdog stops the hardware timer from being fed; not tested)*:
@@ -300,7 +302,7 @@ A partly written APP is recoverable only through UART (section 5), so use UART f
 
 UART is the only route with a safety net. Two no-UART routes are described below: the reflash over
 the **maintenance telnet** (card in the camera) and the **reflash over SSH from RAM** (no card; residual
-risk). Both were validated on hardware. The `make -C src/ak_rtsp upload`
+risk). Both were validated on hardware. The `make -C platforms/anyka-ak3918 upload`
 target copies `install_with_flash_tool.sh` into `/tmp` but does not flash;
 do not run it from an SSH session on an Akam image (the guard refuses it).
 
@@ -378,7 +380,7 @@ erased), but it cannot make the write itself safe:
   debugger): its main loop wakes about once per second (`CMsgClient::waitMsg`, 1 s limit) and each time
   calls `clearHardwareWatchdog`, an `ioctl(WDIOC_KEEPALIVE)` on `/dev/watchdog`, then
   `respawnProcessList` and `checkWatchdog`. Nothing else on an Akam image feeds the hardware timer
-  (`ak_rtsp` and the wrapper never open the device). The kernel driver (`ak_top_wdt`) is a nowayout
+  (`akamd` and the wrapper never open the device). The kernel driver (`ak_top_wdt`) is a nowayout
   one ("Device closed unexpectedly - timer will not stop"), so if the daemon dies the timer keeps
   counting and the board resets when it expires. The timeout was not read from the kernel; it is longer
   than the 5 s feeding period of `start_rtsp.sh`. What follows:
@@ -387,7 +389,7 @@ erased), but it cannot make the write itself safe:
     reason the live flashes survived.
   - If the daemon takes a fault (a page evicted, then re-read from erased flash: SIGBUS) the hardware
     resets the board within the timeout, in the middle of the write, and only UART recovers it.
-  - Cold paths also read `/usr`: a respawned child (`/usr/bin/ak_rtsp_wrapper.sh`) and
+  - Cold paths also read `/usr`: a respawned child (`/usr/bin/akam_run.sh`) and
     `akam_lockdown.sh`, which runs `/usr/sbin/akam_ssh.sh start` every 60 s. They can fail or run
     garbage; that hurts that child, not the write.
   - A few successes prove little: with no failure in two trials the 95 % upper bound on the failure rate
@@ -430,13 +432,13 @@ What the scripts do:
    compares it with the md5 you gave. Only then does it print that the flash is verified and tell you
    to power-cycle **by hand**. Nothing in these scripts reboots the camera.
 
-Run it (the `flash_tool` is the ARM binary from `make -C src/ak_rtsp flash_tool`):
+Run it (the `flash_tool` is the ARM binary from `make -C platforms/anyka-ak3918 flash_tool`):
 
 ```bash
 # 1. dry run: uploads only the two scripts, checks mtd7 and free RAM, writes nothing
 tools/flash_scripts/reflash_over_ssh.sh --host CAMERA_IP --identity ~/.ssh/akam \
     --image build/ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs --md5 <md5 of the image> \
-    --flash-tool src/ak_rtsp/flash_tool --precheck-only
+    --flash-tool build/lsc-indoor-1080p-ak3918/flash_tool --precheck-only
 # 2. the flash itself
 tools/flash_scripts/reflash_over_ssh.sh ... same options ... --i-understand-no-uart
 ```
@@ -527,7 +529,7 @@ is in place. Consequences, stated plainly:
 | `*.bin` OTA-style upgrade from the card | Allowed only with `AKAM_MAINTENANCE`; Akam does not provide an OTA-format file, so this is not a recovery path. |
 
 So the no-UART first flash is a bet that the image mounts and the network comes up. The image checks
-(`build_firmware.sh` round-trip, padding, exact size) and the pre-flash gates above reduce but do not
+(`build_image.sh` round-trip, padding, exact size) and the pre-flash gates above reduce but do not
 remove that risk; the xz SquashFS format is the stock one (the running kernel already mounts xz ROOTFS and APP), but Akam's own image has not been booted.
 
 ### Caveat: restore is not guaranteed

@@ -1,0 +1,15 @@
+  AKAM  living-room › Backups › 2026-11-28
+ ──────────────────────────────────────────────
+ 6 partitions · 16.0 MB · Akam 2.3.1 · taken o…
+
+   FILE       NAME     SIZE     TYPE
+   mtd0.bin   boot     256 KB   raw
+   mtd1.bin   env      64 KB    raw
+   mtd2.bin   kernel   2.0 MB   raw
+ ▌ mtd3.bin   appfs    9.6 MB   squashfs
+   mtd4.bin   config   1.0 MB   jffs2
+   mtd5.bin   data     3.1 MB   raw
+
+ appfs  squashfs 4.0, xz, 412 files · holds Ak…
+ ──────────────────────────────────────────────
+ Enter browse  e export partition  v verify

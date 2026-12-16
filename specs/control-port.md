@@ -1,15 +1,17 @@
 # Control port (TCP 8091)
 
-Port 8091 is a plain-text debug, metrics and tuning port served by `ak_rtsp` (`control.c`, `ctl_gate.c`, `ctl_sys.c`).
-Reads are open to the LAN. Writes are refused from the network unless a timed, RAM-only debug flag is on; commands sent
-from the camera itself (SSH helpers) always work. There is no password and no encryption on this port.
+Port 8091 is a plain-text debug, metrics and tuning port served by `akamd` (`control.c`, `ctl_gate.c`, `ctl_sys.c`).
+The port is **closed to the network by default: it binds 127.0.0.1** (the SSH helpers and `akamd ctl` reach it there). The saved opt-in
+`control.lan` (registry row, file `/etc/config/akam/control_lan`, read when `akamd` starts) binds 0.0.0.0 instead; reads are then open to
+the LAN and writes are refused from the network unless a timed, RAM-only debug flag is on. The assistant uses the signed API (8092), not
+this port. There is no password and no encryption on this port.
 
-Status: **hardware-validated**: metrics and reads from the network, `SET` refused remotely, loopback `SET`. **Not yet
+Status: **hardware-validated** (on the earlier image, before the port was closed): metrics and reads from the network, `SET` refused remotely, loopback `SET`. The loopback default and `control.lan` are host-tested only. **Not yet
 hardware checked**: strict `SET` ranges, debug-mode expiry on the final image.
 
 ## 1. Protocol
 
-- TCP, listens on `0.0.0.0:8091` (listen backlog 4). One thread per client.
+- TCP, listens on `127.0.0.1:8091` (`0.0.0.0:8091` with the `control.lan` opt-in), listen backlog 4. One thread per client.
 - Text, one command per line, LF-terminated (CR ignored). A line is at most 255 bytes; longer input is truncated
   without an error and the truncated line is executed.
 - Commands are case-insensitive. Keys are case-sensitive.
@@ -37,6 +39,7 @@ in particular `LOG` lines, and SHOULD end a `LIST` read at the `.` line.
 | `GET key` | anyone | `key=value`, or `ERR unknown param key` |
 | `SET key value` | loopback, or anyone while debug is on | `OK key=value`, or `ERR ...` |
 | `QUIT` | anyone | `OK bye`, then close |
+| `WDRDUMP` | any | read-only (1080p): the last `[isp.wdr]` diagnostic line (GET / SET results, mode word, switch / lift entry masks, curve checksums before and after the rescale, bytes changed, read-back) followed by `ae=ok lum= exp= sgain= ispgain= iso_prod=`; see `specs/video-and-streaming.md` 5.8 |
 | `DEBUG on [MINUTES]`, `DEBUG off`, `DEBUG status` | loopback only | `OK ctl.debug=1 minutes=N`, `OK ctl.debug=0`, `ctl.debug=1 remaining=S` or `ctl.debug=0`. MINUTES is 1 to 1440, default 60 |
 | `ONVIF reload` | loopback only | `OK onvif.state=STATE` (starts or stops ONVIF from its flag file) |
 | `MQTT reload` | loopback only | `OK mqtt.state=STATE`, or `ERR mqtt.state=STATE` when the start failed |
@@ -52,8 +55,8 @@ A command that changes state (`SET`, `SAVE`, `RESET`) is allowed only when the p
 otherwise the answer is `ERR read-only mode, see akam_debug.sh` and nothing changes.
 
 - **Loopback** means a peer in `127.0.0.0/8` (also `::1` and IPv4-mapped 127/8). The SSH helper scripts reach it through
-  `ak_rtsp ctl <line>` or the camera's `nc`.
-- **Debug flag**: RAM only, off at every start of `ak_rtsp` and at reboot, off by itself after its delay (monotonic
+  `akamd ctl <line>` or the camera's `nc`.
+- **Debug flag**: RAM only, off at every start of `akamd` and at reboot, off by itself after its delay (monotonic
   clock). Switched on only from loopback (`DEBUG on [MINUTES]`, wrapped by `akam_debug.sh on [MINUTES]`). While it is
   on, remote peers may write, receive `LOG` lines, see `net.ssid` and `net.mac`, and get the long idle limit.
 - **Persistence follows the source.** A loopback `SET` saves what is persistent. A remote `SET` (debug) changes the
@@ -101,7 +104,11 @@ Access: `r` read-only, `rw` read-write (write rule of section 3), `w` write-only
 | `ae.stable_range`, `ae.hold_range`, `ae.speed` | rw | 0 to 100 | RAM |
 | `ae.exp_max` | rw | 0 to 32767 | RAM |
 | `ae.enabled` | rw | 0 or 1 | RAM |
-| `isp.brightness`, `isp.contrast`, `isp.saturation`, `isp.sharpness` | rw | -50 to 50 | file `picture` |
+| `isp.brightness`, `isp.contrast`, `isp.saturation` | rw | -50 to 50 | file `picture` |
+| `isp.sharpness` | rw | -50 to 50, default -15 (all SHARP groups); 0 = stock | file `picture` |
+| `isp.wdr` | rw | 0 to 100, default 90 (1080p: backlight / WDR strength, 90 = the camera's own curves and nothing sent, 0 = no shadow lift, 91..100 = more lift; the 2K's row and scale); refused when the live WDR block is not as decoded; GET = the value that runs | file `picture` |
+| `isp.nr2` | rw | 0 to 4, default 0 (1080p: spatial luma noise reduction, N = `img.nr2d` 100 + 50 N percent, 0 = the camera's own table, nothing sent); refused when the live table is not as decoded; GET = the value that runs | file `picture` |
+| `isp.denoise` | rw | 0 to 4, default 2 (1080p 3D-NR bias, same knob as `img.nr3d_bias`); 0 = stock; refused when the live table is not as decoded; GET = the value that runs | file `picture` |
 | `venc.minqp`, `venc.maxqp` | r | `28 (read-only)`, `43 (read-only)` (the suffix is part of the value) | - |
 
 A numeric `SET` is parsed strictly (whole decimal string, no trailing text, no overflow). An invalid value answers
@@ -112,7 +119,7 @@ A numeric `SET` is parsed strictly (whole decimal string, no trailing text, no o
 See [image-day-night-leds.md](image-day-night-leds.md) for ranges: `night.mode`, `night.state`, `night.trigger_hw_exp`,
 `night.day_hw_exp`, `night.confirm_samples`, `night.lock_ms`, `night.gain_pct`, `night.day_confirm_samples`,
 `night.min_night_ms`, `night.probe_ms`, `night.probe_settle_ms`, `night.ae`, `night.logic`, `night.ir_led`, and
-`img.venc_rc`, `img.wb`, `img.poll`, `img.reload`, `img.dump`. `led.status` and `led.state` are in the same file.
+`img.venc_rc`, `img.wb`, `img.poll`, `img.reload`, `img.dump`, `img.qp`, `img.sharp_all`, and the 1080p noise-reduction keys `img.nr2d_bias`, `img.uvnr_bias`, `img.nr3d_bias`, `img.sharp_bias` (0..4), `img.nr2d`, `img.uvnr` (50..400 %), `img.sharp_coring` (100..300 %), `img.nr3d_motion` (50..200 %), read-only `GET img.nr` (live exposure index, ISO level, NR tables of that level) and `SET img.dump nr`; all RAM only, defaults send nothing, details in [video-and-streaming.md](video-and-streaming.md) 5.5.7. `SET img.qp` is the only key with two values: `SET img.qp 28 43` or `SET img.qp 28,43`. `led.status` and `led.state` are in the same file.
 
 | Key | Acc | Values | Persist |
 |---|---|---|---|
@@ -148,6 +155,8 @@ See [image-day-night-leds.md](image-day-night-leds.md) for ranges: `night.mode`,
 | `video.bitrate_cfg` | rw | 500 to 3000 (kbit/s) | file `video`, applies at next start |
 | `video.fps_cfg` | rw | 10, 15, 20, 25 | same |
 | `video.gop_cfg` | rw | 1 to 4 (seconds) | same |
+| `video.minqp_cfg` | rw | 10 to 51 (default 28) | same; minqp must stay below maxqp (a SET that breaks it is refused) |
+| `video.maxqp_cfg` | rw | 10 to 51 (default 43) | same |
 | `video.cfg_pending` | r | 1 when the saved file differs from the running encoder | - |
 
 These keys are writable only from loopback (nothing would apply them from the network). The answer says
@@ -176,6 +185,7 @@ shared by all callers.
 | `rtsp.clients` | Connected RTSP clients |
 | `rtsp.auth` | `off`, `on`, `broken` |
 | `rtsp.skipped_frames` | Cumulative video frames dropped by the TCP backpressure pacing |
+| `sys.cpu_pct`, `sys.load1_x100`, `sys.mem_total_kb`, `sys.mem_avail_kb`, `sys.uptime_s`, `net.wifi_lq` | The same numbers as `sys.cpu`, `sys.load` (first field times 100), `sys.mem_total`, `sys.mem_free`, `sys.uptime`, and the raw link quality of `/proc/net/wireless`, as integers under the names of the settings registry and of the Rotatable 2K (convergence step P4, `hal_sys`). `-1000000` while not known, never the word `unknown`. Added at the end of the metrics, so the order of the older keys in `LIST` is unchanged |
 
 ### 6.6 Control and service state
 
@@ -196,9 +206,9 @@ shared by all callers.
 LED, audio, image, talk and video keys, the metrics, then `ctl.clients`, `ctl.debug`, `fw.version`, `sys.hostname`,
 `onvif.state`, `mqtt.state`, and the `.` terminator.
 
-## 7. The `ak_rtsp ctl` helper
+## 7. The `akamd ctl` helper
 
-`ak_rtsp ctl <words...>` joins its arguments into one line, sends it to `127.0.0.1:8091`, and prints the reply without
+`akamd ctl <words...>` joins its arguments into one line, sends it to `127.0.0.1:8091`, and prints the reply without
 `LOG` lines. It ends at the `.` line of a `LIST`, or 250 ms after the last data once a reply line arrived (1 s while none
 did), and at most 3 s. Exit 0 when the first reply line is not `ERR`, 1 otherwise (including no connection). It runs
 before any hardware initialisation. The helper scripts use it instead of the BusyBox `nc`.

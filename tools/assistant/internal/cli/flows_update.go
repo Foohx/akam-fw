@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"fmt"
-	"os"
 	"runtime"
 	"strings"
 
@@ -71,7 +70,7 @@ func (a *App) flowUpdate() error {
 	a.banner(fmt.Sprintf("Update %s (%s)", a.Cams.Name, ip))
 	if a.UI.Dry() {
 		a.showFlowSteps("Update - what will happen (nothing is changed in a rehearsal)", []flowStep{
-			{"Kit downloaded and verified (signature, checksums)", "todo"},
+			{"Kit downloaded and verified (checksums)", "todo"},
 			{"Image: --image FILE or the one built from your backup (exactly 5242880 bytes, md5 shown)", "todo"},
 			{"Backup gate: a recorded backup whose SHA256SUMS verifies NOW; else a read-only backup over SSH is offered", "todo"},
 			{"Pre-checks on the camera (writes nothing)", "todo"},
@@ -299,10 +298,10 @@ func (a *App) installImage() error {
 		}
 		if runtime.GOOS == "linux" {
 			return a.UI.Fail("the image is built from your backup by the bash wizard until the native builder lands.",
-				fmt.Sprintf("from a source checkout run: ./akam step image; then choose 'Set up a new camera' again (or pass --image FILE)."))
+				fmt.Sprintf("from a source checkout run: akam step image; then choose 'Set up a new camera' again (or pass --image FILE)."))
 		}
 		return a.UI.Fail("this system cannot build the image yet: it needs an image built on Linux or WSL from your own backup.",
-			fmt.Sprintf("build it there (./akam step image), copy the 5242880 byte file here and run: %s --image FILE image", Prog))
+			fmt.Sprintf("build it there (akam step image), copy the 5242880 byte file here and run: %s --image FILE image", Prog))
 	}
 	md5, err := a.imageGateChecked(f)
 	if err != nil {
@@ -321,20 +320,11 @@ func (a *App) installImage() error {
 	return nil
 }
 
-// imageSquashCheck is the trust check of an image that was not built by this run (--image FILE, the
+// imageSquashBytes is the trust check of an image that was not built by this run (--image FILE, the
 // image of an earlier run): it must open as a squashfs 4.0 with the T11.12 reader (magic, version,
 // bytes_used inside the APP partition, every table in range), be xz-compressed like the images of the
 // builder, and decode completely (Verify). Anything else is refused before any card or camera is touched.
-func (a *App) imageSquashCheck(path string) error {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return a.UI.Fail("cannot read the image: "+err.Error(), "")
-	}
-	return a.imageSquashBytes(b)
-}
-
-// imageSquashBytes is imageSquashCheck on bytes already in memory: callers check the very bytes they hash
-// and write (no second read of the file after the check). The "checked" line is said once per image.
+// Callers check the very bytes they hash and write (no second read of the file after the check). The "checked" line is said once per image.
 func (a *App) imageSquashBytes(b []byte) error {
 	fs, err := squashfs.Open(bytes.NewReader(b), int64(len(b)))
 	if err != nil {

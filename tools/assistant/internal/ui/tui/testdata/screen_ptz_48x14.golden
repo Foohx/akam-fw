@@ -1,0 +1,14 @@
+  AKAM  living-room › Control › PTZ
+ ──────────────────────────────────────────────
+
+          ▲            pan   ━━━━━━●━━━━━━━━━━…
+       ◀  ●  ▶         tilt  ━━━●━━━━━━━━━━━━━…
+          ▼            speed ●━━━━━━━  slow
+
+   Hold an arrow to move; it stops when you le…
+
+   h    Home      back to the home position
+   k    Park      turn the lens away, for priv…
+
+ ──────────────────────────────────────────────
+ ←↑↓→ move  + - speed  h home  k park  Esc back

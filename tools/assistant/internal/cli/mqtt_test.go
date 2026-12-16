@@ -9,7 +9,7 @@ import (
 	"github.com/Foohx/akam-fw/tools/assistant/internal/testfake"
 )
 
-// The MQTT commands run the REAL akam_mqtt.sh of this checkout in the fake camera's root (the fake ak_rtsp answers
+// The MQTT commands run the REAL akam_mqtt.sh of this checkout in the fake camera's root (the fake akamd answers
 // MQTT reload/test), so these tests cover the whole path: prompts, validation, stdin password, helper, files.
 
 const mqttPass = "S3NTINEL-br0ker-pw"
@@ -69,7 +69,7 @@ func TestMqttStatusSetTestDisableForget(t *testing.T) {
 		t.Error("the password leaked into the output or the log")
 	}
 	filepath.Walk(e.state, func(p string, info os.FileInfo, err error) error {
-		if err == nil && !info.IsDir() {
+		if err == nil && !info.IsDir() && !strings.HasSuffix(p, ".secrets") { // the *.secrets files are the private store, tested in configreveal_test.go
 			if b, _ := os.ReadFile(p); strings.Contains(string(b), mqttPass) {
 				t.Errorf("the password is in %s", p)
 			}

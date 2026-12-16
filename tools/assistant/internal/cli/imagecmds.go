@@ -10,13 +10,13 @@ import (
 	"time"
 
 	"github.com/Foohx/akam-fw/tools/assistant/internal/fsutil"
-	"github.com/Foohx/akam-fw/tools/assistant/internal/image"
+	"github.com/Foohx/akam-fw/tools/assistant/internal/installer/nativeapp/image"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/kit"
 )
 
 // The `image` command and the image step (T11.16): three ways to get the image of a camera.
 //
-//	tools   the bash builder of a source checkout (src/ak_rtsp/build_firmware.sh): Linux only
+//	tools   the bash builder of a source checkout (firmware/lsc-indoor-1080p-ak3918/image/build_image.sh): Linux only
 //	import  an image built elsewhere, given with --image FILE
 //	native  the in-process builder (internal/image): opt-in with --builder native, EXPERIMENTAL
 //
@@ -86,14 +86,11 @@ func (a *App) buildNativeImage() error {
 
 // kitAuthText says how the kit was authenticated, as the report of the bash builder does.
 func (a *App) kitAuthText() (auth, info string) {
-	p, unsignedKit := a.kitInUse()
+	p, _ := a.kitInUse()
 	if st, err := os.Stat(p); err == nil && st.IsDir() {
-		return "directory (consistency checked, not authenticated; --allow-unsigned)", ""
+		return "directory (consistency checked, not checked against a release SHA256SUMS; --allow-dir)", ""
 	}
-	if unsignedKit {
-		return "UNSIGNED (checksum-only trust, --allow-unsigned)", "tarball sha256 " + a.kitCurrentSHA()
-	}
-	return "signature verified", "tarball sha256 " + a.kitCurrentSHA()
+	return "sha256 matches SHA256SUMS", "tarball sha256 " + a.kitCurrentSHA()
 }
 
 // imageEpoch is the time of the image: SOURCE_DATE_EPOCH, else the build time of the kit (reproducible), else now.
@@ -112,13 +109,13 @@ func imageEpoch(manifest map[string]string) (uint32, error) {
 }
 
 // verifiedKit re-verifies the kit NOW and returns the folder to load it from, plus a cleanup. A kit that
-// came as a tarball is verified again from the tarball itself (SHA256SUMS, SSHSIG signature, safe layout,
+// came as a tarball is verified again from the tarball itself (SHA256SUMS, safe layout,
 // MANIFEST) into a private temporary folder, so a folder edited after get-kit is never used; a kit that is
 // only a folder is checked against its own MANIFEST and SHA256SUMS (time64_gate=pass, release grade, every
 // sha256 and mode). Nothing from the kit is run.
 func (a *App) verifiedKit(kitDir string) (string, func(), error) {
-	kp, unsignedKit := a.kitInUse()
-	opts := kit.Options{AllowedSigners: a.allowedSigners(), AllowUnsigned: unsignedKit, ExpectModel: a.camModel()}
+	kp, dirOK := a.kitInUse()
+	opts := kit.Options{AllowDir: dirOK, ExpectModel: a.camModel()}
 	if p := kp; p != "" {
 		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() {
 			res, err := kit.VerifyTarball(p, opts)

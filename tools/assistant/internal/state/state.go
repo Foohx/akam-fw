@@ -5,7 +5,6 @@
 package state
 
 import (
-	"errors"
 	"fmt"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/fsutil"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/platform"
@@ -322,6 +321,3 @@ func (s *Store) ClearDone(step string) error { return s.Unset("step_" + StepKey(
 
 // IsMarked reports whether a step is recorded as done.
 func (s *Store) IsMarked(step string) bool { return s.Get("step_"+StepKey(step)+"_done") != "" }
-
-// ErrNoState is returned when a directory holds no state.
-var ErrNoState = errors.New("no state")

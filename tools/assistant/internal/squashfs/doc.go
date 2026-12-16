@@ -13,6 +13,6 @@
 //
 // The directory index of extended directories is skipped, not used: directories are scanned linearly.
 //
-// The writer (Write, Build) turns an in-memory Node tree into an image laid out like mksquashfs's (xz with a
+// The writer (Build) turns an in-memory Node tree into an image laid out like mksquashfs's (xz with a
 // CRC32 check, 128 KiB blocks, fragments, export table, no xattrs); hard links are refused.
 package squashfs

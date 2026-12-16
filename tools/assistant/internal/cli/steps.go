@@ -45,7 +45,7 @@ func stepWhy(s string) string {
 	case "doctor":
 		return "Why: tools must be present before anything else. Risk: none (read-only)."
 	case "get-kit":
-		return "Why: the prebuilt kit means no compiling. Risk: none (download + signature check)."
+		return "Why: the prebuilt kit means no compiling. Risk: none (download + checksum check)."
 	case "prepare-backup-sd":
 		return "Why: boots the camera into a rescue shell. Risk: ERASES the microSD card."
 	case "find-camera":
@@ -71,7 +71,7 @@ func stepWhyShort(s string) string {
 	case "doctor", "verify":
 		return "read-only check"
 	case "get-kit":
-		return "download and signature check"
+		return "download and checksum check"
 	case "prepare-backup-sd", "prepare-flash-sd":
 		return "ERASES the microSD card"
 	case "find-camera":

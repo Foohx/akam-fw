@@ -1,0 +1,18 @@
+  AKAM  living-room › Control                             ● online · Akam 2.3.1
+ ──────────────────────────────────────────────────────────────────────────────
+ LIVE    up 4 d 02:11 · Wi-Fi -58 dBm · day
+         head pan 1200 tilt 340
+ STREAM  rtsp://192.0.2.41:554/stream0
+
+ QUICK SETTINGS
+ ▌ Front LED           auto  on  [off]         ✓ applied
+   Night vision        [auto]  off
+   Brightness          ━━━━━━●━━━━━  62
+   Contrast            ━━━━━●━━━━━━  50
+   Motion detection    [on]  off               sensitivity 3
+   Person tracking     [on]  off
+   Microphone          [on]  off
+   MQTT                [on]  off
+   ONVIF               on  [off]
+ ──────────────────────────────────────────────────────────────────────────────
+ ↑↓ move  ←→ change  p PTZ  y copy link  l change log  R reboot…  Esc back

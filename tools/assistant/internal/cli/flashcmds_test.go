@@ -128,9 +128,10 @@ func TestUpdateEndToEnd(t *testing.T) {
 		"    | reflash_over_ssh: read-back md5 of /dev/mtd7 = "+w.imgMD5+", equal to the image.",
 		"    | reflash_over_ssh: VERIFIED. Now power-cycle BY HAND",
 		"  The camera confirmed the written image (read-back md5 = "+w.imgMD5+").",
-		"Flash done and verified. The wizard NEVER power-cycles the camera.",
-		"Now power-cycle it BY HAND: unplug the USB-C power, wait 5 seconds, plug it back.",
-		"Keep the card in for now; then run: ./akam step verify")
+		"Update written and verified. The wizard NEVER power-cycles the camera.",
+		"Now power-cycle it BY HAND: unplug the USB-C power, wait 5 seconds, plug it back. There is no card to take out.",
+		"When the camera is back on the network, run: akam verify")
+	notContains(t, r.out, "Keep the card in", "step verify")
 	contains(t, r.err, "Write the camera flash now? [y/N]")
 	if !bytes.Equal(w.cam.Mtd7(), w.imgData) {
 		t.Fatal("the camera's APP partition does not hold the image")
@@ -493,12 +494,12 @@ func TestVerifyEndToEnd(t *testing.T) {
 		"  Waiting for the camera to answer on SSH: 127.0.0.1 port "+itoa(w.cam.SSHPort()),
 		"  SSH with your key works.",
 		"  Copying akam_hwcheck.sh to the camera's RAM (/tmp, nothing is installed) ...",
-		"    PASS ssh key login", "    PASS ak_rtsp running", "    INFO RTSP auth: off",
+		"    PASS ssh key login", "    PASS akamd running", "    INFO RTSP auth: off",
 		"  Open ports: ",
 		"  Checks passed with the card in.",
 		"  /etc/config/wpa_supplicant.conf holds a Wi-Fi network: the camera keeps its network without the card.",
 		"    1. unplug the camera's USB-C power  2. take the microSD card out  3. plug the power back in.",
-		"  Verified: SSH works, only 22, 554 and 8091 are open, telnet and FTP are off.",
+		"  Verified: SSH works, only 22 and 554 are open, telnet and FTP are off.",
 		"  Optional: protect the video stream with a password.",
 		"  Stream left open.", "  ONVIF left off.")
 	contains(t, r.err, "Press Enter when the camera is powered again (or q to stop):")
@@ -519,7 +520,7 @@ func TestVerifyFailures(t *testing.T) {
 		w.verifyWorld(t)
 		r := w.run("\n", "verify")
 		expectRC(t, r, 1)
-		contains(t, r.out+r.err, "    FAIL ak_rtsp is not running", "akam_hwcheck.sh reported a failure (lines above).", "do not remove the card yet; read docs/hardware-test-checklists.md.")
+		contains(t, r.out+r.err, "    FAIL akamd is not running", "akam_hwcheck.sh reported a failure (lines above).", "do not remove the card yet; read docs/hardware-test-checklists.md.")
 		if w.readState("step_verify_done") != "" {
 			t.Error("marked done")
 		}
@@ -547,6 +548,32 @@ func TestVerifyFailures(t *testing.T) {
 		r := w.run("\n", "verify")
 		expectRC(t, r, 1)
 		contains(t, r.out+r.err, "Checks passed with the card in.", "should be closed (telnet/FTP must be off without the card) and is open.", "port check failed without the card.")
+	})
+	t.Run("text port open to the network without the opt-in", func(t *testing.T) {
+		w := newFlashWorld(t, testfake.FlashOptions{})
+		w.verifyWorld(t)
+		w.openCtlPort()
+		r := w.run("\n", "verify")
+		expectRC(t, r, 1)
+		contains(t, r.out+r.err, "should be closed to the network (the camera has not been told to open it) and is open.", "unexpected port state.")
+	})
+	t.Run("text port open because the user chose it", func(t *testing.T) {
+		w := newFlashWorld(t, testfake.FlashOptions{})
+		w.verifyWorld(t)
+		w.openCtlPort()
+		w.cam.SetCtl("control.lan", "1")
+		r := w.run("\nn\nn\nn\n", "verify")
+		expectRC(t, r, 0)
+		contains(t, r.out+r.err, "is open to the network because you chose that")
+	})
+	t.Run("text port open on an image from before it was closed", func(t *testing.T) {
+		w := newFlashWorld(t, testfake.FlashOptions{})
+		w.verifyWorld(t)
+		w.openCtlPort()
+		w.cam.SetCtl("control.lan", "-") // no such row on that image
+		r := w.run("\nn\nn\nn\n", "verify")
+		expectRC(t, r, 0)
+		contains(t, r.out+r.err, "an image from before it was closed does that")
 	})
 	t.Run("stopped at the prompt", func(t *testing.T) {
 		w := newFlashWorld(t, testfake.FlashOptions{})
@@ -585,5 +612,22 @@ func TestVerifyDryRun(t *testing.T) {
 		"WOULD run over SSH on the camera: /usr/sbin/akam_onvif.sh enable")
 	if len(w.cam.Commands()) != 0 {
 		t.Error("a dry run sent commands")
+	}
+}
+
+// After an update over SSH there is no card: verify is the post-update check (no card wording, no second power cycle,
+// no offers) and the install verify is not used.
+func TestVerifyAfterUpdateHasNoCardWording(t *testing.T) {
+	w := newFlashWorld(t, testfake.FlashOptions{})
+	w.verifyWorld(t)
+	st, _ := os.ReadFile(filepath.Join(w.state, "state"))
+	w.writeState(string(st) + "verify_mode=update\n")
+	r := w.run("", "verify")
+	expectRC(t, r, 0)
+	contains(t, r.out+r.err, "This follows an update over SSH (no card)", "  SSH with your key works.",
+		"    PASS akamd running", "  Update checked: SSH works, only 22 and 554 are open")
+	notContains(t, r.out+r.err, "microSD", "Checks passed with the card in", "rtsp-auth")
+	if got, _ := os.ReadFile(filepath.Join(w.state, "state")); bytes.Contains(got, []byte("verify_mode=update")) {
+		t.Error("verify_mode was not cleared after the check")
 	}
 }

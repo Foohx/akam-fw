@@ -1,0 +1,12 @@
+  AKAM  … › 2026-11-28 › appfs › /etc                       7 items · read-only
+ ──────────────────────────────────────────────────────────────────────────────
+   NAME                  SIZE    MODE
+   ../
+   akam/                 -       drwxr-xr-x
+   init.d/               -       drwxr-xr-x
+   MANIFEST.txt          212 B   -rw-r--r--
+   passwd                412 B   -rw-r--r--
+   resolv.conf           link    → /tmp/resolv.conf
+ ▌ wpa_supplicant.conf   188 B   -rw-------           ! has secrets
+ ──────────────────────────────────────────────────────────────────────────────
+ ↑↓ move  Enter open  x extract  Esc up

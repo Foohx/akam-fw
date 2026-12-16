@@ -1,0 +1,16 @@
+  AKAM  living-room › Change log                        6 entries · source: all
+ ──────────────────────────────────────────────────────────────────────────────
+   WHEN           SETTING              CHANGE                     SOURCE
+ ▌ Dec 10 14:03   image.brightness     50 → 62                    assistant
+   Dec 10 09:41   led.mode             auto → off                 ! outside
+   Dec 09 21:15   security.rtsp_auth   changed (value hidden)     assistant
+   Nov 28 18:02   net.ssid             home-wifi → home-wifi-5g   install
+   Nov 28 18:02   net.wifi_psk         changed (value hidden)     sd card
+   Nov 28 18:01   video.bitrate_kbps   2048 → 1536                install
+
+ ╭─ image.brightness ─────────────────────────────────────────────────────────╮
+ │ 50 → 62 · Dec 10 2026, 14:03:22 · by the assistant, from Control           │
+ ╰────────────────────────────────────────────────────────────────────────────╯
+ ! outside = not made by the assistant; the time is when it was noticed.
+ ──────────────────────────────────────────────────────────────────────────────
+ ↑↓ move  / filter  Tab source  e export  Esc back

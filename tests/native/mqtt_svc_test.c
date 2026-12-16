@@ -1,4 +1,4 @@
-/* Host integration test of src/ak_rtsp/mqtt_svc.c (+ mqtt.c, mqtt_ha.c) against a fake MQTT broker written in this
+/* Host integration test of platforms/anyka-ak3918/mqtt_svc.c (+ mqtt.c, mqtt_ha.c) against a fake MQTT broker written in this
  * file with its own, independent packet parser (it does not use mqtt.c): the config file parser, the dormant
  * guarantee (no thread, no socket while off), CONNECT with credentials and will, availability, retained discovery,
  * state publishes, the command allow-list over the wire, oversized and hostile packets, keepalive, a broker that
@@ -143,7 +143,7 @@ static void broker_drop(void)
 
 static int rd_u16(const uint8_t *p) { return (p[0] << 8) | p[1]; }
 
-/* Parse one packet body; independent of src/ak_rtsp/mqtt.c. */
+/* Parse one packet body; independent of src/net/mqtt/mqtt.c. */
 static void broker_packet(unsigned type, unsigned flags, const uint8_t *b, size_t n)
 {
     pthread_mutex_lock(&B.mu);
@@ -545,7 +545,7 @@ static void test_session(void)
     /* availability first, retained; discovery retained; states */
     CHECK(pub_find(0, "akam/akam-0f0f/status", v, sizeof(v), &retain) == 0 && !strcmp(v, "online") && retain == 1);
     int disc = pub_count_prefix(0, "homeassistant/");
-    CHECK(disc == 20);                                          /* 19 documents + an empty one clearing the absent temperature */
+    CHECK(disc == 29);/* 21 documents (19 + the image flip and mirror switches) + an empty one clearing the absent temperature, two empty ones for the backlight and 2D noise-reduction numbers and five for the motion entities this fake camera lacks */
     CHECK(pub_find(0, "homeassistant/select/akam_aabbccddee0f/status_led/config", v, sizeof(v), &retain) > 0 && retain == 1);
     CHECK(strstr(v, "\"unique_id\":\"akam_aabbccddee0f_status_led\"") != NULL);
     CHECK(pub_find(0, "homeassistant/sensor/akam_aabbccddee0f/temperature/config", v, sizeof(v), &retain) > 0 && v[0] == '\0' && retain == 1);
@@ -704,7 +704,7 @@ static void test_session(void)
     CHECK(WAIT_FOR(BGET(connects) == c0 + 1, 10000));
     CHECK(wait_state("connected", 10000));
     CHECK(WAIT_FOR(BGET(subs) == BGET(connects), 10000));
-    CHECK(pub_count_prefix(base, "homeassistant/") == 20);
+    CHECK(pub_count_prefix(base, "homeassistant/") == 29);
     /* the flash-write bucket survives the reconnect: a new session does not refill it (skipped when 25 s went by) */
     if (now_ms() - t_saved < 25000) {
         calls = set_calls();

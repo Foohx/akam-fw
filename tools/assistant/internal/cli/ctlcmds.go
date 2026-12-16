@@ -1,43 +1,16 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"regexp"
 	"strconv"
-	"strings"
 
 	"github.com/Foohx/akam-fw/tools/assistant/internal/camera/ctl"
 	camssh "github.com/Foohx/akam-fw/tools/assistant/internal/camera/ssh"
 )
 
-// This file: led, audio, picture, the commands that talk to the control port (8091) through an
-// `nc` run on the camera over SSH (its Dropbear has no forwarding), to its own loopback. Texts are those of steps_camera.sh.
-
-// ctlTimeout bounds one control-port exchange (a variable so that a test can shorten it).
-var ctlTimeout = ctl.Timeout
-
-// ctlExchange is led_remote: send GET/SET lines to 127.0.0.1:8091 on the camera, return the
-// answers without the LOG lines. The lines are the stdin of `nc -w 2 127.0.0.1 8091` run over an SSH
-// exec session (the camera's Dropbear has no TCP forwarding), followed by QUIT so the server closes.
-func (a *App) ctlExchange(c *camssh.Client, lines ...string) []string {
-	cmd := ctl.NcCommand
-	if why := forbiddenRemote(cmd); why != "" {
-		a.Log.Line("%s", why)
-		return nil
-	}
-	a.Log.Line("CMD ssh root@%s printf <%d> | nc -w 2 127.0.0.1 %d", c.Host, len(lines), ctl.Port)
-	ctx, cancel := context.WithTimeout(a.Ctx, ctlTimeout)
-	defer cancel()
-	res, err := c.Run(ctx, cmd, strings.NewReader(ctl.Input(lines)))
-	if err != nil {
-		// A timeout keeps the answers received so far (the caller treats a missing one as unknown).
-		a.Log.Line("control port exchange failed: %v (kept %d byte(s) of output)", err, len(res.Stdout))
-	} else if res.Status != 0 || len(res.Stderr) > 0 {
-		a.Log.Line("control port exchange: nc exited with status %d, stderr %q", res.Status, strings.TrimSpace(string(res.Stderr)))
-	}
-	return ctl.Answers(string(res.Stdout))
-}
+// This file: led, audio, picture, the commands that read and change the settings of the 1080p through the camera's
+// signed API (ctlapi.go: the text port 8091 is closed to the network). Texts are those of steps_camera.sh.
 
 // connectTools is rtsp_connect with the wording of the "tools" commands.
 func (a *App) connectTools(ip string) (*camssh.Client, error) {
@@ -52,7 +25,7 @@ func (a *App) ledShow(c *camssh.Client) error {
 	out := a.ctlExchange(c, "GET led.status", "GET led.state", "GET night.ir_led")
 	st, state, ir := ctl.Get("led.status", out), ctl.Get("led.state", out), ctl.Get("night.ir_led", out)
 	if st == "" || ir == "" {
-		return a.UI.Fail("the camera did not answer the LED settings.",
+		return a.ctlNoAnswer("the camera did not answer the LED settings.",
 			fmt.Sprintf("it may run an older Akam image without them (%s update), or its control port may be busy; try again.", Prog))
 	}
 	switch st {
@@ -92,7 +65,7 @@ func (a *App) ledCheckSet(key, val string, answers []string) error {
 	case r.Answered:
 		return a.UI.Fail(fmt.Sprintf("the camera refused %s %s: %s", key, val, r.Err), fmt.Sprintf("this image may not have the LED settings (%s update).", Prog))
 	}
-	return a.UI.Fail(fmt.Sprintf("the camera did not confirm %s %s.", key, val),
+	return a.ctlNoAnswer(fmt.Sprintf("the camera did not confirm %s %s.", key, val),
 		fmt.Sprintf("it may run an older Akam image without the LED settings (%s update), or its control port may be busy; try again.", Prog))
 }
 
@@ -140,7 +113,7 @@ func (a *App) cmdLed(args []string) error {
 		return err
 	}
 	if a.UI.Dry() {
-		a.UI.Say(fmt.Sprintf("  WOULD run over SSH on the camera: printf '<GET/SET lines>' | nc -w 2 127.0.0.1 %d", ctl.Port))
+		a.sayWouldAPI(ip)
 		if status != "" {
 			a.UI.Say("  WOULD send: SET led.status " + status)
 		}
@@ -189,6 +162,7 @@ func (a *App) ctlSet(c *camssh.Client, key, val string) (restart bool, err error
 	r := ctl.ParseSet(out)
 	switch {
 	case r.OK:
+		a.recordChange(key, val)
 		if r.NotSaved {
 			a.UI.Warn(fmt.Sprintf("%s is %s now, but the camera could not save it: it will be lost at the next reboot (%s).", key, val, r.Line))
 		}
@@ -196,7 +170,7 @@ func (a *App) ctlSet(c *camssh.Client, key, val string) (restart bool, err error
 	case r.Answered:
 		return false, a.UI.Fail(fmt.Sprintf("the camera refused %s %s: %s", key, val, r.Err), fmt.Sprintf("this image may not have that setting (%s update).", Prog))
 	}
-	return false, a.UI.Fail(fmt.Sprintf("the camera did not confirm %s %s.", key, val),
+	return false, a.ctlNoAnswer(fmt.Sprintf("the camera did not confirm %s %s.", key, val),
 		fmt.Sprintf("it may run an older Akam image (%s update), or its control port may be busy; try again.", Prog))
 }
 
@@ -219,7 +193,7 @@ func (a *App) audioShow(c *camssh.Client) error {
 	talk, state := ctl.Get("audio.talk_enable", out), ctl.Get("audio.out_state", out)
 	under, drops := ctl.Get("audio.out_underruns", out), ctl.Get("audio.out_drops", out)
 	if vol == "" || en == "" {
-		return a.UI.Fail("the camera did not answer the audio settings.",
+		return a.ctlNoAnswer("the camera did not answer the audio settings.",
 			fmt.Sprintf("it may run an older Akam image without audio output (%s update), or its control port may be busy; try again.", Prog))
 	}
 	if state == "" {
@@ -314,7 +288,7 @@ func (a *App) cmdAudio(args []string) error {
 		return err
 	}
 	if a.UI.Dry() {
-		a.UI.Say(fmt.Sprintf("  WOULD run over SSH on the camera: printf '<GET/SET lines>' | nc -w 2 127.0.0.1 %d", ctl.Port))
+		a.sayWouldAPI(ip)
 		if key != "" {
 			a.UI.Say(fmt.Sprintf("  WOULD send: SET %s %s", key, val))
 		} else {
@@ -357,12 +331,13 @@ func (a *App) cmdAudio(args []string) error {
 }
 
 func (a *App) pictureShow(c *camssh.Client) error {
-	out := a.ctlExchange(c, "GET isp.brightness", "GET isp.contrast", "GET isp.saturation", "GET isp.sharpness", "GET img.wb", "GET night.mode")
+	out := a.ctlExchange(c, "GET isp.brightness", "GET isp.contrast", "GET isp.saturation", "GET isp.sharpness", "GET isp.denoise", "GET isp.wdr", "GET isp.nr2", "GET img.wb", "GET night.mode")
 	br, co := ctl.Get("isp.brightness", out), ctl.Get("isp.contrast", out)
 	sa, sh := ctl.Get("isp.saturation", out), ctl.Get("isp.sharpness", out)
 	wb, nm := ctl.Get("img.wb", out), ctl.Get("night.mode", out)
+	dn := ctl.Get("isp.denoise", out)
 	if br == "" || co == "" || sa == "" || sh == "" {
-		return a.UI.Fail("the camera did not answer the picture settings.", "its control port may be busy; try again.")
+		return a.ctlNoAnswer("the camera did not answer the picture settings.", "its control port may be busy; try again.")
 	}
 	if wb == "" {
 		wb = "unknown"
@@ -370,9 +345,24 @@ func (a *App) pictureShow(c *camssh.Client) error {
 	if nm == "" {
 		nm = "unknown"
 	}
-	a.UI.Say(fmt.Sprintf("  Brightness %s, contrast %s, saturation %s, sharpness %s (each -50 to 50, 0 = unchanged). Saved on the camera.", br, co, sa, sh))
+	a.UI.Say(fmt.Sprintf("  Brightness %s, contrast %s, saturation %s, sharpness %s (each -50 to 50; 0 = unchanged, except sharpness: -15 is the default, 0 is the camera's own sharpening). Saved on the camera.", br, co, sa, sh))
+	if dn != "" {
+		a.UI.Say(fmt.Sprintf("  Denoise (3D noise reduction): %s (0 to 4; 2 is the default, 0 is the camera's own noise reduction). Saved on the camera.", dn))
+	}
+	// an image from before these two rows does not answer: nothing is said about them
+	if wd := ctl.Get("isp.wdr", out); wd != "" {
+		a.UI.Say(fmt.Sprintf("  Backlight (WDR) strength: %s (0 to 100; 90 is the camera's own setting, lower = less shadow lift, so more contrast against the light, 0 = off). Saved on the camera.", wd))
+	}
+	if n2 := ctl.Get("isp.nr2", out); n2 != "" {
+		a.UI.Say(fmt.Sprintf("  Spatial noise reduction: %s (0 to 4; 0 is the camera's own, higher = stronger). Saved on the camera.", n2))
+	}
 	a.UI.Say(fmt.Sprintf("  White balance: %s (conf = the camera's calibration, manual = Akam's own block). Saved on the camera.", wb))
 	a.UI.Say(fmt.Sprintf("  Day/night: %s (auto, day or night). Saved on the camera.", nm))
+	// an image from before the orientation rows does not answer: nothing is said about it
+	or := a.ctlExchange(c, "GET image.flip", "GET image.mirror")
+	if fl, mi := ctl.Get("image.flip", or), ctl.Get("image.mirror", or); fl != "" && mi != "" {
+		a.UI.Say(fmt.Sprintf("  Flip (vertical) %s, mirror (horizontal) %s (1 = on). Saved on the camera and applied at once; set both for a camera mounted on the ceiling (not yet verified on a 1080p camera).", fl, mi))
+	}
 	return nil
 }
 
@@ -424,6 +414,26 @@ func (a *App) cmdPicture(args []string) error {
 			}
 			keys, vals = append(keys, "isp."+w), append(vals, v)
 			i += 2
+		case "denoise":
+			if len(next) != 1 || next[0] < '0' || next[0] > '4' {
+				return audioUsage("picture denoise needs a whole number from 0 to 4")
+			}
+			if has("isp.denoise") {
+				return audioUsage("picture denoise given twice")
+			}
+			keys, vals = append(keys, "isp.denoise"), append(vals, next)
+			i += 2
+		case "wdr", "nr2":
+			max := map[string]int{"wdr": 100, "nr2": 4}[w]
+			n, err := strconv.Atoi(next)
+			if !picNumRe.MatchString(next) || err != nil || n < 0 || n > max {
+				return audioUsage(fmt.Sprintf("picture %s needs a whole number from 0 to %d", w, max))
+			}
+			if has("isp." + w) {
+				return audioUsage(fmt.Sprintf("picture %s given twice", w))
+			}
+			keys, vals = append(keys, "isp."+w), append(vals, strconv.Itoa(n))
+			i += 2
 		case "wb":
 			if next != "conf" && next != "manual" {
 				return audioUsage("picture wb needs conf or manual")
@@ -432,6 +442,19 @@ func (a *App) cmdPicture(args []string) error {
 				return audioUsage("picture wb given twice")
 			}
 			keys, vals = append(keys, "img.wb"), append(vals, next)
+			i += 2
+		case "flip", "mirror", "ceiling":
+			v, ok := map[string]string{"on": "1", "1": "1", "off": "0", "0": "0"}[next]
+			if !ok {
+				return audioUsage(fmt.Sprintf("picture %s needs on or off", w))
+			}
+			if has("image." + w) {
+				return audioUsage(fmt.Sprintf("picture %s given twice", w))
+			}
+			if (w == "ceiling" && (has("image.flip") || has("image.mirror"))) || (w != "ceiling" && has("image.ceiling")) {
+				return audioUsage("picture: ceiling replaces flip and mirror, use either ceiling or flip/mirror")
+			}
+			keys, vals = append(keys, "image."+w), append(vals, v)
 			i += 2
 		case "night":
 			if next != "auto" && next != "day" && next != "night" {
@@ -458,7 +481,7 @@ func (a *App) cmdPicture(args []string) error {
 	}
 	if reset {
 		keys = []string{"isp.brightness", "isp.contrast", "isp.saturation", "isp.sharpness"}
-		vals = []string{"0", "0", "0", "0"}
+		vals = []string{"0", "0", "0", "-15"}
 	}
 	a.banner("Picture settings")
 	ip, err := a.camNeedIP()
@@ -466,12 +489,15 @@ func (a *App) cmdPicture(args []string) error {
 		return err
 	}
 	if a.UI.Dry() {
-		a.UI.Say(fmt.Sprintf("  WOULD run over SSH on the camera: printf '<GET/SET lines>' | nc -w 2 127.0.0.1 %d", ctl.Port))
+		a.sayWouldAPI(ip)
 		for i := range keys {
 			a.UI.Say(fmt.Sprintf("  WOULD send: SET %s %s", keys[i], vals[i]))
 		}
+		if reset {
+			a.UI.Say("  WOULD send: SET isp.denoise 2, SET isp.wdr 90, SET isp.nr2 0 (each ignored by an image without it)")
+		}
 		if len(keys) == 0 {
-			a.UI.Say("  WOULD send (read-only): GET isp.brightness, isp.contrast, isp.saturation, isp.sharpness, img.wb, night.mode")
+			a.UI.Say("  WOULD send (read-only): GET isp.brightness, isp.contrast, isp.saturation, isp.sharpness, isp.denoise, isp.wdr, isp.nr2, img.wb, night.mode, image.flip, image.mirror")
 		}
 		return nil
 	}
@@ -487,7 +513,11 @@ func (a *App) cmdPicture(args []string) error {
 			}
 		}
 		if reset {
-			a.UI.Good("  Done. Brightness, contrast, saturation and sharpness are back to 0 and the saved file is removed.")
+			// an image without isp.denoise refuses it: nothing to reset, no error
+			a.ctlExchange(c, "SET isp.denoise 2")
+			a.ctlExchange(c, "SET isp.wdr 90")
+			a.ctlExchange(c, "SET isp.nr2 0")
+			a.UI.Good("  Done. Brightness, contrast and saturation are back to 0, sharpness to -15 (the default), and the saved file is removed. Denoise is back to 2 (the default). Backlight (WDR) is back to 90 and spatial noise reduction to 0 (the defaults).")
 		} else {
 			a.UI.Good("  Done.")
 		}

@@ -18,7 +18,7 @@ import (
 
 const walletWarning = "They are stored on this computer in a private file; anyone with access to your account can read it."
 
-var configUsage = "akam: config needs one of: show [--global] | save-global [--from CAMERA] | save-local | apply (--global | --from CAMERA) [--only GROUPS] [--include-secrets] | edit-global | forget-secrets [--global]"
+var configUsage = "akam: config needs one of: show [--global] [--reveal [--all] [--yes]] | save-global [--from CAMERA] | save-local | apply (--global | --from CAMERA) [--only GROUPS] [--include-secrets] | edit-global | forget-secrets [--global]"
 
 func (a *App) cmdConfig(args []string) error {
 	sub := "show"
@@ -35,6 +35,15 @@ func (a *App) cmdConfig(args []string) error {
 	if o.CfgGlobal && o.Camera != "" && (sub == "show" || sub == "forget-secrets") {
 		return bad("--global and --camera cannot be used together")
 	}
+	if (o.CfgReveal || o.CfgAll || o.Yes) && sub != "show" {
+		return bad("--reveal, --all and --yes are for show --reveal")
+	}
+	if (o.CfgAll || o.Yes) && !o.CfgReveal {
+		return bad("--all and --yes go with --reveal")
+	}
+	if o.CfgAll && (o.CfgGlobal || o.Camera != "") {
+		return bad("--all cannot be used with --global or --camera")
+	}
 	if o.CfgSecrets && sub != "apply" {
 		return bad("--include-secrets is for apply")
 	}
@@ -49,6 +58,9 @@ func (a *App) cmdConfig(args []string) error {
 	}
 	switch sub {
 	case "show":
+		if o.CfgReveal {
+			return a.cfgReveal(o.CfgGlobal, o.CfgAll, o.Yes)
+		}
 		return a.cfgShow(o.CfgGlobal)
 	case "save-global":
 		return a.cfgSaveGlobal(o.CfgFrom)
@@ -83,7 +95,7 @@ func secretsSummary(sec *profile.File) string {
 	}
 	w := "not set"
 	if sec.Has(profile.WifiPassword) {
-		w = "set" // the network name is never printed or logged either
+		w = "set" // the summary never prints a value or the network name; only `config show --reveal` does
 	}
 	return fmt.Sprintf("video password: %s   MQTT password: %s   Wi-Fi: %s", yn(profile.AuthPassword), yn(profile.MQTTPassword), w)
 }
@@ -278,50 +290,99 @@ func pruneStale(sec, set *profile.File) (dropped []string) {
 	return dropped
 }
 
-// secretsAfterSet is called when a password was just set on the current camera: a copy saved for this camera
-// on this computer is now stale. With ask (a command, outside any panel) the user may keep it up to date
-// (default No); otherwise, and on No, the stale copy is removed. pw "" only removes.
-func (a *App) secretsAfterSet(key, host, user, pw string, ask bool) {
-	if a.UI.Dry() {
+// keepSecrets records secrets the user just chose for the current camera in its private secrets file on this
+// computer (mode 0600), so `config show --reveal` can show them later. Nothing is written in a rehearsal. The
+// values go to that file only: never to the log (they are registered as secrets) nor to the screen.
+func (a *App) keepSecrets(kv ...string) {
+	if a.UI.Dry() || len(kv)%2 != 0 {
 		return
 	}
 	p := a.cameraPlace(a.Cams.Name)
 	sec, err := profile.LoadOrNew(p, profile.Secrets)
-	if err != nil || !sec.Has(key) {
+	if err != nil {
+		a.UI.Warn("Not kept on this computer: " + err.Error() + ".")
 		return
 	}
-	what := map[string]string{profile.AuthPassword: "video", profile.MQTTPassword: "MQTT"}[key]
-	if pw != "" && sec.Get(key) == pw {
-		// the saved copy is the password that was just set: nothing is out of date; only its binding may move
-		if key == profile.AuthPassword {
-			sec.Vals[profile.AuthPasswordUser] = user
-		} else {
-			sec.Vals[profile.MQTTPasswordHost], sec.Vals[profile.MQTTPasswordUser] = host, user
+	n := sec.Clone()
+	for i := 0; i < len(kv); i += 2 {
+		if kv[i+1] == "" {
+			n.Unset(kv[i])
+			continue
 		}
-		_ = profile.Save(p, profile.Secrets, sec)
-		return
-	}
-	if ask && pw != "" && a.UI.Interactive() {
-		if ok, _ := a.UI.AskYN("  A " + what + " password is saved for this camera on this computer. Update it to the new one? " + walletWarning); ok {
-			if key == profile.AuthPassword {
-				sec.Vals[key], sec.Vals[profile.AuthPasswordUser] = pw, user
-			} else {
-				sec.Vals[key], sec.Vals[profile.MQTTPasswordHost], sec.Vals[profile.MQTTPasswordUser] = pw, host, user
-			}
-			if profile.Save(p, profile.Secrets, sec) == nil {
-				a.UI.Say("  Updated.")
-			}
+		if err := n.Set(kv[i], kv[i+1]); err != nil {
+			a.UI.Warn("Not kept on this computer (" + kv[i] + "): " + err.Error() + ".")
 			return
 		}
+		if kv[i] == profile.AuthPassword || kv[i] == profile.MQTTPassword || kv[i] == profile.WifiPassword {
+			a.Secrets.Add(kv[i+1])
+		}
 	}
-	for _, k := range map[string][]string{
-		profile.AuthPassword: {profile.AuthPassword, profile.AuthPasswordUser},
-		profile.MQTTPassword: {profile.MQTTPassword, profile.MQTTPasswordHost, profile.MQTTPasswordUser},
-	}[key] {
+	if err := profile.Save(p, profile.Secrets, n); err != nil {
+		a.UI.Warn("Not kept on this computer: " + err.Error() + ".")
+		return
+	}
+	a.UI.Say("  Kept in a private file on this computer; show it later with: " + Prog + " config show --reveal")
+}
+
+// secretsAfterSet is called when a password was just set on the current camera: the copy kept for this camera
+// on this computer follows it. pw "" (the password was removed) removes the copy.
+func (a *App) secretsAfterSet(key, host, user, pw string) {
+	if a.UI.Dry() {
+		return
+	}
+	switch {
+	case pw != "" && key == profile.AuthPassword:
+		a.keepSecrets(profile.AuthPassword, pw, profile.AuthPasswordUser, user)
+	case pw != "":
+		a.keepSecrets(profile.MQTTPassword, pw, profile.MQTTPasswordHost, host, profile.MQTTPasswordUser, user)
+	case key == profile.AuthPassword:
+		a.dropSecrets(profile.AuthPassword, profile.AuthPasswordUser)
+	default:
+		a.dropSecrets(profile.MQTTPassword, profile.MQTTPasswordHost, profile.MQTTPasswordUser)
+	}
+}
+
+// keepChosen keeps the video login (user, password) and the MQTT login (host, user, password) that were just
+// chosen, each only when it has a password; a missing user or host keeps the one already recorded.
+func (a *App) keepChosen(authUser, authPass, mqttHost, mqttUser, mqttPass string) {
+	if a.UI.Dry() {
+		return
+	}
+	p := a.cameraPlace(a.Cams.Name)
+	old, err := profile.LoadOrNew(p, profile.Secrets)
+	if err != nil {
+		return
+	}
+	or := func(v, k string) string {
+		if v != "" {
+			return v
+		}
+		return old.Get(k)
+	}
+	var kv []string
+	if authPass != "" {
+		kv = append(kv, profile.AuthPassword, authPass, profile.AuthPasswordUser, or(authUser, profile.AuthPasswordUser))
+	}
+	if mqttPass != "" {
+		kv = append(kv, profile.MQTTPassword, mqttPass, profile.MQTTPasswordHost, or(mqttHost, profile.MQTTPasswordHost), profile.MQTTPasswordUser, or(mqttUser, profile.MQTTPasswordUser))
+	}
+	a.keepSecrets(kv...)
+}
+
+// dropSecrets removes keys from the secrets file of the current camera (the file goes with its last key).
+func (a *App) dropSecrets(keys ...string) {
+	p := a.cameraPlace(a.Cams.Name)
+	sec, err := profile.LoadOrNew(p, profile.Secrets)
+	if err != nil {
+		return
+	}
+	had := false
+	for _, k := range keys {
+		had = had || sec.Has(k)
 		sec.Unset(k)
 	}
-	if profile.Save(p, profile.Secrets, sec) == nil {
-		a.UI.Say("  The " + what + " password saved for this camera on this computer was out of date: removed.")
+	if had && profile.Save(p, profile.Secrets, sec) == nil {
+		a.UI.Say("  The copy kept on this computer was removed with it.")
 	}
 }
 

@@ -33,11 +33,11 @@ func TestLedErrors(t *testing.T) {
 		args []string
 		msg  string
 	}{
-		{[]string{"led", "status", "blue"}, "akam: led status needs on, off or auto (see ./akam help)"},
-		{[]string{"led", "ir", "on"}, "akam: led ir needs auto or off (see ./akam help)"},
-		{[]string{"led", "status", "on", "status", "off"}, "akam: led status given twice (see ./akam help)"},
-		{[]string{"led", "show", "ir", "off"}, "akam: led: show cannot be combined with status or ir (see ./akam help)"},
-		{[]string{"led", "party"}, "akam: led: unknown word 'party' (see ./akam help)"},
+		{[]string{"led", "status", "blue"}, "akam: led status needs on, off or auto (see akam help)"},
+		{[]string{"led", "ir", "on"}, "akam: led ir needs auto or off (see akam help)"},
+		{[]string{"led", "status", "on", "status", "off"}, "akam: led status given twice (see akam help)"},
+		{[]string{"led", "show", "ir", "off"}, "akam: led: show cannot be combined with status or ir (see akam help)"},
+		{[]string{"led", "party"}, "akam: led: unknown word 'party' (see akam help)"},
 	} {
 		r := e.run("", c.args...)
 		expectRC(t, r, 2)
@@ -50,7 +50,7 @@ func TestLedErrors(t *testing.T) {
 	r := e.run("", "led")
 	expectRC(t, r, 1)
 	contains(t, r.err, "ERROR: the camera did not answer the LED settings.")
-	contains(t, r.out, "What to do: it may run an older Akam image without them (./akam update)")
+	contains(t, r.out, "What to do: it may run an older Akam image without them (akam update)")
 	e.cam.SetCtl("led.status", "auto")
 	r = e.run("", "led", "status", "on")
 	e.cam.SetCtl("night.ir_led", "-")
@@ -64,7 +64,7 @@ func TestWithoutAnAddressNothingIsSent(t *testing.T) {
 	r := e.runRaw("", "--no-color", "--state-dir", e.state, "led")
 	expectRC(t, r, 1)
 	contains(t, r.err, "ERROR: the camera address is not known yet.")
-	contains(t, r.out, "What to do: run: ./akam step find-camera (or pass --ip ADDRESS)")
+	contains(t, r.out, "What to do: run: akam step find-camera (or pass --ip ADDRESS)")
 	r = e.runRaw("", "--no-color", "--state-dir", e.state, "--ip", "-x", "led")
 	expectRC(t, r, 1) // an option-looking address is never used as a host
 	contains(t, r.err, "ERROR: '-x' is not a valid camera address.")
@@ -85,7 +85,7 @@ func TestAudio(t *testing.T) {
 	r = e.run("", "audio", "beep")
 	contains(t, r.out, "A short beep plays on the speaker")
 	r = e.run("", "audio", "off")
-	contains(t, r.out, "The speaker is off now and stays off after a reboot (./akam audio on to enable it again).", "Speaker output: off")
+	contains(t, r.out, "The speaker is off now and stays off after a reboot (akam audio on to enable it again).", "Speaker output: off")
 	r = e.run("", "audio", "talk", "off")
 	contains(t, r.out, "Talk (RTSP audio backchannel): off.")
 	r = e.run("", "audio", "on")
@@ -106,8 +106,9 @@ func TestPicture(t *testing.T) {
 	e := newEnv(t)
 	r := e.run("", "picture")
 	expectRC(t, r, 0)
-	contains(t, r.out, "  Brightness 0, contrast 0, saturation 0, sharpness 0 (each -50 to 50, 0 = unchanged). Saved on the camera.",
+	contains(t, r.out, "  Brightness 0, contrast 0, saturation 0, sharpness -15 (each -50 to 50; 0 = unchanged, except sharpness: -15 is the default, 0 is the camera's own sharpening). Saved on the camera.",
 		"  White balance: conf", "  Day/night: auto")
+	contains(t, r.out, "  Denoise (3D noise reduction): 2 (0 to 4; 2 is the default, 0 is the camera's own noise reduction). Saved on the camera.")
 	r = e.run("", "picture", "contrast", "-20", "brightness", "5", "wb", "manual", "night", "day")
 	expectRC(t, r, 0)
 	contains(t, r.out, "  Done.", "Brightness 5, contrast -20")
@@ -115,9 +116,36 @@ func TestPicture(t *testing.T) {
 	if got := strings.Join(e.cam.CtlSets(), "|"); got != want {
 		t.Errorf("control lines (one SET each, in the order given):\n got %s\nwant %s", got, want)
 	}
+	r = e.run("", "picture", "denoise", "0")
+	expectRC(t, r, 0)
+	contains(t, r.out, "Denoise (3D noise reduction): 0")
+	if e.cam.CtlValue("isp.denoise") != "0" {
+		t.Error("denoise 0 did not reach the camera")
+	}
+	for _, bad := range [][]string{{"picture", "denoise", "5"}, {"picture", "denoise", "-1"}, {"picture", "denoise", "12"}, {"picture", "denoise"}, {"picture", "denoise", "1", "denoise", "2"}} {
+		expectRC(t, e.run("", bad...), 2)
+	}
+	// wdr (0 to 100, 90 = the camera's own) and nr2 (0 to 4, 0 = the camera's own), the same words as on the 2K
+	contains(t, e.run("", "picture", "show").out, "Backlight (WDR) strength: 90 (0 to 100;", "Spatial noise reduction: 0 (0 to 4;")
+	r = e.run("", "picture", "wdr", "12", "nr2", "3")
+	expectRC(t, r, 0)
+	contains(t, r.out, "Backlight (WDR) strength: 12", "Spatial noise reduction: 3")
+	if e.cam.CtlValue("isp.wdr") != "12" || e.cam.CtlValue("isp.nr2") != "3" {
+		t.Error("wdr 12 and nr2 3 did not reach the camera")
+	}
+	for _, bad := range [][]string{{"picture", "wdr", "101"}, {"picture", "wdr", "-1"}, {"picture", "wdr"}, {"picture", "wdr", "x"}, {"picture", "wdr", "1", "wdr", "2"},
+		{"picture", "nr2", "5"}, {"picture", "nr2", "-1"}, {"picture", "nr2"}, {"picture", "nr2", "1", "nr2", "2"}, {"picture", "reset", "wdr", "1"}} {
+		expectRC(t, e.run("", bad...), 2)
+	}
 	r = e.run("", "picture", "reset")
-	contains(t, r.out, "Done. Brightness, contrast, saturation and sharpness are back to 0 and the saved file is removed.")
-	if e.cam.CtlValue("isp.contrast") != "0" {
+	contains(t, r.out, "Backlight (WDR) is back to 90 and spatial noise reduction to 0 (the defaults).")
+	if e.cam.CtlValue("isp.wdr") != "90" || e.cam.CtlValue("isp.nr2") != "0" {
+		t.Error("reset did not put wdr and nr2 back")
+	}
+	r = e.run("", "picture", "reset")
+	contains(t, r.out, "Done. Brightness, contrast and saturation are back to 0, sharpness to -15 (the default), and the saved file is removed.")
+	contains(t, r.out, "Denoise is back to 2 (the default).")
+	if e.cam.CtlValue("isp.contrast") != "0" || e.cam.CtlValue("isp.sharpness") != "-15" || e.cam.CtlValue("isp.denoise") != "2" {
 		t.Error("reset did not reach the camera")
 	}
 	for _, bad := range [][]string{{"picture", "contrast", "51"}, {"picture", "contrast", "--5"}, {"picture", "contrast"}, {"picture", "wb", "x"},
@@ -135,39 +163,66 @@ func TestPicture(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------- debug (real helper script)
+// ---------------------------------------------------------------- the text port 8091 (control-port) and the removed debug mode
 
-func TestDebug(t *testing.T) {
+// `debug on` let the NETWORK write through port 8091. That port is closed to the network now and the assistant uses the signed API,
+// so the command is gone (it answers with the way out); the opt-in that matters is the one that opens the port for monitoring.
+func TestDebugWasRemoved(t *testing.T) {
 	e := newEnv(t)
-	e.needHelpers()
-	r := e.run("", "debug")
-	expectRC(t, r, 0)
-	contains(t, r.out, "  debug off (the control port is read-only for the network)")
+	for _, args := range [][]string{{"debug"}, {"debug", "on", "30"}, {"debug", "off"}, {"debug", "status"}} {
+		r := e.run("y\n", args...)
+		expectRC(t, r, 2)
+		contains(t, r.err, "debug was removed", "control-port status")
+	}
+	if len(e.cam.Commands()) != 0 || len(e.cam.APIPatches()) != 0 {
+		t.Errorf("a removed command reached the camera: %v %v", e.cam.Commands(), e.cam.APIPatches())
+	}
+}
 
+func TestControlPort(t *testing.T) {
+	e := newEnv(t)
+	r := e.run("", "control-port")
+	expectRC(t, r, 0)
+	contains(t, r.out, "Saved choice: closed to the network", "does not answer from this computer")
 	// default No: Enter, n, q, end of input
 	for _, in := range []string{"\n", "n\n", "q\n", ""} {
-		r = e.run(in, "debug", "on", "30")
+		r = e.run(in, "control-port", "open")
 		expectRC(t, r, 0)
-		contains(t, r.out, "  Left as it was (read-only).")
+		contains(t, r.out, "Left as it was (closed to the network).")
 	}
+	if len(e.cam.APIPatches()) != 0 || e.cam.CtlValue("control.lan") != "0" {
+		t.Fatalf("the port was opened without a yes: %v", e.cam.APIPatches())
+	}
+	r = e.run("y\nn\n", "control-port", "open") // yes to opening, no to the restart
+	expectRC(t, r, 0)
+	contains(t, r.out, "Saved on the camera.", "it applies at the next restart", "Not restarted", "Saved choice: open to your network")
+	if got := e.cam.APIPatches(); len(got) != 1 || got[0] != `{"control.lan":"1"}` || e.cam.CtlValue("control.lan") != "1" {
+		t.Errorf("patches %v, value %q", got, e.cam.CtlValue("control.lan"))
+	}
+	r = e.run("y\n", "control-port", "close") // closing needs no question about the port; the restart question is asked
+	expectRC(t, r, 0)
+	contains(t, r.out, "Saved choice: closed to the network")
+	if e.cam.CtlValue("control.lan") != "0" {
+		t.Error("not closed")
+	}
+	// the restart, when taken, is the audited one
+	e.run("y\ny\n", "control-port", "open")
+	found := false
 	for _, c := range e.cam.Commands() {
-		if strings.Contains(c, "debug.sh on") {
-			t.Fatalf("debug on was sent without a yes: %s", c)
+		if strings.Contains(c, "pidof akamd") {
+			found = true
 		}
 	}
-	r = e.run("y\n", "debug", "on", "30")
-	expectRC(t, r, 0)
-	contains(t, r.out, "debug on: the control port accepts writes from the network for 30 minutes", "WARNING: anyone on your network can now change the camera settings through port 8091 until it is switched off: ./akam debug off.")
-	r = e.run("", "debug", "status")
-	contains(t, r.out, "debug on, 1800 s left")
-	r = e.run("", "debug", "off")
-	contains(t, r.out, "debug off: the control port is read-only for the network", "  Port 8091 is read-only for the network again.")
-	// no terminal: refuses, asks nothing
+	if !found {
+		t.Error("the video service was not asked to restart on a yes")
+	}
+	// no terminal: opening refuses and asks nothing
+	e.run("", "control-port", "close")
 	t.Setenv("AKAM_FORCE_TTY", "")
-	r = e.run("y\n", "debug", "on")
+	r = e.run("y\n", "control-port", "open")
 	expectRC(t, r, 1)
-	contains(t, r.err, "allowing writes on the control port needs an interactive terminal and refuses to run without one.")
-	for _, bad := range [][]string{{"debug", "on", "0"}, {"debug", "on", "1441"}, {"debug", "on", "x"}, {"debug", "on", "1", "2"}, {"debug", "off", "1"}, {"debug", "loud"}} {
+	contains(t, r.err, "opening the text port needs an interactive terminal and refuses to run without one.")
+	for _, bad := range [][]string{{"control-port", "maybe"}, {"control-port", "open", "now"}} {
 		expectRC(t, e.run("", bad...), 2)
 	}
 }
@@ -235,7 +290,7 @@ func TestHostnameOldFirmwareIsOnlyANote(t *testing.T) {
 	r := e.run("", "hostname", "salon")
 	expectRC(t, r, 0)
 	contains(t, r.out, "  Note: this firmware does not have /usr/sbin/akam_hostname.sh yet, so the camera keeps its default network name.",
-		"  Update to a newer Akam image, then run: ./akam hostname salon")
+		"  Update to a newer Akam image, then run: akam hostname salon")
 	for _, c := range e.cam.Commands() {
 		if strings.Contains(c, "set salon") {
 			t.Error("set was sent to a camera without the helper")
@@ -476,7 +531,7 @@ func TestStatusCamerasRename(t *testing.T) {
 	r := e.run("", "status")
 	contains(t, r.out, "1. [done   ] doctor", "2. [todo   ] get-kit", "4. [blocked] find-camera", "Waiting for: prepare-backup-sd")
 	r = e.run("", "cameras")
-	contains(t, r.out, "Cameras (state in "+e.state+")", "  * default              1/9 steps done  last: doctor", "  Switch with: ./akam --camera NAME   (a new name starts a new camera)")
+	contains(t, r.out, "Cameras (state in "+e.state+")", "  * default              1/9 steps done  last: doctor", "  Switch with: akam --camera NAME   (a new name starts a new camera)")
 	r = e.run("", "rename-camera", "salon")
 	expectRC(t, r, 0)
 	contains(t, r.out, "  Camera 'default' is now called 'salon'. Backup and image folders already made keep their names.")
@@ -500,14 +555,9 @@ func TestStatusCamerasRename(t *testing.T) {
 
 func TestStrayCommandsAreRefusedPolitely(t *testing.T) {
 	e := newEnv(t)
-	for _, c := range []string{"build"} {
-		r := e.run("", c)
-		expectRC(t, r, 1)
-		contains(t, r.err, "'"+c+"' is not in the native binary yet")
-	}
 	r := e.run("", "frobnicate")
 	expectRC(t, r, 2)
-	contains(t, r.err, "akam: unknown command 'frobnicate' (see ./akam help)")
+	contains(t, r.err, "akam: unknown command 'frobnicate' (see akam help)")
 	if len(e.cam.Commands()) != 0 {
 		t.Errorf("commands reached the camera: %v", e.cam.Commands())
 	}

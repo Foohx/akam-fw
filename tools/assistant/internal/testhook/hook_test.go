@@ -3,8 +3,8 @@ package testhook
 import "testing"
 
 func TestEnvFollowsTheBuildTag(t *testing.T) {
-	t.Setenv("AKAM_ALLOWED_SIGNERS", "/some/file")
-	got := Env("AKAM_ALLOWED_SIGNERS")
+	t.Setenv("AKAM_KIT_URL_BASE", "/some/file")
+	got := Env("AKAM_KIT_URL_BASE")
 	if Compiled && got != "/some/file" {
 		t.Fatalf("test build must honour the hook, got %q", got)
 	}

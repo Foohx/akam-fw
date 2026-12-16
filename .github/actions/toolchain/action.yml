@@ -20,8 +20,9 @@ runs:
         path: |
           tools/.toolchain
           !tools/.toolchain/go/cache
+          !tools/.toolchain/armv5-eabi--uclibc--stable-2018.11-1*
           tools/.cache
-          src/smolrtsp
+          third_party/smolrtsp
         key: toolchain-${{ runner.os }}-${{ hashFiles('tools/build/deps.lock', 'tools/build/bootstrap.sh', 'tools/assistant/go.sum') }}
     - if: inputs.bootstrap == 'true' && steps.save.outputs.cache-hit != 'true'
       shell: bash
@@ -32,8 +33,9 @@ runs:
         path: |
           tools/.toolchain
           !tools/.toolchain/go/cache
+          !tools/.toolchain/armv5-eabi--uclibc--stable-2018.11-1*
           tools/.cache
-          src/smolrtsp
+          third_party/smolrtsp
         key: toolchain-${{ runner.os }}-${{ hashFiles('tools/build/deps.lock', 'tools/build/bootstrap.sh', 'tools/assistant/go.sum') }}
         fail-on-cache-miss: true
     # Host tools the tests probe with `command -v` (tools/build/check_host.sh lists the same kit/build tools). Test jobs
@@ -46,3 +48,19 @@ runs:
         sudo apt-get install -y -qq --no-install-recommends \
           squashfs-tools parted dosfstools fdisk util-linux gdb-multiarch qemu-user libxml2-utils ffmpeg \
           binutils file bzip2 xz-utils openssl openssh-client python3 make
+    # shellcheck 0.11.0, same pinned release as the lint job: local_check.sh also lints in the rot2k group, and the
+    # ubuntu-24.04 package (0.9.0) reports other findings (SC2015, SC2218, SC3013) than the version the code is checked with.
+    - if: inputs.bootstrap != 'true'
+      shell: bash
+      env:
+        SC_URL: https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz
+        SC_SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
+      run: |
+        set -euo pipefail
+        curl -fsSL --retry 3 -o "$RUNNER_TEMP/shellcheck.tar.xz" "$SC_URL"
+        echo "$SC_SHA256  $RUNNER_TEMP/shellcheck.tar.xz" | sha256sum -c -
+        mkdir -p "$RUNNER_TEMP/sc" "$RUNNER_TEMP/bin"
+        tar -xJf "$RUNNER_TEMP/shellcheck.tar.xz" -C "$RUNNER_TEMP/sc" --strip-components=1
+        install -m 0755 "$RUNNER_TEMP/sc/shellcheck" "$RUNNER_TEMP/bin/shellcheck"
+        echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+        "$RUNNER_TEMP/bin/shellcheck" --version

@@ -1,0 +1,11 @@
+  AKAM  living-room › Backups
+ ──────────────────────────────────────────────
+ in ~/Documents/Akam backups/living-room · rea…
+
+   DATE         FIRMWARE     INTEGRITY
+ ▌ 2026-11-28   Akam 2.3.1   ✓ verified
+   2026-11-14   stock        ✓ verified
+   2026-10-02   stock        ! no checksums
+   2026-09-30   unknown      ✗ ERROR mtd3.bin
+ ──────────────────────────────────────────────
+ Enter open  n new backup  v verify  D delete…

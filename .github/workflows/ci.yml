@@ -2,8 +2,11 @@
 #   - The logic lives in tools/ci/local_check.sh (--only GROUP) and tools/ci/changed_groups.sh, not in this file.
 #   - Runs on pull requests (any base) and on pushes to dev. main only receives PRs that already passed:
 #     no run on push to main. Newer pushes to the same ref cancel older runs.
-#   - Never builds release artifacts and never uploads any: releases are built and signed by the
-#     maintainer (tools/release/make_release.sh) with a key that never leaves their machine.
+#   - Pull requests to main also BUILD the release assets (jobs pr-firmware, pr-assistant, workflow build-assets.yml) and attach
+#     them to the run: the 1080p kit with its golden reproducibility check, the six assistant binaries. Only the jobs
+#     whose paths changed run. Nothing is uploaded to a release here: that is release.yml, after the release pull
+#     request is merged. The Rotatable 2K kit is built there too: its program is linked against stubs of the camera's vendor
+#     libraries (no vendor file) and must equal tests/golden/rot2k_app.golden byte for byte.
 #
 # Job graph (estimated wall clock, ubuntu-24.04; measure on the first runs and adjust):
 #
@@ -47,6 +50,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # shellcheck 0.11.0 from the official release, sha256-pinned: CI lints with the same version as the maintainer
       # (the ubuntu-24.04 package is 0.9.0 and reports different findings).
       - name: Install shellcheck 0.11.0
@@ -72,10 +77,12 @@ jobs:
       shell: ${{ steps.groups.outputs.shell }}
       native: ${{ steps.groups.outputs.native }}
       go: ${{ steps.groups.outputs.go }}
+      rot2k: ${{ steps.groups.outputs.rot2k }}
       any: ${{ steps.groups.outputs.any }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0 # the merge base needs history; the repository is small
       - id: groups
         env:
@@ -100,6 +107,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/toolchain
         with:
           bootstrap: "true"
@@ -111,6 +120,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/toolchain
       - run: bash tools/ci/local_check.sh --only shell
 
@@ -121,10 +132,29 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/toolchain
       - run: bash tools/ci/local_check.sh --only native
 
-  # gofmt, go vet, go test, the six release targets (cross-build, size budget 12 MiB, reproducibility) via
+  # LSC Rotatable 2K overlay (firmware/lsc-rotatable-2k-ak3918av130): shellcheck, the overlay and card-build tests
+  # (dry run into a temp dir, static anti-brick scan). Separate job and group: it cannot mask the 1080p jobs, and a
+  # change confined to firmware/lsc-rotatable-2k-ak3918av130 runs only this job (plus lint).
+  rot2k-tests:
+    needs: [changes, toolchain]
+    if: needs.changes.outputs.rot2k == 'true'
+    runs-on: ubuntu-24.04
+    # Wall-clock bound, not CPU: rot2k_overlay_test.sh alone takes about 18 min (the PTZ controller unit test paces a fake motor
+    # in real time, about 9 min), so 15 min cancelled the job in the middle of it. The whole group is about 25 min.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/toolchain
+      - run: bash tools/ci/local_check.sh --only rot2k
+
+  # gofmt, go vet, go test, the six release targets (cross-build, size budget 20 MiB, reproducibility) via
   # tests/assistant_test.sh, then go test -race. This is the only build in CI, and it is a sanity build:
   # nothing is uploaded.
   go-tests:
@@ -134,6 +164,8 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/toolchain
       # Go build cache: one entry per go.sum and ISO week, saved only on pushes to dev (not on every PR run), so
       # the cache is not rewritten (and the 10 GB quota not eaten) by every change.
@@ -154,10 +186,33 @@ jobs:
           path: tools/.toolchain/go/cache
           key: gocache-${{ runner.os }}-${{ hashFiles('tools/assistant/go.sum') }}-${{ steps.week.outputs.week }}
 
+  # Release assets of a pull request to main, built exactly as a release would build them (stamped X.Y.Z-pr.<sha>).
+  pr-firmware:
+    needs: changes
+    if: github.event_name == 'pull_request' && github.base_ref == 'main' && (needs.changes.outputs.native == 'true' || needs.changes.outputs.shell == 'true')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-assets.yml
+    with:
+      component: firmware
+      ref: ${{ github.sha }}
+      stamp_suffix: pr.${{ github.event.pull_request.number }}
+
+  pr-assistant:
+    needs: changes
+    if: github.event_name == 'pull_request' && github.base_ref == 'main' && needs.changes.outputs.go == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-assets.yml
+    with:
+      component: assistant
+      ref: ${{ github.sha }}
+      stamp_suffix: pr.${{ github.event.pull_request.number }}
+
   # Single status for branch protection: green when nothing failed (skipped groups are fine).
   ci-ok:
     if: always()
-    needs: [lint, changes, toolchain, shell-tests, native-tests, go-tests]
+    needs: [lint, changes, toolchain, shell-tests, native-tests, rot2k-tests, go-tests, pr-firmware, pr-assistant]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:

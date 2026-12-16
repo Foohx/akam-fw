@@ -87,6 +87,13 @@ func (a *App) readOptions(c *camssh.Client) optSnap {
 	}
 	snap.health.ntp = snap.ntp
 	snap.key = a.keyRowText()
+	seen := map[string]string{}
+	for id, st := range snap.vals {
+		if !st.Unavailable {
+			seen[id] = st.Value
+		}
+	}
+	a.observeSettings(seen)
 	return snap
 }
 
@@ -130,7 +137,7 @@ func groupSummary(group string, s optSnap) string {
 	case "LED and night":
 		return fmt.Sprintf("front LED: %s   IR LEDs: %s   night: %s", s.v("led.status"), s.v("night.ir_led"), s.v("night.mode"))
 	case "Picture":
-		return fmt.Sprintf("brightness %s  contrast %s  saturation %s  sharpness %s", s.v("isp.brightness"), s.v("isp.contrast"), s.v("isp.saturation"), s.v("isp.sharpness"))
+		return fmt.Sprintf("brightness %s  contrast %s  saturation %s  sharpness %s  denoise %s", s.v("isp.brightness"), s.v("isp.contrast"), s.v("isp.saturation"), s.v("isp.sharpness"), s.v("isp.denoise"))
 	case "Video":
 		return fmt.Sprintf("bitrate %s kbit/s   %s fps   key frame every %s s", s.v("video.bitrate_cfg"), s.v("video.fps_cfg"), s.v("video.gop_cfg"))
 	case "Audio":
@@ -163,7 +170,7 @@ func (a *App) flowOptions() error {
 	}
 	if a.UI.Dry() {
 		a.banner("Camera options - " + a.Cams.Name)
-		a.UI.Say(fmt.Sprintf("  WOULD run over SSH on the camera: printf '<GET lines>' | nc -w 2 127.0.0.1 %d (every option in one go, then QUIT),", 8091))
+		a.sayWouldAPI(ip)
 		a.UI.Say("  show the groups, edit values locally, and only on 'apply' send the SET lines (read-only until then).")
 		a.UI.Say("  WOULD ask: Restart the video service now? [y/N] (default No) after a video change.")
 		a.UI.Say("  WOULD also read (read-only): the Wi-Fi signal and clock (date +%s over SSH), and offer to set the clock from this computer [y/N] (default No) when it is unset or off by more than 120 s; with time sync on and working, a difference is reported as a probable wrong clock on this computer and nothing is offered.")
@@ -347,7 +354,7 @@ func (a *App) applyChanges(c *camssh.Client, changes []camopt.Change) {
 		o, _ := camopt.Find(ch.ID)
 		a.UI.Say(fmt.Sprintf("  WILL send: SET %s %s", o.Key, ch.Value))
 	}
-	res, err := camopt.Apply(a.exchanger(c), changes)
+	res, err := a.applyOpts(c, changes)
 	if err != nil {
 		a.UI.Err(err.Error())
 		return

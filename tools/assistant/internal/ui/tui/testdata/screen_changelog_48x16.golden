@@ -1,0 +1,16 @@
+  AKAM  living-room › Change log
+ ──────────────────────────────────────────────
+   SETTING             CHANGE
+ ▌ image.brightness    50 → 62
+   led.mode            auto → off
+   security.rtsp_auth  changed (value hidden)
+   net.ssid            home-wifi → home-wifi-5g
+   net.wifi_psk        changed (value hidden)
+   video.bitrate_kbps  2048 → 1536
+
+ ╭─ image.brightness ─────────────────────────╮
+ │ 50 → 62 · Dec 10 2026, 14:03:22 · by the … │
+ ╰────────────────────────────────────────────╯
+ ! outside = not made by the assistant; the ti…
+ ──────────────────────────────────────────────
+ ↑↓ move  / filter  Tab source  e export

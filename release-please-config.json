@@ -1,0 +1,32 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "53cfda9551567245388f9a032f6034bcb63de8c5",
+  "separate-pull-requests": true,
+  "include-component-in-tag": true,
+  "tag-separator": "-",
+  "draft": true,
+  "force-tag-creation": true,
+  "bump-minor-pre-major": true,
+  "bump-patch-for-minor-pre-major": false,
+  "packages": {
+    ".": {
+      "release-type": "simple",
+      "component": "firmware",
+      "package-name": "firmware",
+      "version-file": "tools/release/firmware_version",
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": [
+        "tools/assistant"
+      ],
+      "release-as": "0.1.0"
+    },
+    "tools/assistant": {
+      "release-type": "simple",
+      "component": "assistant",
+      "package-name": "assistant",
+      "version-file": "version.txt",
+      "changelog-path": "CHANGELOG.md",
+      "release-as": "0.1.0"
+    }
+  }
+}

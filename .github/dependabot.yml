@@ -1,0 +1,26 @@
+# Monthly updates of the pinned GitHub Actions (SHA pins never move on their own) and of the Go modules of the assistant.
+# Pull requests target dev. A merge made on GitHub exists only there: the maintainer brings the commit into the local dev
+# (git fetch && git cherry-pick) before the next push (CONTRIBUTING.md, tools/release/README.md).
+# A security update of a Go module that should reach users is released by a `fix(deps):` commit made by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: gomod
+    directory: /tools/assistant
+    target-branch: dev
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: build(deps)
+    groups:
+      go-modules:
+        patterns: ["*"]
