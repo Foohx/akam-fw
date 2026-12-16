@@ -5,6 +5,11 @@
 set -euo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 GOLDEN=$REPO/tests/golden/lsc-indoor-1080p-ak3918.sha256
+# zig: ZIG or PATH when given, else the pinned toolchain (CI jobs only restore it, they do not put it on PATH).
+if [ -z "${ZIG:-}" ] && ! command -v zig >/dev/null 2>&1; then
+    # shellcheck source=tools/build/env.sh
+    . "$REPO/tools/build/env.sh" || exit 1
+fi
 want=$(grep -v '^#' "$GOLDEN" | awk 'NF{print $1; exit}')
 make -C "$REPO/platforms/anyka-ak3918" repro ${ZIG:+ZIG="$ZIG"} >&2
 got=$(sha256sum "$REPO/build/lsc-indoor-1080p-ak3918/akamd.repro" | cut -d' ' -f1)

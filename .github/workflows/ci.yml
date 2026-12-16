@@ -144,7 +144,9 @@ jobs:
     needs: [changes, toolchain]
     if: needs.changes.outputs.rot2k == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # Wall-clock bound, not CPU: rot2k_overlay_test.sh alone takes about 18 min (the PTZ controller unit test paces a fake motor
+    # in real time, about 9 min), so 15 min cancelled the job in the middle of it. The whole group is about 25 min.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -152,7 +154,7 @@ jobs:
       - uses: ./.github/actions/toolchain
       - run: bash tools/ci/local_check.sh --only rot2k
 
-  # gofmt, go vet, go test, the six release targets (cross-build, size budget 12 MiB, reproducibility) via
+  # gofmt, go vet, go test, the six release targets (cross-build, size budget 20 MiB, reproducibility) via
   # tests/assistant_test.sh, then go test -race. This is the only build in CI, and it is a sanity build:
   # nothing is uploaded.
   go-tests:

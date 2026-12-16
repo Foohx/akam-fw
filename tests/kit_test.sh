@@ -131,7 +131,7 @@ check "a truncated tarball is refused: sha256 mismatch" bash -c "
     [ \$rc = 1 ] && grep -q 'sha256 mismatch' '$WORK/v.out'"
 check "a SHA256SUMS whose hash was changed refuses the good tarball" bash -c "
     mkdir '$WORK/o9' && cp '$TB' '$WORK/o9/' &&
-    sed 's/^[0-9a-f]/0/' '$WORK/o1/SHA256SUMS' >'$WORK/o9/SHA256SUMS' &&
+    sed 's/^0/1/;t;s/^[0-9a-f]/0/' '$WORK/o1/SHA256SUMS' >'$WORK/o9/SHA256SUMS' &&
     rc=0; bash '$VERIFY' --allow-test-kit '$WORK/o9/akam-kit-$MODEL-test1.tar.xz' >'$WORK/v.out' 2>&1 || rc=\$?
     [ \$rc = 1 ] && grep -q 'sha256 mismatch' '$WORK/v.out'"
 check "a tarball that SHA256SUMS does not list is refused" bash -c "

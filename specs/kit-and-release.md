@@ -215,7 +215,7 @@ label each platform `tested` or `untested`.
 | Stack protector | Costs +3.1 % on every object (+10.2 KB), over the 2 % budget; applied only to the objects that parse untrusted input (ONVIF, SOAP, HTTP, `rtsp_auth`, `control`): +1.06 % | `_FORTIFY_SOURCE`, RELRO and PIE do not apply to static non-PIE musl |
 | RAM | Idle RSS and per-feature deltas are recorded per feature; video frame rate and bitrate must not change beyond measurement noise with all optional features idle | Not yet measured on a camera |
 | Go assistant binary | 20 MiB hard, 16 MiB soft per target (raised from 12/11 MiB on 2026-11-23 by the maintainer: features outgrew it, 12 MiB left windows/amd64 46 KB of margin) | Measured 9.5 to 10.8 MiB with go1.27.3 (re-measure with the pinned Go); later features pushed windows/amd64 and darwin/amd64 past 11 MiB |
-| Assistant archive | 5 MiB per target | |
+| Assistant archive | 8 MiB per target | Raised from 5 MiB with the binary budget (archives are about 0.42 of the binary: windows/amd64 5.2 MiB for a 12.5 MiB binary on 2026-12-16; 8 MiB corresponds to a 19 MiB binary) |
 | Assistant start | Menu in under 100 ms (`help` under 50 ms); idle RSS under 40 MiB; `talk` under 5 % of one core | Start in about 2 ms measured on the first build |
 
 `tools/assistant/build.sh sizes` checks the binary budget; `sizes --by-package [os/arch]` shows the largest packages. UPX is

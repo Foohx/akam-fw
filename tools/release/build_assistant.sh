@@ -109,10 +109,11 @@ for t in $TARGETS; do
     fi
 done
 
-# The archive budget is 5 MiB per target (specs/installer.md)
+# The archive budget is 8 MiB per target (specs/kit-and-release.md): archives are about 0.42 of the binary, which has a 20 MiB hard / 16 MiB soft budget
+# (the 5 MiB figure dated from the 12 MiB binary budget; windows/amd64 measured 5.2 MiB with a 12.5 MiB binary)
 for a in "$OUT"/akam-*.tar.gz "$OUT"/akam-*.zip; do
     [ -f "$a" ] || continue
-    [ "$(wc -c <"$a")" -le $((5 * 1024 * 1024)) ] || die "$(basename "$a") is larger than 5 MiB"
+    [ "$(wc -c <"$a")" -le $((8 * 1024 * 1024)) ] || die "$(basename "$a") is larger than 8 MiB"
 done
 
 # --- signing hooks (not implemented: unsigned binaries, documented in the install guide) -----
