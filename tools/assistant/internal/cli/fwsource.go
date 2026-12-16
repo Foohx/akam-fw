@@ -639,7 +639,7 @@ func (a *App) prepareFirmware(src fwSource, cur string, ask bool) (string, error
 		case fwRelease:
 			a.UI.Say(fmt.Sprintf("  WOULD download the kit of Akam %s (HTTPS only), verify it against SHA256SUMS, and build the image from it and your backup.", src.Version))
 		case fwKit:
-			a.UI.Say("  WOULD verify the kit " + ui.Sanitize(src.Path) + " (SHA256SUMS, layout) and build the image from it and your backup.")
+			a.UI.Say("  WOULD verify the kit " + ui.Sanitize(src.Path) + " (SHA256SUMS, layout: not done in a dry run) and build the image from it and your backup.")
 		case fwImage:
 			a.UI.Say("  WOULD use the image " + ui.Sanitize(src.Path) + " (exactly 5242880 bytes, structure checked, md5 shown in the red box).")
 			return src.Path, nil

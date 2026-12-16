@@ -63,6 +63,9 @@ func (a *App) akamKind(ip string) string {
 // flowUpdate is "Update this camera": kit, image, backup gate, pre-checks, the red box, the write, and
 // the instruction to power-cycle by hand. Nothing here ever power-cycles the camera.
 func (a *App) flowUpdate() error {
+	if err := a.refuseToolsBuilder(); err != nil {
+		return err
+	}
 	ip, err := a.camNeedIP()
 	if err != nil {
 		return err
@@ -77,7 +80,7 @@ func (a *App) flowUpdate() error {
 			{"Write the image: the red box with the md5, one yes/no (default No)  <- the only step that changes the camera", "todo"},
 			{"Verify, then YOU power-cycle the camera", "todo"},
 		})
-		return a.cmdUpdate()
+		return a.updateBody() // the plan of the command once: the flow has already printed its banner and its list
 	}
 	switch a.akamKind(ip) {
 	case "akam":

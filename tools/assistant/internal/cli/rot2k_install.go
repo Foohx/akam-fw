@@ -298,28 +298,74 @@ func keyFileNote(goos string) string {
 
 // detect2K asks the signed API for the model and version. A missing key or a closed API is not an error: the
 // update still runs, its flash gates prove the image on the camera byte for byte.
-func (a *App) detect2K(ip string) appfs.Camera {
+// reason is empty when the camera answered, else why it was not asked ("no API key", ...).
+func (a *App) detect2K(ip string) (appfs.Camera, string) {
 	k, ok, err := a.apiKey2K()
 	if err != nil {
 		a.UI.Warn("the API key cannot be used: " + ui.Sanitize(err.Error()))
-		return appfs.Camera{}
+		return appfs.Camera{}, "the API key cannot be used"
 	}
 	if !ok {
 		a.UI.Say("  No API key for this camera: its model and version are not read (the write is still checked byte for byte against the recorded image).")
-		return appfs.Camera{}
+		return appfs.Camera{}, "no API key"
 	}
 	cam, err := a.camAPI(ip, k).Info(a.Ctx)
 	if err != nil {
 		switch {
 		case errors.Is(err, akamapi.ErrAuth):
 			a.UI.Warn("the camera refused the API key (revoked or wrong camera): model and version not read.")
+			return appfs.Camera{}, "the camera refused the API key"
 		default:
 			a.UI.Say("  The camera did not answer the control API (" + ui.Sanitize(err.Error()) + "): model and version not read.")
+			return appfs.Camera{}, "the control API did not answer"
 		}
-		return appfs.Camera{}
 	}
 	a.UI.Say(fmt.Sprintf("  The camera says: model %s, Akam %s.", ui.Sanitize(cam.Model), ui.Sanitize(cam.App)))
-	return appfs.Camera{Model: cam.Model, Version: cam.App}
+	return appfs.Camera{Model: cam.Model, Version: cam.App}, ""
+}
+
+// askWithoutAPI lists what is not checked when the camera cannot be asked its model and version, and asks whether
+// to go on (default No; --yes goes on, it is explicit).
+func (a *App) askWithoutAPI(reason string) error {
+	a.UI.Warn("Without the camera's API (" + reason + ") these checks are skipped:")
+	for _, l := range []string{
+		"the model the camera reports is not compared with this update (the kit and your backup are still checked for the model);",
+		"the version running now is not read from the camera: the downgrade check uses only the version recorded at the last update here (none recorded: no downgrade check);",
+		"the version after the reboot is not read from the camera. The image itself is still compared byte for byte, before and after the reboot.",
+	} {
+		a.UI.Say("  - " + l)
+	}
+	if a.Opt.Yes {
+		return nil
+	}
+	ok, err := a.UI.AskYN("Continue without them?")
+	if err != nil || !ok {
+		return a.UI.Fail("not continued.", "nothing was changed. Give the camera's API key (--api-key-file FILE) to run these checks.")
+	}
+	return nil
+}
+
+// dryKit2K says what the kit check of a dry run is: a kit file is really verified (SHA256SUMS, manifest, layout,
+// model; read only, nothing is extracted into the state), anything else is worded as not done.
+func (a *App) dryKit2K() error {
+	path := a.Opt.Kit
+	if path == "" {
+		a.UI.Say("  WOULD download the newest kit (or --version) over HTTPS and verify it (not done in a dry run).")
+		return nil
+	}
+	st, err := os.Stat(path)
+	if err != nil || st.IsDir() {
+		a.UI.Say("  WOULD read the kit " + ui.Sanitize(path) + " and verify it (not done in a dry run: it is not a kit file we can open here).")
+		return nil
+	}
+	res, err := kit.VerifyTarball(path, kit.Options{Expect: a.Opt.ExpectSHA256, Layout: appfs.KitLayout(), ExpectModel: a.modelID2K()})
+	if err != nil {
+		fmt.Fprintln(a.Streams.Err, err.Error())
+		return a.UI.Fail("the kit failed verification (see the message above).", "do not use it. Download it again or get it from the official release page.")
+	}
+	defer res.Close()
+	a.UI.Good("  Kit verified, read only (SHA256SUMS, manifest, layout, model): version " + ui.Sanitize(res.Manifest["akam_version"]) + ".")
+	return nil
 }
 
 func (a *App) camAPI(ip string, k akamapi.Key) *akamapi.Client {
@@ -364,15 +410,16 @@ func (a *App) cmdUpdate2K() error {
 	a.UI.Banner(title)
 	if a.UI.Dry() {
 		for _, l := range []string{
-			"1. read the model and the Akam version from the camera over the signed API (read only)",
-			"2. verify the kit (checksums, model) and build the image from your backup, or take the previous image",
-			"3. show what changes: versions, image hashes, the files that differ",
-			"4. rehearsal on the camera: stops the app, moves the helpers to RAM, restores everything, writes no flash (asks first)",
-			"5. the explicit confirmation of the write: recovery means at hand, then the image hash and the partition typed by you",
-			"6. the write, read back and compared before any reboot; the camera is never rebooted by this program",
-			"7. you power-cycle; the program waits, compares mtd3 and the version, then records the previous image for a rollback",
+			"1. check: open one SSH connection (host key and key passphrase first), read the model and the Akam version over the signed API (read only), verify the kit and build the image from your backup, or take the previous image, show what changes",
+			"2. rehearsal on the camera: stops the app, moves the helpers to RAM, restores everything within 120 s, writes no flash (asks first)",
+			"3. the explicit confirmation of the write: recovery means at hand (asked once), then the image hash and the partition typed by you; the write is read back and compared before any reboot, and the camera is never rebooted by this program",
+			"4. you power-cycle the camera",
+			"5. the program waits, compares mtd3 and the version, then records the previous image for a rollback",
 		} {
 			a.UI.Say("  WOULD " + l)
+		}
+		if !a.Opt.Rollback {
+			return a.dryKit2K()
 		}
 		return nil
 	}
@@ -383,6 +430,20 @@ func (a *App) cmdUpdate2K() error {
 	if err != nil {
 		return err
 	}
+	a.UI.Bold(fmt.Sprintf("Step 1 of %d: checking the camera, the kit and the image (nothing is changed on the camera).", appfs.TotalSteps))
+	// the host key question and the key passphrase come first, before anything is done on the camera: one
+	// connection, then every later one (the rehearsal's hot port included, same pin) goes through without a question
+	conn, err := a.flashDial(ip)(0)
+	if err != nil {
+		return a.UI.Fail("cannot connect to the camera: "+ui.Sanitize(err.Error())+".", "nothing was changed.")
+	}
+	pctx, cancel := context.WithTimeout(a.Ctx, 30*time.Second) // a stalled camera must not hang the assistant
+	_, rerr := conn.Run(pctx, "true", nil)
+	cancel()
+	conn.Close()
+	if rerr != nil {
+		return a.UI.Fail("the camera did not run a first command: "+ui.Sanitize(rerr.Error())+".", "nothing was changed.")
+	}
 	bdir, err := a.backupDir2K()
 	if err != nil {
 		return err
@@ -390,7 +451,14 @@ func (a *App) cmdUpdate2K() error {
 	in := appfs.UpdateInput{ModelID: a.modelID2K(), BackupDir: bdir, Store: a.imageStore(), Hot: !a.Opt.Card, Force: a.Opt.Force,
 		Rollback: a.Opt.Rollback, Target: "root@" + ip, Say: func(s string) { a.UI.Say("  " + s) }}
 	in.WorkDir = filepath.Join(a.St.Dir, "appfs-flash-"+time.Now().UTC().Format("20060102T150405Z"))
-	in.Camera = a.detect2K(ip)
+	var noAPI string
+	in.Camera, noAPI = a.detect2K(ip)
+	if noAPI != "" {
+		if err := a.askWithoutAPI(noAPI); err != nil {
+			return err
+		}
+		in.NoAPIReason = noAPI
+	}
 	if a.Opt.CurrentImage != "" {
 		if in.CurrentOverride, err = os.ReadFile(a.Opt.CurrentImage); err != nil {
 			return a.UI.Fail("cannot read --current-image: "+err.Error(), "")
@@ -425,6 +493,14 @@ func (a *App) cmdUpdate2K() error {
 	a.UI.Blank()
 	_ = a.St.Set("rot2k_backup", bdir)
 	res, err := appfs.RunUpdate(p, a.runDeps2K(ip))
+	switch {
+	case errors.Is(err, appfs.ErrNoRecovery):
+		a.UI.Say("  " + err.Error())
+		return ui.ErrFailed
+	case errors.Is(err, appfs.ErrNotConfirmed):
+		a.UI.Say("  Not confirmed: nothing was written.")
+		return ui.ErrFailed
+	}
 	if err != nil {
 		return a.UI.Fail(ui.Sanitize(strings.TrimPrefix(err.Error(), "flash_appfs: ERROR: "))+".",
 			"see the lines above. Never retry a failed write by hand without reading the recovery instructions in them; the Akam SD card inserted at power-up overrides the flashed image.")
@@ -459,18 +535,19 @@ func (a *App) runDeps2K(ip string) appfs.RunDeps {
 		Asks: appfs.Asks{
 			AckRecovery: func() (bool, error) {
 				if yes && a.Opt.RecoveryAtHand {
-					a.UI.Say("  --recovery-at-hand: you stated that a UART or a CH341A programmer and a verified backup are at hand.")
+					a.UI.Say("  --recovery-at-hand: you accepted the risk of the write (a power cut during it can need a UART or a CH341A programmer).")
 					return true, nil
 				}
-				return a.UI.Danger("Card-less appfs flash: RECOVERY MEANS", "Do you have a UART or a CH341A programmer at hand and a verified backup?",
-					"Camera: root@"+ip, "The Akam SD card brings back an appfs that MOUNTS. A power cut or crash during the 1-2 minute write leaves mtd3 half written:",
-					"then only a UART (U-Boot sf write) or a CH341A programmer brings it back.", "Without a recovery means, do not continue.")
+				return a.UI.Danger("Card-less appfs flash: NO SAFETY NET DURING THE WRITE", "Write over SSH anyway, accepting this risk?",
+					"Camera: root@"+ip, "The write takes 1-2 minutes. Keep the camera and the network powered and do not touch them.",
+					"The Akam SD card brings back an appfs that MOUNTS. A power cut or crash DURING the write leaves mtd3 half written:",
+					"then only a UART (U-Boot sf write) or a CH341A programmer brings it back.")
 			},
 			ConfirmRehearsal: func() (bool, error) {
 				if yes {
 					return true, nil
 				}
-				return a.UI.AskYN("Run the rehearsal now (it stops the app for a minute and restores it; no flash is written)?")
+				return a.UI.AskYN("Run the rehearsal now (it stops the app for about a minute, the camera restores it by itself within 120 s; no flash is written)?")
 			},
 			ConfirmWrite: func(sha string) (bool, error) {
 				if yes {

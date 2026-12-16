@@ -68,7 +68,7 @@ func TestRecoveryAndRehearsalQuestionsDefaultToNo(t *testing.T) {
 			if err != nil || ok != c.ok {
 				t.Fatalf("ok=%v err=%v", ok, err)
 			}
-			if !strings.Contains(out.String(), "RECOVERY MEANS") {
+			if !strings.Contains(out.String(), "NO SAFETY NET DURING THE WRITE") {
 				t.Errorf("the red box was not shown:\n%s", out)
 			}
 		})
@@ -90,7 +90,7 @@ func TestYesFlagCombinations(t *testing.T) {
 		if err != nil || ok {
 			t.Fatalf("ok=%v err=%v", ok, err)
 		}
-		if !strings.Contains(out.String(), "RECOVERY MEANS") {
+		if !strings.Contains(out.String(), "NO SAFETY NET DURING THE WRITE") {
 			t.Fatal("the red box was skipped by --yes")
 		}
 	})
@@ -123,7 +123,7 @@ func TestYesFlagCombinations(t *testing.T) {
 	t.Run("--recovery-at-hand without --yes does not skip the red box", func(t *testing.T) {
 		a, out, _ := asksApp("n\n", false, true, true)
 		ok, err := a.runDeps2K("192.0.2.10").Asks.AckRecovery()
-		if err != nil || ok || !strings.Contains(out.String(), "RECOVERY MEANS") {
+		if err != nil || ok || !strings.Contains(out.String(), "NO SAFETY NET DURING THE WRITE") {
 			t.Fatalf("ok=%v err=%v\n%s", ok, err, out)
 		}
 	})

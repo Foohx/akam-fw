@@ -223,7 +223,7 @@ func TestRunUpdateHotHappyPath(t *testing.T) {
 	if !res.Rehearsed || !res.Written || !res.Verified || res.VersionSeen != "0.3.0-abc" || res.Note != "" {
 		t.Fatalf("%+v", res)
 	}
-	if want := []string{"recovery", "rehearsal", "recovery", "write:" + p.SHA}; strings.Join(u.asked, ",") != strings.Join(want, ",") {
+	if want := []string{"rehearsal", "recovery", "write:" + p.SHA}; strings.Join(u.asked, ",") != strings.Join(want, ",") {
 		t.Fatalf("questions %v, want %v", u.asked, want)
 	}
 	// the rehearsal ran before the write, and never wrote
@@ -268,14 +268,11 @@ func (u *uworld) outText() string { return strings.Join(u.out, "\n") }
 func TestNothingIsSentWithoutAnswers(t *testing.T) {
 	cases := map[string]func(*RunDeps){
 		"no questions at all": func(d *RunDeps) { d.Asks = Asks{} },
-		"recovery refused": func(d *RunDeps) {
-			d.Asks.AckRecovery = func() (bool, error) { return false, nil }
-		},
 		"rehearsal refused": func(d *RunDeps) {
 			d.Asks.ConfirmRehearsal = func() (bool, error) { return false, nil }
 		},
-		"no terminal": func(d *RunDeps) {
-			d.Asks.AckRecovery = func() (bool, error) { return false, errors.New("no terminal") }
+		"no terminal at the rehearsal question": func(d *RunDeps) {
+			d.Asks.ConfirmRehearsal = func() (bool, error) { return false, errors.New("no terminal") }
 		},
 	}
 	for name, mod := range cases {
@@ -295,6 +292,48 @@ func TestNothingIsSentWithoutAnswers(t *testing.T) {
 			}
 		})
 	}
+	// the recovery question belongs to the write: nothing is asked about it before the rehearsal, and a No (or no
+	// terminal) there ends with nothing written, after the reversible rehearsal only
+	for name, ack := range map[string]func() (bool, error){
+		"recovery refused":   func() (bool, error) { return false, nil },
+		"no terminal at ack": func() (bool, error) { return false, errors.New("no terminal") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			u := newUWorld(t)
+			p := u.prepare(t)
+			d := u.deps()
+			d.Asks.AckRecovery = func() (bool, error) { u.asked = append(u.asked, "recovery"); return ack() }
+			res, err := RunUpdate(p, d)
+			if err == nil || res.Written {
+				t.Fatalf("ran without the recovery answer: %v %+v", err, res)
+			}
+			if name == "recovery refused" && !errors.Is(err, ErrNoRecovery) {
+				t.Fatalf("a No to the recovery question is %v, want ErrNoRecovery", err)
+			}
+			if want := "rehearsal,recovery"; strings.Join(u.asked, ",") != want {
+				t.Fatalf("questions %v, want %s (the recovery question once, after the rehearsal, before the typed go)", u.asked, want)
+			}
+			if u.cam.count(" run rehearsal ") != 1 || u.cam.count(" run hot ") != 0 || !bytes.Equal(u.cam.mtd[3], u.old) {
+				t.Fatalf("the write was started: %v", u.cam.cmds)
+			}
+			if _, _, err := u.store.Load("pending"); err == nil {
+				t.Error("a pending image is left")
+			}
+		})
+	}
+	// a No to the rehearsal means the recovery question is never asked and nothing runs
+	t.Run("no to the rehearsal asks nothing more", func(t *testing.T) {
+		u := newUWorld(t)
+		p := u.prepare(t)
+		d := u.deps()
+		d.Asks.ConfirmRehearsal = func() (bool, error) { u.asked = append(u.asked, "rehearsal"); return false, nil }
+		if _, err := RunUpdate(p, d); !errors.Is(err, ErrNotConfirmed) {
+			t.Fatal(err)
+		}
+		if strings.Join(u.asked, ",") != "rehearsal" || len(u.cam.cmds) != 0 {
+			t.Fatalf("asked %v, commands %v", u.asked, u.cam.cmds)
+		}
+	})
 }
 
 func TestDecliningTheWriteLeavesTheCameraAsItWas(t *testing.T) {
@@ -417,5 +456,70 @@ func TestRunUpdateFromACardBootUsesADryRunFirst(t *testing.T) {
 	}
 	if !strings.Contains(u.outText(), "DRY RUN") {
 		t.Error("no dry run")
+	}
+}
+
+// One numbering for the whole update (1 is the check and build done by the command), a rehearsal that says it is a
+// rehearsal, and no card or recovery-net talk before the write.
+func TestUpdateStepsAndRehearsalWording(t *testing.T) {
+	u := newUWorld(t)
+	p := u.prepare(t)
+	if _, err := RunUpdate(p, u.deps()); err != nil {
+		t.Fatalf("%v\n%s", err, u.outText())
+	}
+	out := u.outText()
+	last := -1
+	for _, s := range []string{"Step 2 of 5: rehearsal", "Step 3 of 5: the write", "Step 4 of 5: power-cycle", "Step 5 of 5: waiting"} {
+		i := strings.Index(out, s)
+		if i < 0 || i < last {
+			t.Fatalf("%q missing or out of order in:\n%s", s, out)
+		}
+		last = i
+	}
+	if strings.Contains(out, " of 4") {
+		t.Error("an old 4 step numbering is left")
+	}
+	reh := out[:strings.Index(out, "Step 3 of 5")]
+	for _, want := range []string{"REHEARSAL (live on the camera, writes no flash). Work dir", "within 120 s", "Ctrl-C twice"} {
+		if !strings.Contains(reh, want) {
+			t.Errorf("the rehearsal lacks %q:\n%s", want, reh)
+		}
+	}
+	for _, bad := range []string{"LIVE run", "SD card INSERTED", "Recovery net", "recovery acknowledgement"} {
+		if strings.Contains(reh, bad) {
+			t.Errorf("the rehearsal says %q:\n%s", bad, reh)
+		}
+	}
+	if !strings.Contains(out[len(reh):], "LIVE run") {
+		t.Error("the real write is not announced as a live run")
+	}
+}
+
+// Without the camera's API the last step says what was not checked, and does not wait for an answer from it.
+func TestUpdateWithoutAPIKeySaysNotChecked(t *testing.T) {
+	u := newUWorld(t)
+	u.in.NoAPIReason, u.in.Camera = "no API key", Camera{}
+	p := u.prepare(t)
+	d := u.deps()
+	d.Detect = func(context.Context) (Camera, error) {
+		t.Error("the API was asked without a key")
+		return Camera{}, errors.New("no API key")
+	}
+	res, err := RunUpdate(p, d)
+	if err != nil || !res.Verified {
+		t.Fatalf("%v %+v", err, res)
+	}
+	if !strings.Contains(res.Note, "not checked: no API key") || strings.Contains(u.outText(), "did not answer") {
+		t.Errorf("note %q\n%s", res.Note, u.outText())
+	}
+}
+
+// A different image hash with no changed file says why instead of "0".
+func TestSummaryWithNoContentChange(t *testing.T) {
+	h := strings.Repeat("a", 64)
+	p := &Prepared{CurrentSHA: h, SHA: strings.Repeat("b", 64), Image: []byte{1}}
+	got := strings.Join(p.Summary(), "\n")
+	if !strings.Contains(got, "no file content changes (only the image packing differs)") || strings.Contains(got, "Files that change: 0") {
+		t.Error(got)
 	}
 }

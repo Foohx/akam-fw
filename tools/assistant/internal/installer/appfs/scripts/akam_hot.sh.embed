@@ -56,7 +56,7 @@ wait_confirm() { # wait_confirm <name> <message>: 0 when the PC touches $D/confi
 }
 
 lnk() { ls -l "$1" 2>/dev/null | sed -n 's/^.* -> //p'; }
-cmdl() { tr '\0' ' ' <"$P/$1/cmdline" 2>/dev/null | sed 's/ *$//'; }
+cmdl() { tr '\0' ' ' 2>/dev/null <"$P/$1/cmdline" | sed 's/ *$//'; }
 pids() { for d in "$P"/[0-9]*; do [ -d "$d" ] && echo "${d##*/}"; done; }
 
 # refs <pid>: why this process depends on the appfs squashfs (empty = it does not). Own cmdline is NOT looked at.
@@ -121,7 +121,17 @@ stop_pids() { # stop_pids <wait s> <pid...>: SIGTERM, wait, SIGKILL the rest
     gone 5 "$@"
 }
 
-cap_file() { ls "$D"/cap."$1".*.argv 2>/dev/null | head -n 1; }
+# cap_file <role>: the capture of a role, deterministic: the lowest pid (captures are cap.<role>.<pid>.argv)
+cap_file() { ls "$D"/cap."$1".*.argv 2>/dev/null | sort -t. -k3,3n | head -n 1; }
+
+# dbchild <pid> <argvfile>: success when the dropbear is a per-connection session child, not the listener: the listener
+# re-executes itself as "dropbear ... -2 <fd>" for every connection (its parent is the listener)
+dbchild() {
+    grep -q -x -e '-2' "$2" && return 0
+    pp=$(sed 's/^.*) [A-Za-z] //; s/ .*$//' "$P/$1/stat" 2>/dev/null)
+    case $pp in '' | *[!0-9]*) return 1 ;; esac
+    [ "$(role "$pp")" = dropbear ]
+}
 
 # spawn <argvfile> <argv0> <fg|bg>: run a captured command line with argv[0] replaced
 spawn() {
@@ -220,12 +230,15 @@ cmd_capture() {
         ro=$(role "$p")
         case $ro in supervisor | ntp | keeper | feeder | wpa | dropbear) ;; *) continue ;; esac
         f=$D/cap.$ro.$p
-        tr '\0' '\n' <"$P/$p/cmdline" >"$f.argv" 2>/dev/null
+        tr '\0' '\n' 2>/dev/null <"$P/$p/cmdline" >"$f.argv"
+        # a process that exited during the scan has no command line left: nothing to capture
+        [ -s "$f.argv" ] || { rm -f "$f.argv"; continue; }
+        if [ "$ro" = dropbear ] && dbchild "$p" "$f.argv"; then rm -f "$f.argv"; echo "pid $p (dropbear): a session child, not the listener: skipped"; continue; fi
         if grep -q "$UNSAFE" "$f.argv"; then echo "pid $p ($ro): an argument has characters that cannot be replayed safely: refused"; exit 3; fi
         lnk "$P/$p/exe" >"$f.exe"
         : >"$f.env"
         case $ro in supervisor | ntp | keeper)
-            tr '\0' '\n' <"$P/$p/environ" 2>/dev/null | grep '^AKAM_' >"$f.env"
+            tr '\0' '\n' 2>/dev/null <"$P/$p/environ" | grep '^AKAM_' >"$f.env"
             if grep -q -v '^AKAM_[A-Za-z0-9_]*=[A-Za-z0-9_./:=@%+,-]*$' "$f.env"; then echo "pid $p ($ro): an AKAM_ variable cannot be replayed safely: refused"; exit 3; fi ;;
         esac
         echo "captured $ro pid $p"

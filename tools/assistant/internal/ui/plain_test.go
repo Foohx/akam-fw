@@ -147,3 +147,14 @@ func TestProgressPrintsEveryTenPercent(t *testing.T) {
 		t.Errorf("%d lines: %s", got, out.String())
 	}
 }
+
+// The choice made at a yes/no is printed, so a log or a pasted screen shows what was answered.
+func TestYesNoAnswerIsPrinted(t *testing.T) {
+	for in, want := range map[string]string{"y\n": "Answer: Yes", "n\n": "Answer: No", "\n": "Answer: No"} {
+		p, out, _ := newPlain(in, true, false)
+		_, _ = p.AskYN("Do it?")
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("input %q: output %q lacks %q", in, out.String(), want)
+		}
+	}
+}

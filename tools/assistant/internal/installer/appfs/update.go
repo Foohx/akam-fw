@@ -191,13 +191,22 @@ func fileHashes(img []byte) (map[string]string, error) {
 	return m, err
 }
 
+// TotalSteps is the number of steps the update shows: 1 checks and build, 2 rehearsal, 3 write, 4 power cycle, 5 verify.
+const TotalSteps = 5
+
+// ErrNoRecovery: the operator did not accept the risk of the write (no safety net during it), so nothing is written.
+var ErrNoRecovery = errors.New("Not written: the risk of the write was not accepted. Nothing was changed on the camera.")
+
 // UpdateInput of PrepareUpdate.
 type UpdateInput struct {
-	ModelID   string // the registry id of the model being updated
-	Camera    Camera // what the API said; Camera.Model == "" means it could not be asked
-	Kit       *Kit   // the verified kit of the release to install (nil only for Rollback)
-	BackupDir string // the verified full backup (mtd3.bin is the base of the image)
-	Store     ImageStore
+	ModelID string // the registry id of the model being updated
+	Camera  Camera // what the API said; Camera.Model == "" means it could not be asked
+	// NoAPIReason says why the camera could not be asked ("no API key", "the API did not answer"); empty when it was.
+	// The checks that need the API are then skipped and the last step says "not checked: <reason>".
+	NoAPIReason string
+	Kit         *Kit   // the verified kit of the release to install (nil only for Rollback)
+	BackupDir   string // the verified full backup (mtd3.bin is the base of the image)
+	Store       ImageStore
 	// CurrentOverride is the image on the camera, given by the operator (a camera flashed by the scripts): it becomes
 	// the stored current image. Flash proves it by a byte for byte comparison with a fresh dump before any write.
 	CurrentOverride []byte
@@ -329,7 +338,11 @@ func (p *Prepared) Summary() []string {
 	}
 	l = append(l, p.Warnings...)
 	n := len(p.Changes)
-	l = append(l, fmt.Sprintf("Files that change: %d", n))
+	if n == 0 {
+		l = append(l, "Files that change: no file content changes (only the image packing differs)")
+	} else {
+		l = append(l, fmt.Sprintf("Files that change: %d", n))
+	}
 	for i, c := range p.Changes {
 		if i == 12 {
 			l = append(l, fmt.Sprintf("  ... and %d more", n-12))
@@ -347,7 +360,7 @@ func (p *Prepared) Summary() []string {
 
 // Asks are the questions of a live run, answered by a person (default No, refused without a terminal).
 type Asks struct {
-	AckRecovery      func() (bool, error)           // UART or CH341A at hand, backup verified
+	AckRecovery      func() (bool, error)           // the risk of the write accepted (a power cut during it needs a UART or CH341A)
 	ConfirmRehearsal func() (bool, error)           // the reversible rehearsal
 	ConfirmWrite     func(sha string) (bool, error) // the typed go naming the image and the partition
 }
@@ -422,10 +435,12 @@ func RunUpdate(p *Prepared, d RunDeps) (*RunResult, error) {
 			p.In.Store.Discard()
 		}
 	}()
-	// 1. the preflight. Hot: the reversible rehearsal, itself a live run, so it has its own (lighter) confirmation.
+	// Step 1 (checks and build) was done before this function. 2. the preflight. Hot: the reversible rehearsal, itself
+	// a live run, so it has its own (lighter) confirmation: only "run the rehearsal now?". The recovery question
+	// belongs to the write (step 3), asked once.
 	if p.Hot {
-		d.say("Step 1 of 4: rehearsal on the camera. It stops the app, moves the helpers to RAM and restores everything. It writes no flash.")
-		c, err := NewConfirmation(p.SHA, d.Asks.AckRecovery, d.Asks.ConfirmRehearsal)
+		d.say("Step 2 of %d: rehearsal on the camera. It stops the app, moves the helpers to RAM and restores everything within 120 s. It writes no flash.", TotalSteps)
+		c, err := NewConfirmation(p.SHA, func() (bool, error) { return true, nil }, d.Asks.ConfirmRehearsal)
 		if err != nil {
 			return res, err
 		}
@@ -440,15 +455,23 @@ func RunUpdate(p *Prepared, d RunDeps) (*RunResult, error) {
 		}
 		res.Rehearsed = true
 	} else {
-		d.say("Step 1 of 4: dry run (local checks and the printed plan; no connection).")
+		d.say("Step 2 of %d: dry run (local checks and the printed plan; no connection).", TotalSteps)
 		pl := base
 		if _, err := d.Flash(pl, Confirmation{}, d.FlashDeps); err != nil {
 			return res, fmt.Errorf("the dry run failed, nothing was written: %w", err)
 		}
 	}
-	// 2. the explicit go for the write
-	d.say("Step 2 of 4: the write. This is the only step that changes the camera flash.")
-	c, err := NewConfirmation(p.SHA, d.Asks.AckRecovery, func() (bool, error) { return d.Asks.ConfirmWrite(p.SHA) })
+	// 3. the explicit go for the write: the recovery question (once), then the typed confirmation
+	d.say("Step 3 of %d: the write. This is the only step that changes the camera flash.", TotalSteps)
+	recovery, err := d.Asks.AckRecovery()
+	if err != nil {
+		return res, err
+	}
+	if !recovery {
+		return res, ErrNoRecovery
+	}
+	// the real answer goes into the confirmation too, so the write stays gated by it even if this order changes
+	c, err := NewConfirmation(p.SHA, func() (bool, error) { return recovery, nil }, func() (bool, error) { return d.Asks.ConfirmWrite(p.SHA) })
 	if err != nil {
 		return res, err
 	}
@@ -472,14 +495,14 @@ func RunUpdate(p *Prepared, d RunDeps) (*RunResult, error) {
 	res.Written = true
 	keep = true
 	// 3. the operator power-cycles; the program never reboots the camera
-	d.say("Step 3 of 4: power-cycle the camera yourself (this program never reboots it).")
+	d.say("Step 4 of %d: power-cycle the camera yourself (this program never reboots it).", TotalSteps)
 	if d.PowerCycle != nil {
 		if err := d.PowerCycle(); err != nil {
 			return res, fmt.Errorf("%w: the image is written and verified; the stored images were not updated yet. Power-cycle the camera, then %s", err, rerun)
 		}
 	}
 	// 4. wait and verify
-	d.say("Step 4 of 4: waiting for the camera and checking it.")
+	d.say("Step 5 of %d: waiting for the camera and checking it.", TotalSteps)
 	if err := d.verify(p, res, sleep); err != nil {
 		return res, err
 	}
@@ -522,7 +545,10 @@ func (d *RunDeps) verify(p *Prepared, res *RunResult, sleep func(time.Duration))
 		return fmt.Errorf("the camera is back but mtd3 holds sha256 %s, expected %s: NOT updated. Nothing was recorded. To check again, %s", got[:16], p.SHA[:16], rerun)
 	}
 	d.say("mtd3 after the reboot is the new image (sha256 %s).", p.SHA[:16])
-	if d.Detect != nil {
+	if p.In.NoAPIReason != "" {
+		res.Note = "not checked: " + p.In.NoAPIReason + " (the version after the reboot was not read; the image itself is verified)"
+		d.say("Note: %s.", res.Note)
+	} else if d.Detect != nil {
 		var cam Camera
 		var derr error
 		for i := 0; i < 12; i++ { // the application starts a little after sshd

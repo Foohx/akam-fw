@@ -159,8 +159,10 @@ func (p *Plain) AskYN(prompt string) (bool, error) {
 	}
 	switch s {
 	case "y", "Y", "yes", "YES", "Yes":
+		p.Say("  Answer: Yes")
 		return true, nil
 	}
+	p.Say("  Answer: No")
 	return false, nil
 }
 

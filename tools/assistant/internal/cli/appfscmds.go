@@ -122,10 +122,11 @@ func (a *App) cmdAppfsBuild() error {
 	a.UI.Banner("Build the card-less appfs image")
 	if a.UI.Dry() {
 		if o.Kit == "" {
-			a.UI.Say("  WOULD download the 2K kit of the newest release (or --version) over HTTPS, verify it against SHA256SUMS, then read it,")
-		} else {
-			a.UI.Say("  WOULD read the kit " + o.Kit + " (SHA256SUMS of a .tar.xz, kind, time64 gate), your mtd3.bin from " + o.BackupDir + ",")
+			a.UI.Say("  WOULD download the 2K kit of the newest release (or --version) over HTTPS, verify it against SHA256SUMS, then read it (not done in a dry run),")
+		} else if err := a.dryKit2K(); err != nil {
+			return err
 		}
+		a.UI.Say("  WOULD read your mtd3.bin from " + o.BackupDir + ",")
 		a.UI.Say("  patch the one init.sh branch, add the Akam payload under /appfs/akam, replace bin/yy_cam by a launcher,")
 		a.UI.Say("  write the squashfs, check it against the stock superblock and re-read it, then write " + out + "/" + appfs.ImageName)
 		return nil
@@ -208,8 +209,8 @@ func (a *App) cmdAppfsFlash() error {
 		want := fmt.Sprintf("%s mtd3", sha[:12])
 		conf, err = appfs.NewConfirmation(sha,
 			func() (bool, error) {
-				return a.UI.Danger("Card-less appfs flash: RECOVERY MEANS", "Do you have a UART or a CH341A programmer at hand and a verified backup?",
-					"Camera: "+plan.Target, "Backup: "+o.BackupDir, "Without a recovery means, do not continue.")
+				return a.UI.Danger("Card-less appfs flash: NO SAFETY NET DURING THE WRITE", "Write over SSH anyway, accepting this risk?",
+					"Camera: "+plan.Target, "Backup: "+o.BackupDir, "Keep the camera and the network powered during the 1-2 minute write.")
 			},
 			func() (bool, error) {
 				ans, e := a.UI.Prompt(fmt.Sprintf("Type exactly '%s' (first 12 digits of the image sha256, then the partition) to write it", want), "")

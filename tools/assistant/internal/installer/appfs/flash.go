@@ -285,7 +285,11 @@ func Flash(p Plan, c Confirmation, d Deps) (*FlashResult, error) {
 		if err := os.MkdirAll(p.WorkDir, 0o700); err != nil {
 			return nil, r.fail("cannot create the work dir: %v", err)
 		}
-		r.say("LIVE run. Work dir %s", p.WorkDir)
+		if p.HotPreflight {
+			r.say("REHEARSAL (live on the camera, writes no flash). Work dir %s", p.WorkDir)
+		} else {
+			r.say("LIVE run. Work dir %s", p.WorkDir)
+		}
 		r.lastChance()
 	} else {
 		r.say("DRY RUN: nothing below is executed on the camera.")
@@ -322,10 +326,16 @@ func Flash(p Plan, c Confirmation, d Deps) (*FlashResult, error) {
 
 func (r *runner) lastChance() {
 	p := r.p
+	const stopHow = "To stop: Ctrl-C twice in the full-screen assistant, Ctrl-C in the plain one."
+	if p.HotPreflight {
+		r.say("Starting in 15 s. %s This stops the app, the supervisor and the stub for about a minute and moves the feeder, Wi-Fi and SSH to /tmp; no flash is written. The camera restores everything by itself within 120 s (or by hand: sh %s restore; or power-cycle).", stopHow, hotSh)
+		r.sleep(15 * time.Second)
+		return
+	}
 	if p.Hot {
-		r.say("Last chance, stop within 15 s. Needs: camera on stable power, CARD-LESS boot. This stops the app, the supervisor, the stub and moves the feeder, Wi-Fi and SSH to /tmp. The whole sequence then runs as ONE detached job on the camera: a loss of this program is safe, the camera restores by itself within 120 s when a confirmation does not arrive (or by hand: sh %s restore; or power-cycle: nothing was written).", hotSh)
+		r.say("Last chance, stop within 15 s (%s). Needs: camera on stable power, CARD-LESS boot. This stops the app, the supervisor, the stub and moves the feeder, Wi-Fi and SSH to /tmp. The whole sequence then runs as ONE detached job on the camera: a loss of this program is safe, the camera restores by itself within 120 s when a confirmation does not arrive (or by hand: sh %s restore; or power-cycle: nothing was written).", stopHow, hotSh)
 	} else {
-		r.say("Last chance, stop within 15 s. Needs: camera on stable power, Akam SD card INSERTED (do not remove it until this run finishes).")
+		r.say("Last chance, stop within 15 s (%s). Needs: camera on stable power, Akam SD card INSERTED (do not remove it until this run finishes).", stopHow)
 	}
 	r.say("Recovery net: the SD card only recovers an appfs that MOUNTS. A power cut or crash during the 1-2 min write leaves mtd3 half written: then only UART (sf write) or a CH341A can recover it. The recovery acknowledgement means you accept that.")
 	r.sleep(15 * time.Second)

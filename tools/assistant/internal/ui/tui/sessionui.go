@@ -249,11 +249,23 @@ func (s *sessionUI) ask(m tea.Model) (answer, error) {
 }
 
 func (s *sessionUI) AskYN(prompt string) (bool, error) {
-	a, err := s.ask(&YesNo{Prompt: textsafe.Clean(prompt), Frame: true, Title: "Question"})
+	prompt = textsafe.Clean(prompt)
+	s.log("ASK  %s", prompt)
+	a, err := s.ask(&YesNo{Prompt: prompt, Frame: true, Title: "Question"})
 	if err != nil {
 		return false, err
 	}
+	s.logAnswer(a.yes)
 	return a.yes, nil
+}
+
+// logAnswer records the choice made at a yes/no question in the transcript.
+func (s *sessionUI) logAnswer(yes bool) {
+	if yes {
+		s.log("SAY   Answer: Yes")
+	} else {
+		s.log("SAY   Answer: No")
+	}
 }
 
 // Danger is the red box: No is highlighted, only y (or Yes then Enter) answers yes, nothing times out.
@@ -273,10 +285,13 @@ func (s *sessionUI) Danger(title, question string, lines ...string) (bool, error
 		s.log("SAY   %s", l) // the command and the facts are in the log before the answer
 		box[i] = l
 	}
-	a, err := s.ask(&YesNo{Prompt: textsafe.Clean(question), Title: title, Box: box, Danger: true})
+	question = textsafe.Clean(question)
+	s.log("ASK  %s", question)
+	a, err := s.ask(&YesNo{Prompt: question, Title: title, Box: box, Danger: true})
 	if err != nil {
 		return false, err
 	}
+	s.logAnswer(a.yes)
 	return a.yes, nil
 }
 
