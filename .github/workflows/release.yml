@@ -70,7 +70,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      contents: read
+      contents: write # read only, but a DRAFT release is visible only to a token with write access
     outputs:
       firmware_tag: ${{ steps.check.outputs.firmware_tag }}
       assistant_tag: ${{ steps.check.outputs.assistant_tag }}
