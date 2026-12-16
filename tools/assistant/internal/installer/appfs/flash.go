@@ -177,15 +177,6 @@ func (r *runner) camqIn(cmd string, stdin []byte) (camssh.Result, error) {
 	}
 }
 
-// cam runs a command live, or prints it in a dry run.
-func (r *runner) cam(cmd string) (camssh.Result, error) {
-	if !r.live {
-		r.say("[dry-run] ssh %s: %s", r.p.Target, cmd)
-		return camssh.Result{}, nil
-	}
-	return r.camq(cmd)
-}
-
 func trim(b []byte) string { return strings.TrimSpace(string(b)) }
 
 // must runs cmd live and turns a transport error or a non-zero status into the given refusal.

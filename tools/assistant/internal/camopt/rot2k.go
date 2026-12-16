@@ -66,7 +66,7 @@ var cat2K2 = []crow{
 
 var cat2K3 = []crow{
 	{k: "detect.publish_hz", g: "Tracking", l: "Person boxes published per second", kind: Int, hi: 10, h: "0 = off; never more than 5 a second"},
-	{k: "track.enabled", g: "Tracking", l: "Person tracking", kind: Bool},
+	{k: "track.enabled", g: "Tracking", l: "Person tracking", kind: Bool, h: "off by default; needs the person detection (detect.enabled), otherwise the camera refuses it"},
 	{k: "track.tilt", g: "Tracking", l: "Tilt while tracking", kind: Bool, h: "0 = pan only"},
 	{k: "track.return", g: "Tracking", l: "When the person is gone", kind: Enum, h: "stay where it was, or go home", v: []string{"stay", "home"}},
 	{k: "track.return_delay_s", g: "Tracking", l: "Seconds before going home", kind: Int, hi: 86400},
@@ -87,7 +87,7 @@ var cat2K3 = []crow{
 	{k: "track.close_scan_down", g: "Tracking", l: "Close scan, steps down", kind: Int, hi: 600},
 	{k: "track.lag_ms", g: "Tracking", l: "Video lag (ms)", kind: Int, lo: -150, hi: 300, h: "calibrate with tools/track_lagfit"},
 	{k: "track.search", g: "Tracking", l: "Search when the person is lost", kind: Enum, v: []string{"legacy", "motion"}, h: "motion (default) = at most two short looks toward where the person went or where something moves, no sweeps, no stops, fewer motor moves; someone who stays just out of view is no longer searched for. legacy = the scans and sweeps. Needs track.motion continuous"},
-	{k: "motion.enabled", g: "Tracking", l: "Motion detection", kind: Bool, h: "on by default; a coarse grid on the picture. Gives where the motion is (motion.angle 0..359 from the centre of the picture, 0 = up, 90 = right; motion.dist 0..100), where it goes (motion.heading, motion.dir in 8 directions) always as the picture shows it (flip, mirror, ceiling mount handled), and the direction to the tracker's search"},
+	{k: "motion.enabled", g: "Tracking", l: "Motion detection", kind: Bool, h: "off by default (does not need the person detection); a coarse grid on the picture. Gives where the motion is (motion.angle 0..359 from the centre of the picture, 0 = up, 90 = right; motion.dist 0..100), where it goes (motion.heading, motion.dir in 8 directions) always as the picture shows it (flip, mirror, ceiling mount handled), and the direction to the tracker's search"},
 	{k: "motion.sensitivity", g: "Tracking", l: "Motion sensitivity", kind: Int, lo: 1, hi: 10, h: "5 by default; higher reacts to smaller changes"},
 	{k: "ptz.scene_min", g: "Patrol", l: "Boot scene check threshold", kind: String, lo: 4, hi: 5, h: "0.80 to 0.99, default 0.85: how alike the view must be to the saved home view for the motor to skip its boot calibration; a shifted head is refused whatever the score; applied at the next boot check, overrides ptz_scene_min of akam.conf"},
 	{k: "ptz.patrol.idle_start_s", g: "Patrol", l: "Start the patrol after idle (seconds)", kind: Int, hi: 86400, h: "0 = patrol off"},
@@ -96,6 +96,7 @@ var cat2K3 = []crow{
 	{k: "net.hostname", g: "Network", l: "Host name", kind: String, lo: 1, hi: 32, ap: Queued, d: DangerAsks, h: "1 to 32 letters, digits and '-', not starting or ending with '-', not only digits (RFC 1123 label)"},
 	{k: "net.wifi_country", g: "Network", l: "Wi-Fi country", kind: String, lo: 2, hi: 4, ap: Queued, d: DangerAsks, h: "two capital letters (FR, DE, US...) or none; 5 GHz needs a country"},
 	{k: "net.wifi_band", g: "Network", l: "Wi-Fi band (GHz)", kind: Enum, v: []string{"2.4", "5"}, ap: Queued, d: DangerAsks, h: "5 needs a country; a change that loses the network is reverted by the camera after about a minute"},
+	{k: "detect.enabled", g: "Tracking", l: "Person detection", kind: Bool, ap: NextPowerCycle, h: "off by default (opt-in): the NPU looks for people (boxes, person events, tracking, patrol scenes); the same as the install question, written to akam.conf (detect=), read when the app starts; needs an admin key"},
 	{k: "audio.mic_enable", g: "Audio", l: "Microphone", kind: Bool, ap: NextPowerCycle, h: "off by default (opt-in): on adds an L16 audio track to both streams, read when the app starts; needs an admin key"},
 }
 

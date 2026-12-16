@@ -1,13 +1,10 @@
-// Package kittest builds small signed (or unsigned) kits for the tests. A kit made here has the
-// layout of tools/release/make_kit.sh but tiny stand-in files; the signing key is a throw-away
-// ed25519 key, never the maintainer's.
+// Package kittest builds small kits for the tests, with the SHA256SUMS that lists their tarball. A kit made
+// here has the layout of tools/release/make_kit.sh but tiny stand-in files.
 package kittest
 
 import (
 	"archive/tar"
 	"bytes"
-	"crypto/ed25519"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -22,7 +19,6 @@ import (
 	"time"
 
 	"github.com/ulikunitz/xz"
-	gossh "golang.org/x/crypto/ssh"
 
 	"github.com/Foohx/akam-fw/tools/assistant/internal/kit"
 )
@@ -48,12 +44,10 @@ type Spec struct {
 	TarMutate func(entries *[]Entry)
 	// ManifestExtra is appended to MANIFEST.txt (after the file lines).
 	ManifestExtra string
-	// Unsigned writes no SHA256SUMS.sig.
-	Unsigned bool
+	// NoSums writes no SHA256SUMS.
+	NoSums bool
 	// BadSumsLine makes the outer SHA256SUMS list a wrong digest.
 	BadSumsLine bool
-	// Hash alg of the signature (sha256 default).
-	HashAlg string
 }
 
 // Entry is one tar member.
@@ -67,38 +61,14 @@ type Entry struct {
 
 // Built is the result.
 type Built struct {
-	Tarball, Sums, Sig string
-	Dir                string // the folder holding the three files
-	AllowedSigners     []byte // the allowed_signers text that trusts the test key
-	Signer             gossh.Signer
-	TarSHA             string
-}
-
-// NewSigner makes a throw-away ed25519 signer.
-func NewSigner(t testing.TB) gossh.Signer {
-	t.Helper()
-	_, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := gossh.NewSignerFromKey(priv)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return s
-}
-
-// AllowedLine is the allowed_signers line for signer.
-func AllowedLine(s gossh.Signer) []byte {
-	return []byte("akam-release namespaces=\"akam-release\" " + strings.TrimSpace(string(gossh.MarshalAuthorizedKey(s.PublicKey()))) + " test@example\n")
+	Tarball, Sums string
+	Dir           string // the folder holding the two files
+	TarSHA        string
 }
 
 func shaHex(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
 
-// DefaultFiles is the payload a kit must carry.
-func DefaultFiles() map[string][]byte { return DefaultFilesFor(DefaultModel) }
-
-// DefaultFilesFor is DefaultFiles for a kit of the given model (its supported_hardware.txt carries the model header).
+// DefaultFilesFor is the payload a kit must carry, for a kit of the given model (its supported_hardware.txt carries the model header).
 func DefaultFilesFor(model string) map[string][]byte {
 	hw := []byte("# test list\nmodel=" + model + "\nvalidated|Test camera|soc|kernel|8 partitions|xz|" + strings.Repeat("ab", 32) + "\n")
 	return map[string][]byte{
@@ -155,9 +125,6 @@ func Build(t testing.TB, dir string, sp Spec) Built {
 	}
 	if sp.Format == "" {
 		sp.Format = "2"
-	}
-	if sp.HashAlg == "" {
-		sp.HashAlg = "sha256"
 	}
 	if sp.Target == "" {
 		sp.Target = "arm-linux-musleabi"
@@ -253,7 +220,7 @@ func Build(t testing.TB, dir string, sp Spec) Built {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	b := Built{Dir: dir, Tarball: filepath.Join(dir, kit.KitFile(sp.Model, sp.Version)), Sums: filepath.Join(dir, "SHA256SUMS"), Sig: filepath.Join(dir, "SHA256SUMS.sig")}
+	b := Built{Dir: dir, Tarball: filepath.Join(dir, kit.KitFile(sp.Model, sp.Version)), Sums: filepath.Join(dir, "SHA256SUMS")}
 	if err := os.WriteFile(b.Tarball, xzOut, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -263,13 +230,8 @@ func Build(t testing.TB, dir string, sp Spec) Built {
 		digest = strings.Repeat("0", 64)
 	}
 	sums := []byte(fmt.Sprintf("%s  %s\n", digest, filepath.Base(b.Tarball)))
-	if err := os.WriteFile(b.Sums, sums, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	b.Signer = NewSigner(t)
-	b.AllowedSigners = AllowedLine(b.Signer)
-	if !sp.Unsigned {
-		if err := os.WriteFile(b.Sig, kit.SignForTest(b.Signer, kit.SigNamespace, sp.HashAlg, sums), 0o644); err != nil {
+	if !sp.NoSums {
+		if err := os.WriteFile(b.Sums, sums, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}

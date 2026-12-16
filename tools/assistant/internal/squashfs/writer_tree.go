@@ -6,7 +6,7 @@ import (
 	"path"
 )
 
-// Tree reads the whole image into a Node tree that Write can write again (the image is rewritten, for
+// Tree reads the whole image into a Node tree that Build can write again (the image is rewritten, for
 // example after a patch of some files). All file contents are loaded in memory, within Limits.MaxCallBytes.
 // Ownership, modes, times and device numbers are kept. Nothing the writer cannot represent is silently
 // dropped: an image with a hard link (a file inode reached from two directory entries, or with a link count

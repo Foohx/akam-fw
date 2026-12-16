@@ -60,7 +60,7 @@ type BuildResult struct {
 // changed, the Akam payload added under /appfs/akam and bin/yy_cam replaced by a launcher of the stub. The whole
 // tree is read and written in memory (no unsquashfs, no mksquashfs, no shell: the same on Linux, macOS and
 // Windows). Every proof of the shell script is kept; the two that compared the kit's binaries with the sources of
-// a checkout (source_sha256) are attested by the kit's hashed, signed MANIFEST instead. Nothing here touches a camera.
+// a checkout (source_sha256) are attested by the kit's hashed MANIFEST instead. Nothing here touches a camera.
 func Build(in Inputs) (*BuildResult, error) {
 	say := in.Say
 	if say == nil {

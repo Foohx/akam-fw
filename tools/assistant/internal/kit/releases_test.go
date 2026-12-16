@@ -28,7 +28,7 @@ func rel(tag string, draft, pre bool, assets ...string) string {
 const model = "lsc-indoor-1080p-ak3918"
 
 func full(ver string) []string {
-	return []string{"akam-kit-" + model + "-" + ver + ".tar.xz", "SHA256SUMS", "SHA256SUMS.sig"}
+	return []string{"akam-kit-" + model + "-" + ver + ".tar.xz", "SHA256SUMS"}
 }
 
 func list(items ...string) []byte { return []byte("[" + strings.Join(items, ",") + "]") }
@@ -46,18 +46,18 @@ func TestParseReleasesKeepsOnlyUsableOnesNewestFirst(t *testing.T) {
 		rel("firmware-v0.2.0", false, false, full("0.2.0")...),
 		rel("firmware-v0.10.0", false, false, full("0.10.0")...),
 		rel("firmware-v0.9.1", false, false, full("0.9.1")...),
-		rel("firmware-v1.0.0", true, false, full("1.0.0")...),                                                           // draft
-		rel("firmware-v0.3.0-rc1", false, false, "akam-kit-"+model+"-0.3.0-rc1.tar.xz", "SHA256SUMS", "SHA256SUMS.sig"), // not plain semver
-		rel("firmware-0.4.0", false, false, full("0.4.0")...),                                                           // no v
-		rel("v0.8.0", false, false, full("0.8.0")...),                                                                   // old single-tag release
-		rel("assistant-v0.8.0", false, false, full("0.8.0")...),                                                         // an assistant release
-		rel("firmware-v0.8.1", false, false, "akam-kit-other-model-0.8.1.tar.xz", "SHA256SUMS", "SHA256SUMS.sig"),       // no kit for this model
-		rel("firmware-v01.0.0", false, false, full("01.0.0")...),                                                        // leading zero
-		rel("firmware-v0.5.0", false, false, "akam-kit-"+model+"-0.5.0.tar.xz", "SHA256SUMS"),                           // no signature
-		rel("firmware-v0.6.0", false, false, "akam-kit-"+model+"-0.6.1.tar.xz", "SHA256SUMS", "SHA256SUMS.sig"),         // kit of another version
-		rel("firmware-v0.7.0", false, false),                                                                            // no assets
-		rel("firmware-v0.2.0", false, false, full("0.2.0")...),                                                          // duplicate
-		rel("firmware-v0.1.0", false, true, full("0.1.0")...),                                                           // prerelease
+		rel("firmware-v1.0.0", true, false, full("1.0.0")...),                                         // draft
+		rel("firmware-v0.3.0-rc1", false, false, "akam-kit-"+model+"-0.3.0-rc1.tar.xz", "SHA256SUMS"), // not plain semver
+		rel("firmware-0.4.0", false, false, full("0.4.0")...),                                         // no v
+		rel("v0.8.0", false, false, full("0.8.0")...),                                                 // old single-tag release
+		rel("assistant-v0.8.0", false, false, full("0.8.0")...),                                       // an assistant release
+		rel("firmware-v0.8.1", false, false, "akam-kit-other-model-0.8.1.tar.xz", "SHA256SUMS"),       // no kit for this model
+		rel("firmware-v01.0.0", false, false, full("01.0.0")...),                                      // leading zero
+		rel("firmware-v0.5.0", false, false, "akam-kit-"+model+"-0.5.0.tar.xz"),                       // no SHA256SUMS
+		rel("firmware-v0.6.0", false, false, "akam-kit-"+model+"-0.6.1.tar.xz", "SHA256SUMS"),         // kit of another version
+		rel("firmware-v0.7.0", false, false),                                                          // no assets
+		rel("firmware-v0.2.0", false, false, full("0.2.0")...),                                        // duplicate
+		rel("firmware-v0.1.0", false, true, full("0.1.0")...),                                         // prerelease
 		`{"tag_name":"v9.9.9"}`, // an object that is not a release list entry is simply skipped
 		`"text"`, `42`, `null`,
 	)
@@ -103,7 +103,7 @@ func TestParseReleasesRefusesGarbage(t *testing.T) {
 // A hostile name or date never reaches the user: only the version (strict rule) and a YYYY-MM-DD date do.
 func TestParseReleasesShowsNothingElseOfTheAnswer(t *testing.T) {
 	data := []byte(`[{"tag_name":"firmware-v1.2.3","name":"\u001b[31mevil","published_at":"\u001b[2Jnot a date","assets":[` +
-		`{"name":"akam-kit-lsc-indoor-1080p-ak3918-1.2.3.tar.xz"},{"name":"SHA256SUMS"},{"name":"SHA256SUMS.sig"}]}]`)
+		`{"name":"akam-kit-lsc-indoor-1080p-ak3918-1.2.3.tar.xz"},{"name":"SHA256SUMS"}]}]`)
 	got, err := kit.ParseReleases(data, false, model)
 	if err != nil || len(got) != 1 {
 		t.Fatal(got, err)
@@ -216,7 +216,7 @@ func TestParseReleasesIsPerModel(t *testing.T) {
 	other := "akam-kit-other-model-0.2.0.tar.xz"
 	data := list(
 		rel("firmware-v0.1.0", false, false, full("0.1.0")...),
-		rel("firmware-v0.2.0", false, false, other, "SHA256SUMS", "SHA256SUMS.sig"),
+		rel("firmware-v0.2.0", false, false, other, "SHA256SUMS"),
 	)
 	got, err := kit.ParseReleases(data, false, model)
 	if err != nil || versions(got) != "0.1.0" {

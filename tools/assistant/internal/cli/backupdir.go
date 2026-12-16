@@ -141,20 +141,39 @@ func (a *App) backupValidateNeed(d string, need int64) []string {
 	return out
 }
 
-// inGitTree reports whether d is inside a git work tree (a backup there could be committed).
+// inGitTree reports whether d is inside a git work tree (a backup there could be committed). Like
+// git, it does not climb into a directory listed in GIT_CEILING_DIRECTORIES (absolute paths separated by
+// the list separator of the OS, ":" on Linux and macOS).
 func inGitTree(d string) bool {
 	p, err := filepath.Abs(d)
 	if err != nil {
 		return false
 	}
+	ceilings := gitCeilings()
 	for {
 		if _, err := os.Lstat(filepath.Join(p, ".git")); err == nil {
 			return true
 		}
 		up := filepath.Dir(p)
-		if up == p {
+		if up == p || ceilings[up] {
 			return false
 		}
 		p = up
 	}
+}
+
+// gitCeilings reads GIT_CEILING_DIRECTORIES: the clean absolute entries, and the same with the links
+// resolved (git compares both).
+func gitCeilings() map[string]bool {
+	out := map[string]bool{}
+	for _, c := range filepath.SplitList(os.Getenv("GIT_CEILING_DIRECTORIES")) {
+		if c == "" || !filepath.IsAbs(c) {
+			continue
+		}
+		out[filepath.Clean(c)] = true
+		if r, err := filepath.EvalSymlinks(c); err == nil {
+			out[r] = true
+		}
+	}
+	return out
 }

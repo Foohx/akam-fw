@@ -222,3 +222,29 @@ func TestVideoQpShowAndSet(t *testing.T) {
 	expectRC(t, r, 1)
 	contains(t, r.err, "refused", "minqp must stay below maxqp")
 }
+
+// minqp and maxqp go through the same apply path as the other video options, so the change log has them (only the
+// values the camera accepted, nothing in a rehearsal), and `akam changes` reads them back.
+func TestVideoQpIsInTheChangeLog(t *testing.T) {
+	e := newEnv(t)
+	r := e.run("\n", "--dry-run", "video", "minqp", "22", "maxqp", "40")
+	expectRC(t, r, 0)
+	contains(t, r.out, "WOULD send: SET video.minqp_cfg 22", "WOULD send: SET video.maxqp_cfg 40")
+	if got := e.run("", "changes"); strings.Contains(got.out, "video.minqp_cfg") {
+		t.Errorf("a rehearsal wrote the change log:\n%s", got.out)
+	}
+	expectRC(t, e.run("\n", "video", "minqp", "22", "maxqp", "40"), 0)
+	r = e.run("\n", "video", "minqp", "30") // below the maxqp 40: accepted
+	expectRC(t, r, 0)
+	r = e.run("\n", "video", "minqp", "41") // refused: not below maxqp 40
+	expectRC(t, r, 1)
+	r = e.run("", "changes", "--setting", "qp", "--format", "csv")
+	expectRC(t, r, 0)
+	contains(t, r.out, "video.minqp_cfg,", "video.maxqp_cfg,")
+	for _, want := range []string{",22,", ",40,", ",30,"} {
+		contains(t, r.out, want)
+	}
+	if strings.Contains(r.out, ",41,") {
+		t.Errorf("a refused value was logged:\n%s", r.out)
+	}
+}

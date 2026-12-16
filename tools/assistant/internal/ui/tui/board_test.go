@@ -82,6 +82,8 @@ func press(m *sessModel, keys ...string) {
 			msg = tea.KeyMsg{Type: tea.KeyDown}
 		case "ctrl+c":
 			msg = tea.KeyMsg{Type: tea.KeyCtrlC}
+		case "backspace":
+			msg = tea.KeyMsg{Type: tea.KeyBackspace}
 		default:
 			msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
 		}
@@ -152,5 +154,22 @@ func TestBoardFooterAndClose(t *testing.T) {
 	press(m, "esc")
 	if len(drain(m)) != 0 {
 		t.Error("a key reached the flow without a board")
+	}
+}
+
+// Keys that piled up while the flow was busy are dropped on request, the others stay in order.
+func TestDrainBoardKeysKeepsWhatIsNotDropped(t *testing.T) {
+	st := newSessState()
+	s := &sessionUI{st: st}
+	for _, k := range []string{"right", "right", "esc", "right", "h"} {
+		st.boardKeys <- boardEv{key: k, row: -1}
+	}
+	s.DrainBoardKeys(func(k string) bool { return k == "right" })
+	var got []string
+	for len(st.boardKeys) > 0 {
+		got = append(got, (<-st.boardKeys).key)
+	}
+	if strings.Join(got, ",") != "esc,h" {
+		t.Errorf("kept %v, want esc,h", got)
 	}
 }

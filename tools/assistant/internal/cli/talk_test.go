@@ -95,8 +95,21 @@ func TestTalkTestTone(t *testing.T) {
 	}
 }
 
+// The password chosen with rtsp-auth set is kept for the camera (config show --reveal) and talk uses it, no prompt.
+func TestTalkUsesTheKeptStreamPassword(t *testing.T) {
+	e := talkEnv(t)
+	r := e.run("", "talk", "test")
+	expectRC(t, r, 0)
+	notContains(t, r.err, "Stream password of user viewer")
+	notContains(t, r.out+r.err+e.logText(), talkPass)
+}
+
 func TestTalkPasswordPromptWrongPasswordAndFile(t *testing.T) {
 	e := talkEnv(t)
+	// the typed-password paths: forget the copy kept by talkEnv's rtsp-auth set, so the password is asked
+	if err := os.Remove(filepath.Join(e.state, "camera.secrets")); err != nil {
+		t.Fatal(err)
+	}
 	// typed (no echo on a terminal; here a scripted line)
 	r := e.run(talkPass+"\n", "talk", "test")
 	expectRC(t, r, 0)

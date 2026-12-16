@@ -12,7 +12,7 @@ import (
 // tests type (Wi-Fi, stream, MQTT, prompts) or a clear "password=value" assignment.
 func TestGoldensHoldNoSecret(t *testing.T) {
 	secrets := []string{"sup3r-secret-wifi", "S3NTINEL-br0ker-pw", "open sesame 42", "hunter2", "Zq9-Hunter-Wifi-Pw"}
-	assign := regexp.MustCompile(`(?i)(pass(word)?|psk)=[^*\s']`)
+	assign := regexp.MustCompile(`(?i)(pass(word)?|psk)=[^*•\s']`)
 	n := 0
 	for _, dir := range []string{"testdata", "../ui/testdata", "../ui/tui/testdata"} {
 		_ = filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {

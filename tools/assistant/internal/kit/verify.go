@@ -38,23 +38,14 @@ type Usage struct{ Msg string }
 
 func (u *Usage) Error() string { return "verify_kit: " + u.Msg }
 
-// ErrUnsigned: everything else was fine but the kit carries no signature and --allow-unsigned was not
-// given (exit status 3).
-var ErrUnsigned = errors.New("checksums OK but the kit is UNSIGNED: refusing (use --allow-unsigned to accept checksum-only trust)")
-
 func fail(format string, a ...any) error { return &Fail{Msg: fmt.Sprintf(format, a...)} }
 
 // Options of one verification.
 type Options struct {
-	// AllowedSigners is the content of the allowed_signers file.
-	AllowedSigners []byte
-	// UserSigners is the content of the user trust file (akam trust-key): tried only after AllowedSigners.
-	UserSigners []byte
-	// Sums is the SHA256SUMS file (default: next to the tarball); Sig the signature (default Sums+".sig").
-	Sums, Sig string
-	SigGiven  bool
-	// AllowUnsigned accepts a kit with no signature; AllowTest a kit_grade=test kit.
-	AllowUnsigned, AllowTest bool
+	// Sums is the SHA256SUMS file (default: next to the tarball).
+	Sums string
+	// AllowDir accepts a kit folder (it is not checked against any SHA256SUMS); AllowTest a kit_grade=test kit.
+	AllowDir, AllowTest bool
 	// Expect: the tarball sha256 must start with it (>= 8 hex digits).
 	Expect string
 	// ExtractTo: copy the verified tree here (must not exist yet).
@@ -120,13 +111,9 @@ func (o *Options) warn(s string) {
 
 // Result of a successful verification.
 type Result struct {
-	Signed   bool
-	SignedBy string
-	// SignerLabel says which key signed: OfficialLabel, or `your key "label"`.
-	SignerLabel string
-	Dir         string // the verified tree (a private temporary directory unless ExtractTo was given)
-	Manifest    map[string]string
-	cleanup     func()
+	Dir      string // the verified tree (a private temporary directory unless ExtractTo was given)
+	Manifest map[string]string
+	cleanup  func()
 }
 
 // Close removes the temporary tree (a no-op after ExtractTo copied it).
@@ -149,7 +136,7 @@ func sha256File(p string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// VerifyTarball is verify_kit.sh in tarball mode: sha256 against SHA256SUMS, signature, safe
+// VerifyTarball is verify_kit.sh in tarball mode: sha256 against SHA256SUMS, safe
 // listing, extraction into a private directory, then the directory checks.
 func VerifyTarball(tarball string, o Options) (*Result, error) {
 	exp := strings.ToLower(o.Expect)
@@ -217,9 +204,6 @@ func VerifyTarball(tarball string, o Options) (*Result, error) {
 		o.say(fmt.Sprintf("ok: sha256 starts with the expected %s", exp))
 	}
 
-	if err := o.checkSignature(res, sums, sumsData); err != nil {
-		return nil, err
-	}
 	tree := filepath.Join(tmp, "tree")
 	top, err := o.listAndExtract(copyPath, tree)
 	if err != nil {
@@ -248,81 +232,7 @@ func VerifyTarball(tarball string, o Options) (*Result, error) {
 		o.say("extracted to " + o.ExtractTo)
 	}
 	ok = true
-	if res.Signed {
-		return res, nil
-	}
-	if o.AllowUnsigned {
-		return res, nil
-	}
-	res.Close()
-	return nil, ErrUnsigned
-}
-
-func (o *Options) checkSignature(res *Result, sums string, sumsData []byte) error {
-	sigPath := o.Sig
-	if sigPath == "" {
-		sigPath = sums + ".sig"
-	}
-	sigData, err := os.ReadFile(sigPath)
-	if err != nil {
-		if o.SigGiven {
-			return fail("--sig %s: no such file (an explicitly named signature must exist)", sigPath)
-		}
-		o.warn(fmt.Sprintf("no signature (%s not found). This kit is NOT authenticated: only its checksum", sigPath))
-		o.warn("was compared, and a checksum from the same download place proves nothing.")
-		return nil
-	}
-	hasUser := HasKeys(o.UserSigners)
-	if o.AllowedSigners == nil && !hasUser {
-		return fail("signature present but allowed_signers not found")
-	}
-	if !HasKeys(o.AllowedSigners) && !hasUser {
-		return fail("signature present but allowed_signers contains no public key (placeholder not replaced): cannot authenticate")
-	}
-	sig, err := ParseSignature(sigData)
-	if err != nil {
-		return fail("INVALID signature on %s: %v", filepath.Base(sums), err)
-	}
-	// The official key first; a key the user chose to trust (akam trust-key) is only a second chance.
-	var out, who string
-	var verr error
-	if HasKeys(o.AllowedSigners) {
-		allowed, perr := ParseAllowedSigners(o.AllowedSigners)
-		if perr != nil {
-			return fail("INVALID signature on %s: %v", filepath.Base(sums), perr)
-		}
-		out, verr = Verify(allowed, SigIdentity, SigNamespace, sig, sumsData)
-		who = OfficialLabel
-	} else {
-		verr = errors.New("no official key")
-	}
-	if verr != nil && hasUser {
-		allowed, perr := ParseAllowedSigners(o.UserSigners)
-		if perr != nil {
-			return fail("INVALID signature on %s: your trusted keys cannot be read: %v", filepath.Base(sums), perr)
-		}
-		if uout, uerr := Verify(allowed, SigIdentity, SigNamespace, sig, sumsData); uerr == nil {
-			out, verr = uout, nil
-			who = "your key " + userLabel(allowed, sig)
-		}
-	}
-	if verr != nil {
-		return fail("INVALID signature on %s: %v", filepath.Base(sums), verr)
-	}
-	res.Signed, res.SignedBy, res.SignerLabel = true, out, who
-	o.say(fmt.Sprintf("ok: signature valid (%s)", out))
-	o.say("ok: signed by " + withThe(who))
-	return nil
-}
-
-// userLabel is the label of the trusted key that signed.
-func userLabel(allowed []Allowed, sig *Signature) string {
-	for _, a := range allowed {
-		if bytes.Equal(a.Key.Marshal(), sig.PublicKey.Marshal()) {
-			return `"` + a.Label + `"`
-		}
-	}
-	return `""`
+	return res, nil
 }
 
 var nameRe = regexp.MustCompile(`^[A-Za-z0-9._+/-]*$`)
@@ -603,7 +513,7 @@ func (o *Options) VerifyDir(d, topExpected string) (map[string]string, error) {
 		return nil, fail("MANIFEST.txt has no (single) kit_format")
 	}
 	if !contains1(SupportedKitFormats, kf[0]) {
-		return nil, fail("kit_format %s is not supported by this verifier (supports: %s); use a matching Akam version", kf[0], strings.Join(SupportedKitFormats, " "))
+		return nil, fail("kit_format %s is not supported by this verifier (supports: %s): this kit is newer than this assistant, update the assistant (akam)", kf[0], strings.Join(SupportedKitFormats, " "))
 	}
 	o.say(fmt.Sprintf("ok: kit_format %s is supported", kf[0]))
 	ver := manifestValues(m, "akam_version")
@@ -866,13 +776,13 @@ func readLinksSidecar(d string) (map[string]string, error) {
 	return out, nil
 }
 
-// VerifyExtracted is directory mode: the tarball signature is not checked here.
+// VerifyExtracted is directory mode: no SHA256SUMS is checked here.
 func (o *Options) VerifyExtracted(dir string) (map[string]string, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
 	}
-	o.say("note: directory mode: the tarball signature is not checked here; verify the .tar.xz it came from.")
+	o.say("note: directory mode: the folder is not checked against any SHA256SUMS; use only a folder you built yourself.")
 	return o.VerifyDir(abs, "")
 }
 
@@ -959,14 +869,3 @@ func CopyTree(src, dst string) error {
 		}
 	})
 }
-
-// withThe reads a signer label in a sentence: "the official Akam release key", `your key "label"`.
-func withThe(who string) string {
-	if strings.HasPrefix(who, "your ") {
-		return who
-	}
-	return "the " + who
-}
-
-// WithThe is withThe for the messages of the assistant.
-func WithThe(who string) string { return withThe(who) }

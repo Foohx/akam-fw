@@ -1,0 +1,15 @@
+  AKAM  living-room › Backups › 2026-11-28                           ✓ verified
+ ──────────────────────────────────────────────────────────────────────────────
+ 6 partitions · 16.0 MB · Akam 2.3.1 · taken over SSH
+
+   FILE       NAME     SIZE     TYPE       SHA-256
+   mtd0.bin   boot     256 KB   raw        3fa9…c1d2
+   mtd1.bin   env      64 KB    raw        91b0…07aa
+   mtd2.bin   kernel   2.0 MB   raw        c4e1…5b30
+ ▌ mtd3.bin   appfs    9.6 MB   squashfs   e07d…9912   browse ›
+   mtd4.bin   config   1.0 MB   jffs2      5a21…ee48   export only
+   mtd5.bin   data     3.1 MB   raw        0b6c…41f7
+
+ appfs  squashfs 4.0, xz, 412 files · holds Akam 2.3.1 (MANIFEST.txt)
+ ──────────────────────────────────────────────────────────────────────────────
+ Enter browse  e export partition  v verify  R restore…  Esc back

@@ -1,0 +1,12 @@
+  AKAM  … › appfs › /etc    7 items · read-only
+ ──────────────────────────────────────────────
+   NAME                  SIZE
+   ../
+   akam/                 -
+   init.d/               -
+   MANIFEST.txt          212 B
+   passwd                412 B
+   resolv.conf           link
+ ▌ wpa_supplicant.conf   188 B   ! has secrets
+ ──────────────────────────────────────────────
+ ↑↓ move  Enter open  x extract  Esc up

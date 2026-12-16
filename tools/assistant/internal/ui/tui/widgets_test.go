@@ -66,10 +66,10 @@ func TestPickerLongList(t *testing.T) {
 	if !m.Cancelled {
 		t.Error("ctrl+c")
 	}
-	// j, k and q keep their meaning as first letters; "/" lets a filter start with them
-	m = feed(&Picker{Items: nameList(12)}, "j").(*Picker)
+	// the arrow keys move; q cancels; "/" starts a filter (so does any other letter)
+	m = feed(&Picker{Items: nameList(12)}, "down").(*Picker)
 	if m.Cursor != 1 || m.filtering {
-		t.Errorf("j moves: %+v", m)
+		t.Errorf("down moves: %+v", m)
 	}
 	if m = feed(&Picker{Items: nameList(12)}, "q").(*Picker); !m.Cancelled {
 		t.Error("q cancels")
@@ -178,5 +178,39 @@ func TestInputCursorAndSecret(t *testing.T) {
 	feed(n, "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n")
 	if v := n.View(); strings.Contains(v, "abc") || !strings.Contains(v, "n") {
 		t.Errorf("narrow input: %q", v)
+	}
+}
+
+// j and k are not navigation keys: they were removed on purpose (they are plain letters, first letters of a
+// filter) in the Picker, the Menu and the Details viewer.
+func TestJAndKDoNotNavigate(t *testing.T) {
+	// Picker, short list (no filter): j and k change nothing
+	p := feed(&Picker{Items: nameList(5)}, "j", "j", "k").(*Picker)
+	if p.Cursor != 0 || p.Done || p.filtering {
+		t.Errorf("short picker moved or acted: %+v", p)
+	}
+	// Picker, long list: j starts a filter, it does not move the cursor down
+	p = feed(&Picker{Items: nameList(12)}, "j").(*Picker)
+	if p.Cursor != 0 || !p.filtering || p.filter != "j" {
+		t.Errorf("long picker, j: %+v", p)
+	}
+	p = feed(&Picker{Items: nameList(12)}, "down", "down", "k").(*Picker)
+	if p.Cursor == 1 || !p.filtering || p.filter != "k" {
+		t.Errorf("long picker, k went up instead of filtering: %+v", p)
+	}
+	// Menu
+	m := NewMenu("t", menuItems())
+	start := m.Cursor
+	feed(m, "j", "j", "k")
+	if m.Cursor != start || m.Done {
+		t.Errorf("menu moved on j/k: %d -> %d", start, m.Cursor)
+	}
+	// Details
+	d := &Details{Title: "t", Text: longText(30), Theme: testTheme(), W: 80, H: 12}
+	feed(d, "down", "down")
+	before := d.top
+	feed(d, "j", "j", "k")
+	if d.top != before || d.Done {
+		t.Errorf("details scrolled on j/k: %d -> %d", before, d.top)
 	}
 }

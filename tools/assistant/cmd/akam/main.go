@@ -9,13 +9,14 @@ import (
 	"github.com/Foohx/akam-fw/tools/assistant/internal/cli"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/installer/nativeapp/sdcard"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/platform"
+	"github.com/Foohx/akam-fw/tools/assistant/internal/prefs"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/state"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/ui"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/ui/tui"
 )
 
-// version is set at build time: -ldflags "-X main.version=...".
-var version = "0.1.0"
+// version is set at build time from tools/assistant/version.txt (release-please): -ldflags "-X main.version=...".
+var version = "dev"
 
 // wantPlain is the capability decision: the plain interface with --plain or AKAM_PLAIN=1, when stdin
 // or stderr is not a terminal (tui.Decide), with TERM=dumb, and when the console refused ANSI/VT
@@ -32,6 +33,11 @@ func makeUI(o *cli.Options, st cli.Streams, log *state.Log, secrets *state.Secre
 	if !ok1 || !ok2 {
 		return p
 	}
+	dir := o.StateDir
+	if dir == "" {
+		dir = state.DefaultDir()
+	}
+	tui.SetColorsPref(prefs.Store{Dir: dir}.Load().Colors) // the "colors" setting of the assistant
 	isTTY := term.IsTerminal(int(in.Fd())) && term.IsTerminal(int(er.Fd()))
 	if wantPlain(o.Plain || os.Getenv("AKAM_PLAIN") == "1", isTTY, tui.CurrentEnv(er), platform.VTEnabled()) {
 		return p

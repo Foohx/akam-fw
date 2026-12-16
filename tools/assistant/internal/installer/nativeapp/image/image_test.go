@@ -239,7 +239,7 @@ func buildFixture(t testing.TB, variant string) (*Result, []byte, *Kit) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := Build(Options{Kit: kit, Stock: &Stock{App: stock, Name: "mtdblock7.bin"}, KitAuth: "directory (consistency checked, not authenticated; --allow-unsigned)",
+	r, err := Build(Options{Kit: kit, Stock: &Stock{App: stock, Name: "mtdblock7.bin"}, KitAuth: "directory (consistency checked, not checked against a release SHA256SUMS; --allow-dir)",
 		Epoch: testEpoch, Now: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)})
 	if err != nil {
 		t.Fatalf("%s: %v", variant, err)

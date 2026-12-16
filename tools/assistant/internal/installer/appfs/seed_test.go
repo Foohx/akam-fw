@@ -32,7 +32,9 @@ func (localSh) Run(ctx context.Context, cmd string, _ io.Reader) (camssh.Result,
 func (localSh) Close() {}
 
 const seedWpa = "network={\n\tssid=616263\n\tpsk=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n}\n"
-const seedKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC2qtKAhTkbHvkklqSiZAdGqq98kQiMmRzoOIBlmjPG1 test\n"
+
+// seedKey is a throwaway public key made for these tests (its private half was never kept).
+const seedKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICqf6s5BD7MTQ2PLA5rIiVu3CQsONTgyq8S1iWOdBVww test\n"
 
 func seedRoot(t *testing.T, card bool, files map[string]string) string {
 	t.Helper()

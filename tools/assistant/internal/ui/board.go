@@ -28,6 +28,15 @@ type Board struct {
 	Keys        []BoardKey // footer hints after the implicit "up/down move"
 	Status      string     // a line under the list (a search in progress); empty: none
 	StatusLevel string     // level of the status badge: ok, warn, error, info, muted
+	// Frame, when set, replaces the list drawing: the session draws the Screen it returns (with its
+	// own first line and last line) and the Rows only give the cursor its positions, IDs and Hot keys.
+	Frame Framer
+	// Pass lists key names (up, down, left, right, +, h...) that are reported to the flow as they are,
+	// whatever else they would do: the PTZ screen uses the arrows for the head, not for the cursor.
+	Pass []string
+	// Capture turns the board into a text field: printable keys and Backspace edit a text kept by the
+	// session and reported as "text:<everything typed>"; Enter is "enter"; Esc and Ctrl-C are "esc".
+	Capture bool
 }
 
 // Boarder is implemented by the session UI. Without it the flows keep their Pick based screens.

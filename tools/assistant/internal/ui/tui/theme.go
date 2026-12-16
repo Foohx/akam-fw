@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
@@ -17,17 +18,38 @@ import (
 // Theme for a role (OK, Warn, Err, Accent, Info, Muted) and never hold a literal colour, so a palette
 // edit is one edit here, and a colour is never the only signal: every state also has a glyph or a word.
 
-// Palette: the semantic roles with their truecolor, ANSI256 and ANSI16 values.
-var (
-	colOK     = lipgloss.CompleteColor{TrueColor: "#2FA84F", ANSI256: "35", ANSI: "2"}
-	colWarn   = lipgloss.CompleteColor{TrueColor: "#D9A400", ANSI256: "178", ANSI: "3"}
-	colErr    = lipgloss.CompleteColor{TrueColor: "#D6403A", ANSI256: "160", ANSI: "1"}
-	colAccent = lipgloss.CompleteColor{TrueColor: "#2E8BC0", ANSI256: "33", ANSI: "6"}
-	colInfo   = lipgloss.CompleteColor{TrueColor: "#2E8BC0", ANSI256: "33", ANSI: "4"}
-	// Muted is a mid grey; on the 16 colour palette it is the faint attribute on the default colour
-	// (bright black is invisible on some palettes), see NewTheme.
-	colMuted = lipgloss.CompleteColor{TrueColor: "#8E939B", ANSI256: "244", ANSI: ""}
-)
+// Palette: the Akam colours, one set for dark and one for light terminals (truecolor, then the nearest
+// 256 and 16 colour codes). Red is the brand (chip, selected row, last path segment, key hints,
+// progress): it never means a state. An error is orange-salmon with its own glyph and the word ERROR.
+type palette struct {
+	brand, chip, sel, rule, dim, ok, warn, err, sec, muted lipgloss.CompleteColor
+}
+
+var darkPalette = palette{
+	brand: lipgloss.CompleteColor{TrueColor: "#ff4d63", ANSI256: "203", ANSI: "9"},
+	chip:  lipgloss.CompleteColor{TrueColor: "#d61f38", ANSI256: "160", ANSI: "1"},
+	sel:   lipgloss.CompleteColor{TrueColor: "#22121a", ANSI256: "52", ANSI: ""},
+	rule:  lipgloss.CompleteColor{TrueColor: "#931224", ANSI256: "88", ANSI: "1"},
+	dim:   lipgloss.CompleteColor{TrueColor: "#34343b", ANSI256: "237", ANSI: "8"},
+	ok:    lipgloss.CompleteColor{TrueColor: "#3ddc97", ANSI256: "78", ANSI: "2"},
+	warn:  lipgloss.CompleteColor{TrueColor: "#f5b544", ANSI256: "215", ANSI: "3"},
+	err:   lipgloss.CompleteColor{TrueColor: "#ff9b7a", ANSI256: "216", ANSI: "11"},
+	sec:   lipgloss.CompleteColor{TrueColor: "#b4b4bc", ANSI256: "249", ANSI: "7"},
+	muted: lipgloss.CompleteColor{TrueColor: "#8e8e99", ANSI256: "245", ANSI: ""},
+}
+
+var lightPalette = palette{
+	brand: lipgloss.CompleteColor{TrueColor: "#b8172d", ANSI256: "124", ANSI: "1"},
+	chip:  lipgloss.CompleteColor{TrueColor: "#d61f38", ANSI256: "160", ANSI: "1"},
+	sel:   lipgloss.CompleteColor{TrueColor: "#fbe7ea", ANSI256: "224", ANSI: ""},
+	rule:  lipgloss.CompleteColor{TrueColor: "#d61f38", ANSI256: "160", ANSI: "1"},
+	dim:   lipgloss.CompleteColor{TrueColor: "#d0d0d6", ANSI256: "188", ANSI: "7"},
+	ok:    lipgloss.CompleteColor{TrueColor: "#12794a", ANSI256: "29", ANSI: "2"},
+	warn:  lipgloss.CompleteColor{TrueColor: "#8a5a00", ANSI256: "94", ANSI: "3"},
+	err:   lipgloss.CompleteColor{TrueColor: "#9a3d00", ANSI256: "130", ANSI: "9"},
+	sec:   lipgloss.CompleteColor{TrueColor: "#4a4a52", ANSI256: "239", ANSI: "0"},
+	muted: lipgloss.CompleteColor{TrueColor: "#63636b", ANSI256: "241", ANSI: ""},
+}
 
 // Env is everything the theme decides from. Tests build it by hand and never read the process
 // environment; CurrentEnv fills it from the real one.
@@ -41,6 +63,30 @@ type Env struct {
 	WTSession   string // WT_SESSION (Windows Terminal)
 	ConEmuANSI  string
 	TermProgram string // TERM_PROGRAM
+	Light       bool   // light terminal background: the light palette
+	Colors      string // the assistant setting "colors": auto, dark, light or none (see ApplyColors)
+}
+
+// colorsPref is the assistant setting "colors" (auto, dark, light, none); the CLI sets it before the
+// interface starts, CurrentEnv applies it.
+var colorsPref atomic.Value
+
+// SetColorsPref sets the colours setting for the themes built from the real environment.
+func SetColorsPref(v string) { colorsPref.Store(v) }
+
+// ApplyColors applies the colours setting to e: "none" is NO_COLOR, "light" and "dark" fix the
+// palette, "auto" (or anything else) keeps what the terminal says.
+func ApplyColors(e Env, setting string) Env {
+	e.Colors = setting
+	switch setting {
+	case "none":
+		e.NoColor = true
+	case "light":
+		e.Light = true
+	case "dark":
+		e.Light = false
+	}
+	return e
 }
 
 // CurrentEnv reads the process environment; out is the stream the interface draws on (stderr).
@@ -62,11 +108,18 @@ func CurrentEnv(out *os.File) Env {
 	}
 	e.Profile = termenv.Ascii
 	if out != nil {
-		e.Profile = termenv.NewOutput(out).ColorProfile()
+		o := termenv.NewOutput(out)
+		e.Profile = o.ColorProfile()
+		if e.Profile != termenv.Ascii && term.IsTerminal(int(out.Fd())) {
+			e.Light = !o.HasDarkBackground()
+		}
 		if e.NoColor && e.Profile == termenv.Ascii && term.IsTerminal(int(out.Fd())) {
 			// termenv turns NO_COLOR into "no escape at all"; the spec keeps bold and faint.
 			e.Profile = termenv.ANSI
 		}
+	}
+	if v, ok := colorsPref.Load().(string); ok {
+		e = ApplyColors(e, v)
 	}
 	return e
 }
@@ -128,14 +181,23 @@ type Glyphs struct {
 	BarFull  string
 	BarEmpty string
 	Box      BoxGlyphs
+	Online   string // the dots of the camera list
+	Offline  string
+	Unknown  string
+	Up       string // update available
+	Arrow    string // 2.3.1 -> 2.4.0
+	Dot      string // the separator of facts on one line
+	Chev     string // breadcrumb separator, "browse >"
+	Tick     string // ✓ in the camera list (the badge glyph OK can be longer in ASCII)
 }
 
 var unicodeGlyphs = Glyphs{
-	Marker: "›", OK: "✓", Warn: "!", Err: "x", Info: "⠼", Mute: "-",
+	Marker: "▌", OK: "✓", Warn: "!", Err: "✗", Info: "⠼", Mute: "-",
 	Spinner: []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"},
 	Bullet:  "•", Rule: "─", Ellipsis: "…", UpDown: "↑/↓", RadioOn: "(•)", RadioOff: "( )",
 	BarFull: "█", BarEmpty: "░",
-	Box: BoxGlyphs{H: "─", V: "│", TL: "╭", TR: "╮", BL: "╰", BR: "╯"},
+	Box:    BoxGlyphs{H: "─", V: "│", TL: "╭", TR: "╮", BL: "╰", BR: "╯"},
+	Online: "●", Offline: "○", Unknown: "◌", Up: "▲", Arrow: "→", Dot: "·", Chev: "›", Tick: "✓",
 }
 
 var asciiGlyphs = Glyphs{
@@ -143,14 +205,22 @@ var asciiGlyphs = Glyphs{
 	Spinner: []string{"|", "/", "-", "\\"},
 	Bullet:  "*", Rule: "-", Ellipsis: "...", UpDown: "up/down", RadioOn: "(*)", RadioOff: "( )",
 	BarFull: "#", BarEmpty: "-",
-	Box: BoxGlyphs{H: "-", V: "|", TL: "+", TR: "+", BL: "+", BR: "+"},
+	Box:    BoxGlyphs{H: "-", V: "|", TL: "+", TR: "+", BL: "+", BR: "+"},
+	Online: "*", Offline: "o", Unknown: "?", Up: "^", Arrow: "->", Dot: "-", Chev: ">", Tick: "v",
 }
 
 // Theme is the set of styles and glyphs every widget draws with.
 type Theme struct {
 	OK, Warn, Err, Accent, Info, Muted lipgloss.Style
 	Bold                               lipgloss.Style
-	Sel                                lipgloss.Style // selected row: accent + bold
+	Sel                                lipgloss.Style // selected row marker and name: brand + bold
+	Brand                              lipgloss.Style // the brand red (accent)
+	Sec                                lipgloss.Style // secondary text
+	RuleHead, RuleFoot                 lipgloss.Style // the header rule (red-700) and the footer rule (dim)
+	Chip, ChipErr, ChipWarn            lipgloss.Style // AKAM, ERROR and REBOOT chips
+	SelBg                              lipgloss.Color // background of the selected row ("" without colour)
+	Pal                                palette
+	Light                              bool
 	Rev                                lipgloss.Style // the text cursor: reverse video
 	Glyphs                             Glyphs
 	Mode                               Mode
@@ -179,16 +249,57 @@ func NewTheme(e Env) *Theme {
 		}
 		return s.Foreground(c)
 	}
-	t.OK, t.Warn, t.Err = fg(colOK), fg(colWarn), fg(colErr)
-	t.Accent, t.Info = fg(colAccent), fg(colInfo)
+	pal := darkPalette
+	if e.Light {
+		pal = lightPalette
+	}
+	t.Pal, t.Light = pal, e.Light
+	t.OK, t.Warn, t.Err = fg(pal.ok), fg(pal.warn), fg(pal.err)
+	t.Accent, t.Info, t.Brand = fg(pal.brand), fg(pal.brand), fg(pal.brand)
+	t.Sec = fg(pal.sec)
+	if !noColour && prof == termenv.ANSI {
+		t.Sec = r.NewStyle() // the 16 colour "secondary" is the default colour
+	}
 	t.Muted = r.NewStyle().Faint(true)
 	if !noColour && (prof == termenv.TrueColor || prof == termenv.ANSI256) {
-		t.Muted = t.Muted.Foreground(colMuted)
+		t.Muted = t.Muted.Foreground(pal.muted)
 	}
+	t.RuleHead, t.RuleFoot = fg(pal.rule), fg(pal.dim)
+	chip := func(bg lipgloss.CompleteColor, fgc lipgloss.Color) lipgloss.Style {
+		s := r.NewStyle().Bold(true)
+		if noColour {
+			return s.Reverse(true)
+		}
+		return s.Background(bg).Foreground(fgc)
+	}
+	t.Chip = chip(pal.chip, "#ffffff")
+	t.ChipErr = chip(pal.err, errChipFg(e.Light))
+	t.ChipWarn = chip(pal.warn, warnChipFg(e.Light))
 	t.Bold = r.NewStyle().Bold(true)
 	t.Sel = t.Accent.Bold(true)
+	if !noColour && (prof == termenv.TrueColor || prof == termenv.ANSI256) {
+		if prof == termenv.TrueColor {
+			t.SelBg = lipgloss.Color(pal.sel.TrueColor)
+		} else {
+			t.SelBg = lipgloss.Color(pal.sel.ANSI256)
+		}
+	}
 	t.Rev = r.NewStyle().Reverse(true)
 	return t
+}
+
+func errChipFg(light bool) lipgloss.Color {
+	if light {
+		return "#ffffff"
+	}
+	return "#1c0d06"
+}
+
+func warnChipFg(light bool) lipgloss.Color {
+	if light {
+		return "#ffffff"
+	}
+	return "#1c1300"
 }
 
 var (

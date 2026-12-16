@@ -69,7 +69,7 @@ func TestMqttStatusSetTestDisableForget(t *testing.T) {
 		t.Error("the password leaked into the output or the log")
 	}
 	filepath.Walk(e.state, func(p string, info os.FileInfo, err error) error {
-		if err == nil && !info.IsDir() {
+		if err == nil && !info.IsDir() && !strings.HasSuffix(p, ".secrets") { // the *.secrets files are the private store, tested in configreveal_test.go
 			if b, _ := os.ReadFile(p); strings.Contains(string(b), mqttPass) {
 				t.Errorf("the password is in %s", p)
 			}

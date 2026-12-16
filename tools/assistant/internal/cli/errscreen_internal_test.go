@@ -135,8 +135,9 @@ func TestErrorSpecWords(t *testing.T) {
 	}
 }
 
-// The text diet of the full-screen menus: every step has one short clause that keeps its risk, and the
-// home rows stay under 60 columns; the plain texts are the long ones, unchanged.
+// The text diet of the full-screen menus: every step has one short clause that keeps its risk; the
+// plain texts are the long ones, unchanged. (The home rows are now the dashboard of the cameras,
+// whose layout is checked in internal/ui/tui at 48, 60 and 80 columns.)
 func TestTextDietShortClauses(t *testing.T) {
 	for _, s := range state.Steps {
 		short := stepWhyShort(s)
@@ -145,12 +146,6 @@ func TestTextDietShortClauses(t *testing.T) {
 		}
 		if strings.Contains(stepWhy(s), "ERASES") != strings.Contains(short, "ERASES") || strings.Contains(stepWhy(s), "WRITES") != strings.Contains(short, "WRITES") {
 			t.Errorf("step %s: the short text lost the risk: %q", s, short)
-		}
-	}
-	b, _ := errApp(&errSession{}).homeBoard()
-	for _, r := range b.Rows {
-		if n := len(r.Label) + 2 + len(r.Detail); n > 60 {
-			t.Errorf("home row %q is %d columns", r.Label, n)
 		}
 	}
 }

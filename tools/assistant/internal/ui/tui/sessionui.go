@@ -134,6 +134,9 @@ func (s *sessionUI) Err(t string)  { t = s.clean(t); s.log("ERROR %s", t); s.lin
 func (s *sessionUI) Hint(t string) { s.line(kHint, t) }
 func (s *sessionUI) Blank()        { s.line(kBlank, "") }
 
+// Reveal shows a secret the user asked for: not masked, not logged.
+func (s *sessionUI) Reveal(t string) { s.st.send(msgLine{entry{kSay, textsafe.Clean(t)}}) }
+
 func (s *sessionUI) Fail(msg, hint string) error { return s.FailTech(msg, hint, "") }
 
 // FailTech is Fail with a technical line for the error screen (ui.TechFailer). The transcript and the
@@ -535,14 +538,5 @@ func (u *UI) Session(fn func(ui.UI) error) error {
 			fmt.Fprintln(u.ErrOut, "ERROR: "+last.text)
 		}
 	}
-	return err
-}
-
-// RunSession is the full-screen session on the given streams instead of the terminal: fn runs against
-// the real session UI, the program reads its keys from in and draws on out (no alternate screen). It
-// exists for tests of the flows, which must see the same ui.UI the terminal gives them; the
-// terminal path is (*UI).Session.
-func RunSession(base ui.UI, in io.Reader, out io.Writer, fn func(ui.UI) error) error {
-	_, _, err := runSession(theme(), base, nil, sessionOpts{in: in, out: out}, fn)
 	return err
 }

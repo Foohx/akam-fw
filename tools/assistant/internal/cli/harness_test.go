@@ -46,6 +46,7 @@ type env struct {
 	http      *kit.Client // the client of get-kit (a test server's), nil: none
 	sd        sdcard.Backend
 	disc      cli.DiscoverHooks // the network of the discovery tests (fake addresses mapped to the fake camera)
+	srcRoot   string            // the fake source checkout of `build` (buildcmd_test.go), "": none
 	api2k     *testfake.API2K   // the fake signed API of a 2K (rot2kopts_test.go), nil: none
 }
 
@@ -118,6 +119,9 @@ func newEnv(t *testing.T, opts ...func(*testfake.Options)) *env {
 	if err := os.MkdirAll(e.home, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	// The home screen probes the known cameras by default; the tests turn it off and the ones about
+	// the probe turn it on again (e.setPoll).
+	e.setPoll(false)
 	e.key = filepath.Join(e.home, ".ssh", "akam")
 	if err := camssh.GenerateKey(e.key, "akam", nil); err != nil {
 		t.Fatal(err)
@@ -234,6 +238,7 @@ func (e *env) hooks() cli.Hooks {
 		h.Capture = e.capture
 	}
 	h.HTTP = e.http
+	h.SourceRoot = e.srcRoot
 	h.SD = e.sd
 	if h.SD == nil {
 		h.SD = noDisks{} // a test never lists or touches the real disks of the machine it runs on
@@ -367,3 +372,18 @@ func (noDisks) Prepare(*sdcard.Candidate, []sdcard.File, sdcard.VerifySpec) ([]s
 	return nil, errors.New("no disks in a test")
 }
 func (noDisks) Wipe(*sdcard.Candidate) error { return errors.New("no disks in a test") }
+
+// setPoll writes the assistant setting "poll" (probing of the known cameras when the home screen opens).
+func (e *env) setPoll(on bool) {
+	e.t.Helper()
+	if err := os.MkdirAll(e.state, 0o700); err != nil {
+		e.t.Fatal(err)
+	}
+	v := "off"
+	if on {
+		v = "on"
+	}
+	if err := os.WriteFile(filepath.Join(e.state, "settings"), []byte("poll="+v+"\n"), 0o600); err != nil {
+		e.t.Fatal(err)
+	}
+}

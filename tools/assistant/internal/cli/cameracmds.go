@@ -136,8 +136,6 @@ func (a *App) cmdRenameCamera(nw string) error {
 
 const appPartitionBytes = 5242880
 
-var mtdExtraRe = regexp.MustCompile(`^mtdblock[0-9]+.*\.bin$`)
-
 // backupCheck checks the layout of a backup folder; it shows its findings and returns false when
 // the layout is wrong.
 func (a *App) backupCheck(dir string) bool {

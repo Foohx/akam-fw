@@ -136,7 +136,7 @@ func Catalog() []Option {
 		{ID: "net.hostname", Group: "Network", Label: "Host name", Kind: String, Helper: "akam_hostname.sh", Persisted: PersistCamera, Applies: NextPowerCycle},
 		{ID: "net.ssid", Group: "Network", Label: "Wi-Fi network", Kind: String, Key: "net.ssid", Persisted: PersistNone, ReadOnly: true},
 		{ID: "net.wifi_rssi", Group: "Network", Label: "Wi-Fi signal", Kind: Int, Key: "net.wifi_rssi", Persisted: PersistNone, ReadOnly: true},
-		enum("motion.enabled", "Motion", "Motion detection (on by default: where something moves, as an angle from the centre of the picture, for Home Assistant)", PersistCamera, Now, "0", "1"),
+		enum("motion.enabled", "Motion", "Motion detection (off by default: where something moves, as an angle from the centre of the picture, for Home Assistant)", PersistCamera, Now, "0", "1"),
 		num("motion.sensitivity", "Motion", "Motion sensitivity (1 least .. 10 most, 5 default)", 1, 10, PersistCamera, Now),
 		enum("control.lan", "Network", "Text port 8091 open to the network", PersistCamera, VideoRestart, "0", "1"),
 	}

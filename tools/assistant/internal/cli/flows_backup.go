@@ -314,7 +314,7 @@ func (a *App) flowSettings() error {
 			el = "(not set: the default helper of this system)"
 		}
 		a.UI.Say("  SD helper mode: " + el + "  (AKAM_SD_ELEVATE, shown, not edited)")
-		i, err := a.UI.Pick("Settings:", []string{"Change the backup folder", "Licences (the software built into this program)", "Your own firmware builds (trusted keys, release source)", "Back"})
+		i, err := a.UI.Pick("Settings:", []string{"Change the backup folder", "Licences (the software built into this program)", "Release source (where firmware is downloaded from)", "Back"})
 		if err != nil || i == 3 {
 			return nil
 		}
@@ -323,7 +323,7 @@ func (a *App) flowSettings() error {
 			continue
 		}
 		if i == 2 {
-			a.flowTrust()
+			a.flowReleaseSource()
 			continue
 		}
 		fmt.Fprint(a.out(), assets.Licenses())

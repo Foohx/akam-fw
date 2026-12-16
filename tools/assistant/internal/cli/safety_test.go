@@ -157,7 +157,7 @@ func TestNoSecretInStateLogOrCommands(t *testing.T) {
 	secrets := []string{talkPass}
 	var all strings.Builder
 	filepath.Walk(e.state, func(p string, info os.FileInfo, err error) error {
-		if err == nil && !info.IsDir() {
+		if err == nil && !info.IsDir() && !strings.HasSuffix(p, ".secrets") { // the *.secrets files are the private store, tested in configreveal_test.go
 			b, _ := os.ReadFile(p)
 			all.Write(b)
 		}

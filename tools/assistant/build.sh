@@ -30,7 +30,7 @@ REPO=$(cd "$HERE/../.." && pwd)
 . "$REPO/tools/lib/gotoolchain.sh"
 BUDGET_BYTES=$((20 * 1024 * 1024))
 SOFT_BYTES=$((16 * 1024 * 1024))
-VERSION=${VERSION:-0.1.0-dev}
+VERSION=${VERSION:-$(tr -d "[:space:]" <"$(dirname "${BASH_SOURCE[0]}")/version.txt" 2>/dev/null || echo 0)-dev}
 ALL_TARGETS="linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64"
 TARGETS=${AKAM_TARGETS:-$ALL_TARGETS}
 

@@ -18,6 +18,7 @@ type Setup2K struct {
 	Mic       bool // audio=1: an L16 microphone track on both streams
 	ONVIF     bool // onvif=1 (needs the stream password)
 	ONVIFPort int  // 0 = the default 8000
+	Detect    bool // detect=1: person inference on the NPU (off by default; the picture channel for the scene check and the motion detection runs without it)
 	MQTTHost  string
 	MQTTPort  int // 0 = 1883
 	MQTTUser  string
@@ -52,6 +53,9 @@ func (s *Setup2K) Files() (map[string][]byte, error) {
 	var conf []string
 	if s.Mic {
 		conf = append(conf, "audio=1")
+	}
+	if s.Detect {
+		conf = append(conf, "detect=1")
 	}
 	if s.ONVIF {
 		if s.AuthUser == "" {

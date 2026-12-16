@@ -29,3 +29,15 @@ func Get(ctx context.Context, c *Client, url string, max int64) (int, []byte, er
 	b, err := io.ReadAll(io.LimitReader(resp.Body, max+1))
 	return resp.StatusCode, b, err
 }
+
+// ParseReleases is a test helper (the program reads the paged answer through ListReleases): it keeps
+// the usable firmware releases of one API page for one camera model, newest version first. A release is kept when it is not a draft, its tag is exactly firmware-vX.Y.Z, it carries
+// akam-kit-<model>-X.Y.Z.tar.xz and SHA256SUMS, and (unless includePre) it is not marked as a
+// prerelease. A release without a kit for this model (an older release, or a model that was dropped) is simply
+// not listed. Anything else (assistant releases, malformed entries) is skipped silently: it never hides the
+// good ones, but an answer that is not a JSON array is an error.
+func ParseReleases(data []byte, includePre bool, model string) ([]Release, error) {
+	out, _, err := parseReleasePage(data, includePre, model, map[string]bool{})
+	sortReleases(out)
+	return out, err
+}

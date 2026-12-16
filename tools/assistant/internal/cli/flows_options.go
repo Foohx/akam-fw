@@ -87,6 +87,13 @@ func (a *App) readOptions(c *camssh.Client) optSnap {
 	}
 	snap.health.ntp = snap.ntp
 	snap.key = a.keyRowText()
+	seen := map[string]string{}
+	for id, st := range snap.vals {
+		if !st.Unavailable {
+			seen[id] = st.Value
+		}
+	}
+	a.observeSettings(seen)
 	return snap
 }
 
@@ -347,7 +354,7 @@ func (a *App) applyChanges(c *camssh.Client, changes []camopt.Change) {
 		o, _ := camopt.Find(ch.ID)
 		a.UI.Say(fmt.Sprintf("  WILL send: SET %s %s", o.Key, ch.Value))
 	}
-	res, err := camopt.Apply(a.exchanger(c), changes)
+	res, err := a.applyOpts(c, changes)
 	if err != nil {
 		a.UI.Err(err.Error())
 		return

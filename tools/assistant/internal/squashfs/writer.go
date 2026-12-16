@@ -6,7 +6,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"io"
 	"math/bits"
 	"sort"
 	"strings"
@@ -40,7 +39,7 @@ const (
 	maxIDs           = 1 << 16
 )
 
-// Node is one entry of the in-memory tree given to Write. The library never touches the host file system:
+// Node is one entry of the in-memory tree given to Build. The library never touches the host file system:
 // the caller builds the tree (an image read back with FS.Tree, a synthetic tree in a test, a patched copy).
 //
 // Mode holds the permission bits plus setuid, setgid and sticky (07777). A Node must appear once in the tree:
@@ -72,18 +71,13 @@ func NewSymlink(name, target string) *Node {
 	return &Node{Name: name, Type: TypeSymlink, Mode: 0o777, Target: target}
 }
 
-// NewDevice returns a block (typ TypeBlock) or character (TypeChar) device node.
-func NewDevice(name string, typ FileType, mode uint16, major, minor uint32) *Node {
-	return &Node{Name: name, Type: typ, Mode: mode, Major: major, Minor: minor}
-}
-
 // Add appends children to a directory node and returns it, for chaining.
 func (n *Node) Add(children ...*Node) *Node {
 	n.Children = append(n.Children, children...)
 	return n
 }
 
-// Options tune Write. The zero value gives the images of the assistant: 128 KiB blocks, padding to 4096.
+// Options tune Build. The zero value gives the images of the assistant: 128 KiB blocks, padding to 4096.
 type Options struct {
 	// BlockSize is the data block size: a power of two from 4096 to 1 MiB. Default 131072.
 	BlockSize int
@@ -106,7 +100,7 @@ type Options struct {
 	noCompress bool
 }
 
-// Stats describes what Write produced.
+// Stats describes what Build produced.
 type Stats struct {
 	Info
 	// Size is the number of bytes written (BytesUsed plus the padding).
@@ -191,19 +185,7 @@ func (w *writer) over() bool {
 	return w.err != nil
 }
 
-// Write writes the image of the tree rooted at root to w and returns what it wrote. root must be a directory.
-func Write(w io.Writer, root *Node, o Options) (Stats, error) {
-	img, st, err := build(root, o)
-	if err != nil {
-		return Stats{}, err
-	}
-	if _, err := w.Write(img); err != nil {
-		return Stats{}, err
-	}
-	return st, nil
-}
-
-// Build is Write into memory.
+// Build writes the image of the tree rooted at root (a directory) and returns it with what it wrote.
 func Build(root *Node, o Options) ([]byte, Stats, error) { return build(root, o) }
 
 func invalid(format string, a ...any) error {

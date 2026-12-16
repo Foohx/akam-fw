@@ -51,7 +51,7 @@ func TestKitFromMakeKit2K(t *testing.T) {
 	if _, err := os.Stat(tarball); err != nil {
 		t.Fatal(err)
 	}
-	res, err := kit.VerifyTarball(tarball, kit.Options{AllowUnsigned: true, AllowTest: true, Layout: KitLayout(),
+	res, err := kit.VerifyTarball(tarball, kit.Options{AllowTest: true, Layout: KitLayout(),
 		ExpectModel: "lsc-rotatable-2k-ak3918av130"})
 	if err != nil {
 		t.Fatal(err)
@@ -60,10 +60,10 @@ func TestKitFromMakeKit2K(t *testing.T) {
 	if _, err := LoadKit(res.Dir, AllowTestGrade()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := kit.VerifyTarball(tarball, kit.Options{AllowUnsigned: true, AllowTest: true}); err == nil {
+	if _, err := kit.VerifyTarball(tarball, kit.Options{AllowTest: true}); err == nil {
 		t.Fatal("the 1080p layout accepted a 2K kit")
 	}
-	if _, err := kit.VerifyTarball(tarball, kit.Options{AllowUnsigned: true, Layout: KitLayout()}); err == nil {
+	if _, err := kit.VerifyTarball(tarball, kit.Options{Layout: KitLayout()}); err == nil {
 		t.Fatal("a test kit passed as a release")
 	}
 	if err := os.WriteFile(filepath.Join(emit, "appfs", "overlay", "common.sh"), []byte("tampered"), 0o755); err != nil {

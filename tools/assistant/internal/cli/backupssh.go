@@ -158,12 +158,7 @@ func (a *App) stoppedRead() error {
 	return ui.ErrFailed // the warning above is the message: no error screen, no second line
 }
 
-// bkSSHRead streams partition n once and returns its bytes and sha256.
-func (a *App) bkSSHRead(c *camssh.Client, n int, size int64) ([]byte, string, error) {
-	return a.bkSSHReadP(c, n, size, nil)
-}
-
-// bkSSHReadP is bkSSHRead reporting the bytes received so far to on (nil: none).
+// bkSSHReadP streams partition n once and returns its bytes and sha256, reporting the bytes received so far to on (nil: none).
 func (a *App) bkSSHReadP(c *camssh.Client, n int, size int64, on func(int64)) ([]byte, string, error) {
 	cmd := remoteReadMtd(n)
 	if why := forbiddenRemote(cmd); why != "" {

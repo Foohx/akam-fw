@@ -153,7 +153,7 @@ func TestAppfsFlashExecuteNeedsATerminalAndConfirmations(t *testing.T) {
 	}
 }
 
-// build2KKit makes a signed tarball of the 2K kit with the right file set (stand-in contents: the real busybox pin
+// build2KKit makes a tarball of the 2K kit with the right file set (stand-in contents: the real busybox pin
 // is not satisfied, so a build from it stops inside the builder, after the kit was verified and loaded).
 func build2KKit(t *testing.T, sp kittest.Spec) kittest.Built {
 	t.Helper()
@@ -171,48 +171,48 @@ func build2KKit(t *testing.T, sp kittest.Spec) kittest.Built {
 	return kittest.Build(t, t.TempDir(), sp)
 }
 
-// B2: appfs-build takes the signed release tarball (--kit FILE) or downloads it: the signature is verified, as for
+// B2: appfs-build takes the release tarball (--kit FILE) or downloads it: its SHA256SUMS line is verified, as for
 // prepare-2k-sd and update, before the kit is read.
-func TestAppfsBuildVerifiesTheSignedKit(t *testing.T) {
+func TestAppfsBuildVerifiesTheKit(t *testing.T) {
 	b := build2KKit(t, kittest.Spec{})
 	_, bdir := appfsDirs(t)
 	tar := filepath.Join(b.Dir, "akam-kit-"+rotModel+"-1.0.0.tar.xz")
 
-	// the signed tarball given as a file: verified, loaded, and the build starts (the stand-in busybox stops it)
+	// the tarball given as a file: verified, loaded, and the build starts (the stand-in busybox stops it)
 	e := getKitEnv(t, nil, &b)
 	e.writeState("camera_model=" + rotModel + "\n")
 	r := e.run("", "appfs-build", "--kit", tar, "--backup-dir", bdir, "--out", filepath.Join(t.TempDir(), "o"))
 	expectRC(t, r, 1)
-	contains(t, r.out+r.err, "signature valid", "Kit verified (version 1.0.0", "the image was not built")
+	contains(t, r.out+r.err, "matches SHA256SUMS", "Kit verified (version 1.0.0", "the image was not built")
 	notContains(t, r.out+r.err, "appfs kit is not usable")
 
-	// downloaded: no --kit, the three files are fetched over HTTPS and verified the same way
-	ks := newKitServer(t, b, false)
+	// downloaded: no --kit, the two files are fetched over HTTPS and verified the same way
+	ks := newKitServer(t, b)
 	e = getKitEnv(t, ks, &b)
 	e.writeState("camera_model=" + rotModel + "\n")
 	r = e.run("", "appfs-build", "--version", "1.0.0", "--backup-dir", bdir, "--out", filepath.Join(t.TempDir(), "o"))
 	expectRC(t, r, 1)
-	contains(t, r.out+r.err, "signature valid", "Kit verified (version 1.0.0", "the image was not built")
-	if len(ks.hits) != 3 {
+	contains(t, r.out+r.err, "matches SHA256SUMS", "Kit verified (version 1.0.0", "the image was not built")
+	if len(ks.hits) != 2 {
 		t.Errorf("requests: %v", ks.hits)
 	}
 
-	// a kit signed by a key the program does not trust is refused before it is read
-	other := build2KKit(t, kittest.Spec{}) // another test key: this program trusts only the key it is given
-	e = getKitEnv(t, nil, &other)
+	// a kit that is not what its SHA256SUMS line says (modified or truncated after the release) is refused before it is read
+	bad := build2KKit(t, kittest.Spec{BadSumsLine: true})
+	e = getKitEnv(t, nil, &bad)
 	e.writeState("camera_model=" + rotModel + "\n")
-	r = e.run("", "appfs-build", "--kit", tar, "--backup-dir", bdir, "--out", filepath.Join(t.TempDir(), "o"))
+	r = e.run("", "appfs-build", "--kit", filepath.Join(bad.Dir, "akam-kit-"+rotModel+"-1.0.0.tar.xz"), "--backup-dir", bdir, "--out", filepath.Join(t.TempDir(), "o"))
 	expectRC(t, r, 1)
-	contains(t, r.out+r.err, "the kit failed verification")
+	contains(t, r.out+r.err, "the kit failed verification", "sha256 mismatch")
 	notContains(t, r.out+r.err, "the image was not built")
 
-	// an unsigned tarball is refused unless --allow-unsigned (and asks no question without a terminal)
-	u := build2KKit(t, kittest.Spec{Unsigned: true})
+	// no SHA256SUMS next to a tarball: refused, there is no unchecked mode
+	u := build2KKit(t, kittest.Spec{NoSums: true})
 	e = getKitEnv(t, nil, &u)
 	e.writeState("camera_model=" + rotModel + "\n")
 	r = e.run("", "appfs-build", "--kit", filepath.Join(u.Dir, "akam-kit-"+rotModel+"-1.0.0.tar.xz"), "--backup-dir", bdir)
 	if r.rc == 0 {
-		t.Fatalf("an unsigned kit was accepted:\n%s%s", r.out, r.err)
+		t.Fatalf("a kit without SHA256SUMS was accepted:\n%s%s", r.out, r.err)
 	}
 	notContains(t, r.out+r.err, "the image was not built")
 }
@@ -221,5 +221,5 @@ func TestAppfsBuildDryRunWithoutKitSaysItDownloads(t *testing.T) {
 	e := newEnv(t)
 	r := e.run("", "--dry-run", "--model", rotModel, "appfs-build", "--backup-dir", "b")
 	expectRC(t, r, 0)
-	contains(t, r.out, "WOULD download the signed 2K kit")
+	contains(t, r.out, "WOULD download the 2K kit")
 }

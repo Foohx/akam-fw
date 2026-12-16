@@ -84,7 +84,7 @@ func TestNoNetworkBeforeOnvifYes(t *testing.T) {
 			}()
 			e.disc.WSDTarget = pc.LocalAddr().String()
 			e.countDial(&dials, false)
-			bs := &boardSession{keys: []string{"c", "o", "esc", "esc"}}
+			bs := &boardSession{keys: []string{"f", "o", "esc", "esc"}}
 			expectRC(t, runBoard(t, e, bs, tc.stdin), 0)
 			time.Sleep(100 * time.Millisecond) // the datagram is already on loopback; this only lets the reader run
 			if got := pk.Load() > 0; got != tc.packets {

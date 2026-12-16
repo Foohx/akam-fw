@@ -107,9 +107,6 @@ func UserValid(s string) bool { return userRe.MatchString(s) }
 // TopicValid is the grammar of an MQTT topic ("a/b", no leading, trailing or double slash).
 func TopicValid(s string, max int) bool { return len(s) <= max && topicRe.MatchString(s) }
 
-// IDValid is the grammar of an MQTT client id.
-func IDValid(s string) bool { return idRe.MatchString(s) }
-
 // canon says s is a whole number written the one way (no sign, no leading zero).
 func canon(s string) (int, bool) {
 	n, err := strconv.Atoi(s)

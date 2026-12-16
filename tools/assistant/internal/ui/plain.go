@@ -3,7 +3,6 @@ package ui
 import (
 	"bufio"
 	"fmt"
-	"github.com/Foohx/akam-fw/tools/assistant/internal/testhook"
 	"io"
 	"os"
 	"os/signal"
@@ -35,15 +34,6 @@ type Plain struct {
 
 	progLabel string
 	progLast  int
-}
-
-// NewPlain builds a Plain on the process terminal.
-func NewPlain(dry, color bool, log *state.Log, secrets *state.Secrets) *Plain {
-	return &Plain{
-		In: bufio.NewReader(os.Stdin), Out: os.Stdout, ErrOut: os.Stderr,
-		Color: color, DryRun: dry, ForceTT: testhook.Env("AKAM_FORCE_TTY") == "1",
-		InFile: os.Stdin, ErrFile: os.Stderr, Log: log, Secrets: secrets, progLast: -1,
-	}
 }
 
 // Redact masks the registered secrets (and password assignments) in a text; the session UI calls it
@@ -81,6 +71,9 @@ func (p *Plain) Err(s string) {
 }
 func (p *Plain) Hint(s string) { fmt.Fprintf(p.Out, "  What to do: %s\n", textsafe.Clean(s)) }
 func (p *Plain) Blank()        { fmt.Fprintln(p.Out) }
+
+// Reveal prints s as it is (cleaned of control characters), without logging it.
+func (p *Plain) Reveal(s string) { fmt.Fprintln(p.Out, textsafe.Clean(s)) }
 
 func (p *Plain) Fail(msg, hint string) error {
 	p.Err(msg)

@@ -29,7 +29,7 @@ func warn(s string) {
 }
 
 // Warnings lists the privacy settings that could not be applied (a FAT/exFAT or network path cannot
-// hold an ACL). They are not errors: doctor and the log show them.
+// hold an ACL). They are not errors: akam doctor shows them.
 func Warnings() []string {
 	warnMu.Lock()
 	defer warnMu.Unlock()

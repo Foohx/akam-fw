@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Foohx/akam-fw/tools/assistant/internal/backuploc"
+	"github.com/Foohx/akam-fw/tools/assistant/internal/backups"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/fsutil"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/installer"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/installer/appfs"
@@ -86,30 +87,12 @@ type sumLine struct{ hash, name string }
 
 // parseSums reads a sha256sum / md5sum file: "<hex>  <name>" or "<hex> *<name>", blank and # lines ignored.
 func parseSums(b []byte, hexLen int) ([]sumLine, error) {
-	var out []sumLine
-	for i, l := range strings.Split(string(b), "\n") {
-		l = strings.TrimRight(l, "\r")
-		if strings.TrimSpace(l) == "" || strings.HasPrefix(l, "#") {
-			continue
-		}
-		if len(l) < hexLen+2 || l[hexLen] != ' ' {
-			return nil, fmt.Errorf("line %d is not a checksum line", i+1)
-		}
-		h := l[:hexLen]
-		if _, err := hex.DecodeString(h); err != nil {
-			return nil, fmt.Errorf("line %d is not a checksum line", i+1)
-		}
-		name := strings.TrimPrefix(l[hexLen+1:], " ")
-		name = strings.TrimPrefix(name, "*")
-		if name == "" || !filepath.IsLocal(name) || strings.Contains(name, `\`) {
-			return nil, fmt.Errorf("line %d names %q, which is not a file of this folder", i+1, name)
-		}
-		out = append(out, sumLine{strings.ToLower(h), filepath.ToSlash(name)})
+	ls, err := backups.ParseSums(b, hexLen)
+	out := make([]sumLine, len(ls))
+	for i, l := range ls {
+		out[i] = sumLine{l.Hash, l.Name}
 	}
-	if len(out) == 0 {
-		return nil, fmt.Errorf("it lists no file")
-	}
-	return out, nil
+	return out, err
 }
 
 // ---- layouts ----

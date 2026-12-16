@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	camssh "github.com/Foohx/akam-fw/tools/assistant/internal/camera/ssh"
+	"github.com/Foohx/akam-fw/tools/assistant/internal/fsutil"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/platform"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/rtsp"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/state"
@@ -53,6 +54,9 @@ func (a *App) cmdDoctor() error {
 		} else {
 			a.UI.Say("  Console: this console refuses colours; the plain text screens are used (use Windows Terminal for the full-screen menu).")
 		}
+	}
+	for _, w := range fsutil.Warnings() {
+		a.UI.Warn(w + " (the folder may sit on a FAT/exFAT or network drive; other accounts of this computer may read it)")
 	}
 	if os_ == "unknown" && runtime.GOOS == "linux" {
 		a.UI.Warn("only Arch Linux and Debian/Ubuntu packages are named here; other Linux systems work, install the tools with your package manager.")

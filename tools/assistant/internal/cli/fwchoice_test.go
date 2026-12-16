@@ -36,7 +36,7 @@ func relJSON(tag string, draft, pre bool) string {
 func relJSONFor(model, tag string, draft, pre bool) string {
 	ver := strings.TrimPrefix(tag, "v")
 	return fmt.Sprintf(`{"tag_name":%q,"draft":%t,"prerelease":%t,"published_at":"2026-05-06T00:00:00Z","assets":[`+
-		`{"name":"akam-kit-%s-%s.tar.xz"},{"name":"SHA256SUMS"},{"name":"SHA256SUMS.sig"}]}`, "firmware-"+tag, draft, pre, model, ver)
+		`{"name":"akam-kit-%s-%s.tar.xz"},{"name":"SHA256SUMS"}]}`, "firmware-"+tag, draft, pre, model, ver)
 }
 
 var errNoNet = errors.New("no network in this test")
@@ -108,11 +108,6 @@ func useAPI(t *testing.T, e *env, a *fwAPI) {
 	e.http = kittest.ClientFor(a.srv)
 	t.Setenv("AKAM_API_URL_BASE", a.srv.URL)
 	t.Setenv("AKAM_KIT_URL_BASE", a.srv.URL)
-	f := filepath.Join(t.TempDir(), "allowed_signers")
-	if err := os.WriteFile(f, a.kb.AllowedSigners, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("AKAM_ALLOWED_SIGNERS", f)
 }
 
 // fwWorld is an Akam camera (the fake) with a verified backup, an image that was built from the kit 1.0.0, and
@@ -279,7 +274,7 @@ func TestReleaseWithoutAnImageLeavesTheStateUntouched(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(kitDir, "MARK"), []byte("previous kit"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	keys := []string{"mode", "kit_path", "kit_sha", "kit_format", "kit_unsigned_ok", "kit_version", "step_get_kit_done", "image_path", "image_sha", "image_kit_sha", "step_image_done"}
+	keys := []string{"mode", "kit_path", "kit_sha", "kit_format", "kit_dir_ok", "kit_version", "step_get_kit_done", "image_path", "image_sha", "image_kit_sha", "step_image_done"}
 	snap := func() string {
 		var out []string
 		for _, k := range keys {
@@ -306,18 +301,18 @@ func TestReleaseWithoutAnImageLeavesTheStateUntouched(t *testing.T) {
 }
 
 // A kit that is already recorded with the same version is not trusted: the release is downloaded and verified
-// again, whatever was recorded (even a local unsigned kit).
+// again, whatever was recorded (even a local folder kit).
 func TestRecordedKitOfTheSameVersionIsNeverReused(t *testing.T) {
 	w := newFwWorld(t, relList(relJSON("v1.0.0", false, false)), "")
-	w.writeState(readAll(t, filepath.Join(w.state, "state")) + "mode=kit\nkit_version=1.0.0\nkit_unsigned_ok=1\nkit_path=/somewhere/else/akam-kit-lsc-indoor-1080p-ak3918-1.0.0.tar.xz\n")
+	w.writeState(readAll(t, filepath.Join(w.state, "state")) + "mode=kit\nkit_version=1.0.0\nkit_dir_ok=1\nkit_path=/somewhere/else/akam-kit-lsc-indoor-1080p-ak3918-1.0.0.tar.xz\n")
 	r := w.update("1\ny\n\n10\n")
 	expectRC(t, r, 0)
-	contains(t, r.out+r.err, "ok: signature valid", "Kit verified")
-	if w.api.kitHits() != 3 {
+	contains(t, r.out+r.err, "matches SHA256SUMS", "Kit verified")
+	if w.api.kitHits() != 2 {
 		t.Errorf("downloads %v", w.api.hits)
 	}
-	if w.readState("kit_unsigned_ok") != "0" || w.readState("fw_source") != "release:1.0.0" {
-		t.Errorf("unsigned %q source %q", w.readState("kit_unsigned_ok"), w.readState("fw_source"))
+	if w.readState("kit_dir_ok") != "0" || w.readState("fw_source") != "release:1.0.0" {
+		t.Errorf("dir_ok %q source %q", w.readState("kit_dir_ok"), w.readState("fw_source"))
 	}
 }
 
@@ -376,18 +371,18 @@ func TestChooserNoReleasePublishedYet(t *testing.T) {
 	contains(t, r.out+r.err, "No Akam firmware release is published on GitHub for this camera model yet", "1) The image already built from your backup (")
 }
 
-// Choosing the release of the kit that the image was built from: downloaded, verified by signature, the image
+// Choosing the release of the kit that the image was built from: downloaded, verified by SHA256SUMS, the image
 // is the one on record, then the red box; the source is recorded once the write is verified.
 func TestUpdateWithAReleaseWritesAndRecordsIt(t *testing.T) {
 	w := newFwWorld(t, relList(relJSON("v1.0.0", false, false)), "fw_version=0.5.0\n")
 	r := w.update("1\ny\n\n10\n")
 	expectRC(t, r, 0)
-	contains(t, r.out+r.err, "Which firmware?", "1) Akam 1.0.0 (latest)", "ok: signature valid", "Kit verified (format 2,",
+	contains(t, r.out+r.err, "Which firmware?", "1) Akam 1.0.0 (latest)", "matches SHA256SUMS", "Kit verified (format 2,",
 		"Updating: WRITES THE CAMERA FLASH", "Image md5 written and read back: "+w.imgMD5)
 	if !bytes.Equal(w.cam.Mtd7(), w.imgData) {
 		t.Fatal("the image was not written")
 	}
-	if got := strings.Join(w.api.hits, " "); got != "/firmware-v1.0.0/akam-kit-lsc-indoor-1080p-ak3918-1.0.0.tar.xz /firmware-v1.0.0/SHA256SUMS /firmware-v1.0.0/SHA256SUMS.sig" {
+	if got := strings.Join(w.api.hits, " "); got != "/firmware-v1.0.0/akam-kit-lsc-indoor-1080p-ak3918-1.0.0.tar.xz /firmware-v1.0.0/SHA256SUMS" {
 		t.Errorf("downloads: %s", got)
 	}
 	if w.readState("fw_source") != "release:1.0.0" || w.readState("fw_version") != "1.0.0" || w.readState("fw_choice") != "" {
@@ -410,11 +405,11 @@ func TestUpdateWithAReleaseNeedsTheRedBoxYes(t *testing.T) {
 	}
 }
 
-// The signature is checked whatever the list says: a list that names a version whose kit is tampered with
+// The checksum is checked whatever the list says: a list that names a version whose kit is tampered with
 // does not get that kit used.
 func TestReleaseKitIsVerifiedWhateverTheListSays(t *testing.T) {
 	w := newFwWorld(t, relList(relJSON("v1.0.0", false, false)), "")
-	if err := os.WriteFile(filepath.Join(w.api.kb.Dir, "akam-kit-lsc-indoor-1080p-ak3918-1.0.0.tar.xz"), []byte("not the signed kit"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(w.api.kb.Dir, "akam-kit-lsc-indoor-1080p-ak3918-1.0.0.tar.xz"), []byte("not the kit of the release"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	r := w.update("1\ny\n10\n")
@@ -441,7 +436,7 @@ func TestDowngradeNeedsAnExplicitYes(t *testing.T) {
 	r = w.update("2\ny\n\n10\n")
 	expectRC(t, r, 0)
 	contains(t, r.out+r.err, "this is a downgrade.", "Go back to Akam 1.0.0? [y/N]", "Kit verified", "not confirmed.")
-	if w.api.kitHits() != 3 {
+	if w.api.kitHits() != 2 {
 		t.Errorf("hits %v", w.api.hits)
 	}
 	w.unchanged(t)
@@ -486,7 +481,7 @@ func TestDownloadedKitIsListedAndVerifiedAgain(t *testing.T) {
 	if err := os.MkdirAll(dl, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"akam-kit-lsc-indoor-1080p-ak3918-1.0.0.tar.xz", "SHA256SUMS", "SHA256SUMS.sig"} {
+	for _, f := range []string{"akam-kit-lsc-indoor-1080p-ak3918-1.0.0.tar.xz", "SHA256SUMS"} {
 		b, _ := os.ReadFile(filepath.Join(w.api.kb.Dir, f))
 		if err := os.WriteFile(filepath.Join(dl, f), b, 0o600); err != nil {
 			t.Fatal(err)
@@ -497,7 +492,7 @@ func TestDownloadedKitIsListedAndVerifiedAgain(t *testing.T) {
 	_ = os.MkdirAll(filepath.Join(w.state, "downloads", "bad name"), 0o700)
 	r := w.update("1\ny\n\n10\n")
 	expectRC(t, r, 0)
-	contains(t, r.out+r.err, "1) Kit already downloaded: 1.0.0", "ok: signature valid", "Kit verified", "Updating: WRITES THE CAMERA FLASH")
+	contains(t, r.out+r.err, "1) Kit already downloaded: 1.0.0", "matches SHA256SUMS", "Kit verified", "Updating: WRITES THE CAMERA FLASH")
 	notContains(t, r.out+r.err, "9.9.9", "bad name")
 	if !bytes.Equal(w.cam.Mtd7(), w.imgData) {
 		t.Fatal("not written")
@@ -511,7 +506,7 @@ func TestDownloadedKitIsListedAndVerifiedAgain(t *testing.T) {
 	w.http = &kit.Client{DialContext: noNet}
 	dl = filepath.Join(w.state, "downloads", "1.0.0")
 	_ = os.MkdirAll(dl, 0o700)
-	for _, f := range []string{"akam-kit-lsc-indoor-1080p-ak3918-1.0.0.tar.xz", "SHA256SUMS", "SHA256SUMS.sig"} {
+	for _, f := range []string{"akam-kit-lsc-indoor-1080p-ak3918-1.0.0.tar.xz", "SHA256SUMS"} {
 		b, _ := os.ReadFile(filepath.Join(w.api.kb.Dir, f))
 		if f == "akam-kit-lsc-indoor-1080p-ak3918-1.0.0.tar.xz" {
 			b = append(b, 'x')
@@ -529,7 +524,7 @@ func TestKitFileFromThePathPrompt(t *testing.T) {
 	// items: kit file(1), image file, stock, Back
 	r := w.update("1\n" + kitFile + "\ny\n\n10\n")
 	expectRC(t, r, 0)
-	contains(t, r.out+r.err, "Path of the kit (.tar.xz file or folder; empty: go back)", "ok: signature valid", "Kit verified", "WRITES THE CAMERA FLASH")
+	contains(t, r.out+r.err, "Path of the kit (.tar.xz file or folder; empty: go back)", "matches SHA256SUMS", "Kit verified", "WRITES THE CAMERA FLASH")
 	if !bytes.Equal(w.cam.Mtd7(), w.imgData) || w.readState("fw_source") != "kit:"+kitFile {
 		t.Errorf("source %q", w.readState("fw_source"))
 	}

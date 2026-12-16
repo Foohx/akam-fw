@@ -23,7 +23,7 @@ import (
 
 // The install and update flows of the card-less 2K (kind cardless-appfs), on Linux, macOS and Windows, in Go only:
 //
-//	prepare-2k-sd   the first-install SD card from the signed kit (no flash is written)
+//	prepare-2k-sd   the first-install SD card from the kit (no flash is written)
 //	update          one flow: detect (signed API), kit, image, what changes, rehearsal, confirmation, write, wait,
 //	                verify, previous image kept; --rollback flashes the previous image with the same gates
 //
@@ -54,8 +54,8 @@ func (a *App) modelID2K() string {
 	return a.cameraType()
 }
 
-// kit2K returns the verified 2K kit: --kit FILE (signed tarball) or DIR (needs --allow-unsigned: a folder cannot be
-// authenticated), else the newest firmware release that has a kit for the model, downloaded over HTTPS and verified.
+// kit2K returns the verified 2K kit: --kit FILE (tarball, checked against its SHA256SUMS) or DIR (needs --allow-dir: a folder is
+// not checked against any SHA256SUMS), else the newest firmware release that has a kit for the model, downloaded over HTTPS and verified.
 func (a *App) kit2K() (*appfs.Kit, error) {
 	model := a.modelID2K()
 	path := a.Opt.Kit
@@ -70,24 +70,19 @@ func (a *App) kit2K() (*appfs.Kit, error) {
 		return nil, a.UI.Fail("kit not found: "+path, "check the path given to --kit.")
 	}
 	if st.IsDir() {
-		if !a.Opt.AllowUnsigned {
-			return nil, a.UI.Fail("the kit is a folder, which cannot be authenticated (no signature to check).",
-				"pass the signed .tar.xz, or --allow-unsigned if you trust where this folder came from.")
+		if !a.Opt.AllowDir {
+			return nil, a.UI.Fail("the kit is a folder, which is not checked against any SHA256SUMS.",
+				"pass the .tar.xz of the release, or --allow-dir if you built this folder yourself.")
 		}
-		// a local folder the operator trusts (--allow-unsigned): the only place a development (test grade) kit is accepted
+		// a local folder the operator trusts (--allow-dir): the only place a development (test grade) kit is accepted
 		k, err := appfs.LoadKit(path, appfs.AllowTestGrade())
 		if err != nil {
 			return nil, a.UI.Fail("the kit is not usable: "+ui.Sanitize(err.Error()), "get the kit of the 2K from the release.")
 		}
 		if k.IsTestGrade() {
-			a.UI.Warn("this kit is a DEVELOPMENT kit (kit_grade=" + ui.Sanitize(k.Manifest["kit_grade"]) + "), not a release, and a folder carries no signature: you are trusting it entirely.")
+			a.UI.Warn("this kit is a DEVELOPMENT kit (kit_grade=" + ui.Sanitize(k.Manifest["kit_grade"]) + "), not a release, and a folder is not checked against any SHA256SUMS: you are trusting it entirely.")
 		}
 		return k, a.kitModelCheck(k, model)
-	}
-	if a.Opt.Kit == "" { // downloaded: the signature file must be there (download2KKit fetched it); never an unsigned prompt
-		if _, e := os.Stat(filepath.Join(filepath.Dir(path), "SHA256SUMS.sig")); e != nil {
-			return nil, a.UI.Fail("the downloaded kit has no signature: refused.", "use a signed release, or a kit you already trust: --kit FILE --allow-unsigned.")
-		}
 	}
 	tmp, err := os.MkdirTemp(a.St.Dir, "kit2k-")
 	if err != nil {
@@ -95,16 +90,13 @@ func (a *App) kit2K() (*appfs.Kit, error) {
 	}
 	defer os.RemoveAll(tmp)
 	ext := filepath.Join(tmp, "kit")
-	// a downloaded kit is never accepted unsigned; --allow-unsigned only covers a local --kit FILE
-	allowUnsigned := a.Opt.AllowUnsigned && a.Opt.Kit != ""
-	unsigned := allowUnsigned
 	opts := kit.Options{
-		AllowedSigners: a.allowedSigners(), UserSigners: a.userSigners(), AllowUnsigned: allowUnsigned, Expect: a.Opt.ExpectSHA256,
+		Expect:    a.Opt.ExpectSHA256,
 		ExtractTo: ext, Layout: appfs.KitLayout(), ExpectModel: model,
 		Say:  func(s string) { a.UI.Say("  " + s) },
 		Warn: func(s string) { fmt.Fprintln(a.Streams.Err, "WARNING: "+s) },
 	}
-	if _, err := a.verifyKitFile(opts, path, &unsigned); err != nil {
+	if _, err := a.verifyKitFile(opts, path); err != nil {
 		return nil, err
 	}
 	k, err := appfs.LoadKit(ext)
@@ -119,9 +111,6 @@ func (a *App) kitModelCheck(k *appfs.Kit, model string) error {
 		return a.UI.Fail(fmt.Sprintf("this kit is for %s, not %s.", models.Label(got), models.Label(model)), "use the kit of this camera's model.")
 	}
 	a.UI.Good(fmt.Sprintf("  Kit verified (version %s, source %s).", k.Version(), shortCommit(k.Commit())))
-	if t := a.signerText(); t != "" {
-		a.UI.Good("  " + t)
-	}
 	return nil
 }
 
@@ -132,7 +121,7 @@ func shortCommit(c string) string {
 	return c
 }
 
-// download2KKit downloads the tarball, SHA256SUMS and signature of the wanted (or newest) release into the downloads
+// download2KKit downloads the tarball, SHA256SUMS of the wanted (or newest) release into the downloads
 // folder and returns the tarball path. Nothing is run; verification is the caller's.
 func (a *App) download2KKit(model string) (string, error) {
 	ver := strings.TrimPrefix(a.Opt.Version, "v")
@@ -148,6 +137,9 @@ func (a *App) download2KKit(model string) (string, error) {
 	if !validKitVersion(ver) {
 		return "", a.UI.Fail(fmt.Sprintf("'%s' is not a valid version.", ver), "use a number such as 0.1.0.")
 	}
+	if err := kit.CheckFirmwareVersion(ver); err != nil {
+		return "", a.UI.Fail(err.Error()+".", "see https://github.com/"+a.repo()+"/releases for the releases this assistant can use.")
+	}
 	base := fmt.Sprintf("https://github.com/%s/releases/download/%s", a.repo(), kit.ReleaseTag(ver))
 	a.UI.Say("  Release source: " + a.repoText() + ".")
 	if o := testhook.Env("AKAM_KIT_URL_BASE"); o != "" { // test hook; still HTTPS only
@@ -158,19 +150,14 @@ func (a *App) download2KKit(model string) (string, error) {
 		return "", a.UI.Fail("cannot create "+dir+": "+err.Error(), "")
 	}
 	file := kit.KitFile(model, ver)
-	// The signature is mandatory for a download: a release without SHA256SUMS.sig is refused, whatever --version or
-	// --allow-unsigned say (an unsigned kit can only be a local file the operator chose: --kit FILE --allow-unsigned).
+	// The kit is only used when its line in SHA256SUMS of the same release matches (kit.VerifyTarball).
 	for _, f := range []struct {
 		name string
 		max  int64
-	}{{file, int64(kit.MaxKitDownload)}, {"SHA256SUMS", kit.MaxSmallDownload}, {"SHA256SUMS.sig", kit.MaxSmallDownload}} {
+	}{{file, int64(kit.MaxKitDownload)}, {"SHA256SUMS", kit.MaxSmallDownload}} {
 		_ = os.Remove(filepath.Join(dir, f.name))
 		if err := a.download(base+"/"+f.name, filepath.Join(dir, f.name), f.max); err != nil {
 			var he *kit.HTTPError
-			if f.name == "SHA256SUMS.sig" && errors.As(err, &he) && (he.Code == 404 || he.Code == 410) {
-				return "", a.UI.Fail(fmt.Sprintf("firmware release %s has no signature (SHA256SUMS.sig): its kit cannot be authenticated, so it is refused.", ver),
-					"use another release (without --version the newest signed one is taken), or a kit you already trust: --kit FILE --allow-unsigned.")
-			}
 			if errors.As(err, &he) && (he.Code == 404 || he.Code == 410) {
 				return "", a.UI.Fail(fmt.Sprintf("firmware release %s was not found, or it has no kit for %s (%s).", ver, models.Label(model), f.name),
 					fmt.Sprintf("see https://github.com/%s/releases, or use a kit you already have: --kit FILE.", a.repo()))
@@ -258,6 +245,9 @@ func (a *App) cmdPrepare2KSD() error {
 		return a.UI.Fail("preparing the card failed.", "the camera was not touched; fix the problem above and retry.")
 	}
 	a.UI.Good(fmt.Sprintf("  Card ready (%d files, every one checked by sha256 after the write).", len(card.Files)))
+	if setup != nil {
+		a.keepChosen(setup.AuthUser, setup.AuthPass, setup.MQTTHost, setup.MQTTUser, setup.MQTTPass)
+	}
 	a.UI.Say("  Next: power the camera off, insert the card, power it on, wait about 3 minutes, then run: " + Prog + " find-camera")
 	return nil
 }
@@ -375,7 +365,7 @@ func (a *App) cmdUpdate2K() error {
 	if a.UI.Dry() {
 		for _, l := range []string{
 			"1. read the model and the Akam version from the camera over the signed API (read only)",
-			"2. verify the kit (signature, checksums, model) and build the image from your backup, or take the previous image",
+			"2. verify the kit (checksums, model) and build the image from your backup, or take the previous image",
 			"3. show what changes: versions, image hashes, the files that differ",
 			"4. rehearsal on the camera: stops the app, moves the helpers to RAM, restores everything, writes no flash (asks first)",
 			"5. the explicit confirmation of the write: recovery means at hand, then the image hash and the partition typed by you",

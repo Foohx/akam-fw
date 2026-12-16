@@ -121,12 +121,18 @@ func (a *App) askSetup2K() (*appfs.Setup2K, error) {
 			s.Settings[k.key] = v
 		}
 	}
-	// Motion detection (the position, heading and 8-way direction of what moves, for Home Assistant and the tracker's search): on by default on the 2K,
-	// so the question offers to turn it off; the sensitivity keeps the camera's own (5) on an empty answer. Asked last: closed input skips it.
-	if yes("  Turn motion detection off (it is on by default: where something moves in the picture, for Home Assistant and the tracker's search)?") {
-		s.Settings["motion.enabled"] = "0"
-	} else if v, ok := a.askNumber2K("motion.sensitivity", "Motion sensitivity, 5 is the default"); ok {
-		s.Settings["motion.sensitivity"] = v
+	// Person detection (the NPU inference: person boxes, tracking, patrol scenes) and motion detection (the position, heading and 8-way direction of what
+	// moves, for Home Assistant and the tracker's search) are two separate choices, both off by default on the 2K like every feature but SSH and RTSP.
+	// Motion does not need the person detection: it reads the picture channel, which runs anyway for the scene check. The sensitivity keeps the camera's
+	// own (5) on an empty answer. Asked last: closed input skips them.
+	if yes("  Person detection (NPU; off by default; tracking and patrol scenes need it)?") {
+		s.Detect = true
+	}
+	if yes("  Motion detection (off by default: where something moves in the picture, for Home Assistant and the tracker's search)?") {
+		s.Settings["motion.enabled"] = "1"
+		if v, ok := a.askNumber2K("motion.sensitivity", "Motion sensitivity, 5 is the default"); ok {
+			s.Settings["motion.sensitivity"] = v
+		}
 	}
 	if len(s.Settings) == 0 {
 		s.Settings = nil

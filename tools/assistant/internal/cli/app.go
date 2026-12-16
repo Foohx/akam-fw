@@ -60,10 +60,18 @@ type Hooks struct {
 	HTTP *kit.Client
 	// SD is the microSD card layer; nil uses the real one (guards on /sys, writes through `akam sd-helper`).
 	SD sdcard.Backend
+	// Control builds the camera API of the control screens (the 2K's signed API); nil uses the real one.
+	Control func(ip string) (CamControl, error)
+	// Clipboard copies text (tests); nil uses the system tool or the terminal.
+	Clipboard func(text string) bool
+	// Reboot restarts the camera at ip over SSH; nil uses the real one.
+	Reboot func(ip string) error
 	// CamAPI builds the client of a camera's signed control API (update of the 2K); nil uses the real one.
 	CamAPI func(host string, k akamapi.Key) *akamapi.Client
 	// Backup2K reads the six partitions of the 2K into a folder (backup-2k); nil uses appfs.Backup over SSH.
-	Backup2K func(ctx context.Context, dial func(port int) (appfs.Conn, error), dir string, say func(string)) (*appfs.BackupResult, error)
+	// SourceRoot is the source checkout `build` runs the repository scripts in (tests); "" looks for the real one.
+	SourceRoot string
+	Backup2K   func(ctx context.Context, dial func(port int) (appfs.Conn, error), dir string, say func(string)) (*appfs.BackupResult, error)
 }
 
 // App is one run of the program.
@@ -84,7 +92,6 @@ type App struct {
 	Ctx        context.Context
 	envSecrets map[string]string // AKAM_*PASS* read once at start-up (the environment no longer has them)
 
-	lastSigner   string     // which key signed the kit just verified (trustcmds.go)
 	rel          *relCache  // the release list of this session (fwsource.go)
 	staged       *stagedKit // a verified kit waiting to be installed (fwkit.go)
 	cliFW        fwSource   // the firmware named on the command line (zero: none): the chooser is skipped
@@ -94,6 +101,8 @@ type App struct {
 	ctlReported  bool            // the last ctlExchange already explained its failure
 	ctlNoKey     bool            // the user declined to make an API key in this run: not asked again
 	live         *liveHealth     // what a flow read of the chosen camera this session (header badges)
+	changeSource string          // where the settings written now come from: "install", "assistant" (the change log)
+	changeWhere  string          // the screen: "Options", "Control"
 	tn           *telnet.Session // the maintenance telnet session (backup, flash)
 	passphrase   *string
 	exitOverride int
@@ -346,7 +355,8 @@ func (a *App) dispatch(cmd string) error {
 	if cmd == "track" || cmd == "wifi" || cmd == "settings" {
 		return usageErr(fmt.Sprintf("akam: %s is a command of the Rotatable 2K (its options go through the signed API); see %s help", cmd, Prog))
 	}
-	if gatedCommands[cmd] && !((cmd == "talk" || cmd == "say") && a.is2K()) { // talk and say need only RTSP and the API: the 2K serves them
+	revealOnly := cmd == "config" && a.Opt.CfgReveal                                         // reads this computer's files only: any model
+	if gatedCommands[cmd] && !revealOnly && !((cmd == "talk" || cmd == "say") && a.is2K()) { // talk and say need only RTSP and the API: the 2K serves them
 		if err := a.modelGate(cmd); err != nil {
 			return err
 		}
@@ -425,8 +435,6 @@ func (a *App) dispatch(cmd string) error {
 			return usageErr("akam: step needs a name: " + strings.Join(state.Steps, " "))
 		}
 		return a.runStep(args[0])
-	case "trust-key":
-		return a.cmdTrustKey(args)
 	case "release-source":
 		return a.cmdReleaseSource(args)
 	case "get-kit":
@@ -461,6 +469,10 @@ func (a *App) dispatch(cmd string) error {
 		return a.cmdBackup2K()
 	case "backup-location":
 		return a.cmdBackupLocation(args)
+	case "assistant-settings":
+		return a.cmdAssistantSettings(args)
+	case "changes":
+		return a.cmdChanges(args)
 	case "import-backup":
 		return a.cmdImportBackup(args)
 	case "appfs-build":
@@ -468,7 +480,7 @@ func (a *App) dispatch(cmd string) error {
 	case "appfs-flash":
 		return a.cmdAppfsFlash()
 	case "build":
-		return a.notYet(cmd)
+		return a.cmdBuild()
 	}
 	return usageErr(fmt.Sprintf("akam: unknown command '%s' (see %s help)", cmd, Prog))
 }

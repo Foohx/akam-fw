@@ -405,3 +405,8 @@ func appFakeCopy(t testing.TB, src string) string {
 	}
 	return dst
 }
+
+// NewDevice returns a block (typ TypeBlock) or character (TypeChar) device node.
+func NewDevice(name string, typ FileType, mode uint16, major, minor uint32) *Node {
+	return &Node{Name: name, Type: typ, Mode: mode, Major: major, Minor: minor}
+}

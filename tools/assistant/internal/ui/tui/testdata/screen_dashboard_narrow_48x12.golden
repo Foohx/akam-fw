@@ -1,0 +1,12 @@
+  AKAM  0.9                           4 cameras
+ ──────────────────────────────────────────────
+ ▌ living-room  2K                     ▲ update
+   ● 2.3.1 → 2.4.0           backup 12 days ago
+   garage  1080p                   ✓ up to date
+   ● 1.4.2                   backup 3 hours ago
+   front-door  1080p                ! no backup
+   ● stock                         backup never
+   attic  2K                          ○ offline
+   ○ 2.4.0                    backup 2 days ago
+ ──────────────────────────────────────────────
+ ↑↓ move  Enter open  u update  ? keys

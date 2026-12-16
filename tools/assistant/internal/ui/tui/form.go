@@ -294,7 +294,7 @@ func (m *Form) key(k tea.KeyMsg) tea.Cmd {
 	}
 	wasHelp := m.help
 	switch k.String() {
-	case "up", "down", "j", "k": // the help follows the focus
+	case "up", "down": // the help follows the focus
 	default:
 		m.help = false
 	}
@@ -324,9 +324,9 @@ func (m *Form) key(k tea.KeyMsg) tea.Cmd {
 			return m.flush()
 		}
 		m.Done = true
-	case "up", "k":
+	case "up":
 		m.move(-1)
-	case "down", "j":
+	case "down":
 		m.move(1)
 	case "tab":
 		m.switchGroup(1)

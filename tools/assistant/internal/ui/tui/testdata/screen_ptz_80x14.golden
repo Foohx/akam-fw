@@ -1,0 +1,14 @@
+  AKAM  living-room › Control › PTZ                              ▶ moving right
+ ──────────────────────────────────────────────────────────────────────────────
+
+          ▲            pan   ━━━━━━●━━━━━━━━━━━━━━━━━  1200
+       ◀  ●  ▶         tilt  ━━━●━━━━━━━━━━━━━━━━━━━━  340
+          ▼            speed ●━━━━━━━  slow
+
+   Hold an arrow to move. The head stops on its own a moment after you let go.
+
+   h    Home      back to the home position
+   k    Park      turn the lens away, for privacy
+
+ ──────────────────────────────────────────────────────────────────────────────
+ ←↑↓→ move  + - speed  h home  k park  Esc back

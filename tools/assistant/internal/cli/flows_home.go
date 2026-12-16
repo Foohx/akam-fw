@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Foohx/akam-fw/tools/assistant/internal/changelog"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/discover"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/ui"
 )
@@ -168,6 +169,16 @@ func (a *App) reportFlowError(e error) {
 }
 
 func (a *App) homeAction(act string) error {
+	switch act {
+	case "setup":
+		return a.withChangeSource(changelog.SrcInstall, "install", func() error { return a.homeActionRun(act) })
+	case "options":
+		return a.withChangeSource(changelog.SrcAssistant, "Options", func() error { return a.homeActionRun(act) })
+	}
+	return a.homeActionRun(act)
+}
+
+func (a *App) homeActionRun(act string) error {
 	if a.is2K() { // the card-less 2K: its own install and update flows, everything else stays refused
 		switch act {
 		case "setup":
@@ -185,6 +196,11 @@ func (a *App) homeAction(act string) error {
 			}
 			return a.flowOptions2K()
 		}
+	}
+	if act == "configs" && a.is2K() { // the 2K has no config flows yet, but its kept passwords can be shown
+		a.banner("Passwords and Wi-Fi kept on this computer")
+		a.revealMenu()
+		return nil
 	}
 	if gatedActions[act] {
 		if err := a.modelGate(act); err != nil {
@@ -209,6 +225,8 @@ func (a *App) homeAction(act string) error {
 	case "find", "camera":
 		_, err := a.chooseCamera()
 		return err
+	case "import":
+		return a.flowImport()
 	case "settings":
 		return a.flowSettings()
 	case "configs":
@@ -217,4 +235,14 @@ func (a *App) homeAction(act string) error {
 		return a.cmdDoctor()
 	}
 	return nil
+}
+
+// flowImport asks for the folder of a backup made earlier and brings it into the backup folder
+// (import-backup: verified copy, the source is never changed).
+func (a *App) flowImport() error {
+	dir, err := a.UI.Prompt("  Folder of the backup you already have (empty: cancel):", "")
+	if err != nil || strings.TrimSpace(dir) == "" {
+		return nil
+	}
+	return a.cmdImportBackup([]string{"--from", strings.TrimSpace(dir)})
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/Foohx/akam-fw/tools/assistant/internal/camera/akamapi"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/camopt"
+	"github.com/Foohx/akam-fw/tools/assistant/internal/profile"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/ui"
 )
 
@@ -318,6 +319,7 @@ func (a *App) run2KOpts(title string, changes []camopt.Change, showKeys []string
 	if err != nil {
 		return a.api2KFail(err)
 	}
+	a.observeSettings(cur)
 	if len(changes) > 0 {
 		if err := a.send2K(cl, cur, changes); err != nil {
 			return err
@@ -396,6 +398,7 @@ func (a *App) report2K(cl *akamapi.Client, todo []camopt.Change) error {
 		}
 		switch {
 		case r.OK:
+			a.recordChange(k, r.Value)
 			v := ui.Sanitize(r.Value)
 			if known {
 				v = camopt.Display2K(o, r.Value)
@@ -409,6 +412,7 @@ func (a *App) report2K(cl *akamapi.Client, todo []camopt.Change) error {
 			a.UI.Err(fmt.Sprintf("the camera refused %s: %s", k, ui.Sanitize(strings.TrimSpace(r.Error+" "+r.Detail))))
 		}
 	}
+	a.keep2K(kv, res.Results)
 	if failed > 0 {
 		if res.Status == 207 {
 			return a.UI.Fail("some settings were applied and some failed (see above).", "read them back with: "+Prog+" settings get KEY.")
@@ -416,6 +420,24 @@ func (a *App) report2K(cl *akamapi.Client, todo []camopt.Change) error {
 		return a.UI.Fail("the camera refused the change.", "nothing was applied.")
 	}
 	return nil
+}
+
+// keep2K records, for this camera, the passwords the camera accepted in one PATCH (stream user and password, MQTT
+// broker, user and password), so `config show --reveal` can show them. A removed password removes its copy.
+func (a *App) keep2K(kv map[string]string, results map[string]akamapi.KeyResult) {
+	ok := func(k string) bool { r, in := results[k]; _, asked := kv[k]; return in && asked && r.OK }
+	if ok("rtsp.password") {
+		a.keepChosen(kv["rtsp.user"], kv["rtsp.password"], "", "", "")
+	}
+	if ok("rtsp.user") && kv["rtsp.user"] == "" {
+		a.dropSecrets(profile.AuthPassword, profile.AuthPasswordUser)
+	}
+	if ok("mqtt.password") {
+		a.keepChosen("", "", kv["mqtt.host"], kv["mqtt.user"], kv["mqtt.password"])
+		if kv["mqtt.password"] == "" {
+			a.dropSecrets(profile.MQTTPassword, profile.MQTTPasswordHost, profile.MQTTPasswordUser)
+		}
+	}
 }
 
 // when2K is the "applied / needs a restart" note of one result.

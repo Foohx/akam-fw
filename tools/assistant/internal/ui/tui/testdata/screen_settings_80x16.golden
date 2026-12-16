@@ -1,0 +1,16 @@
+  AKAM  Settings                                                  assistant 0.9
+ ──────────────────────────────────────────────────────────────────────────────
+ BACKUPS
+ ▌ Backup folder           ~/Documents/Akam backups   212 GB free, local disk
+ NETWORK
+   Check cameras on open   [on]  off                  local network, 1.5 s each
+   Look for new versions   [daily]  off               one request to the source
+   Release source          official                   GitHub releases
+ DISPLAY
+   Colours                 [auto]  dark  light  none
+ THIS COMPUTER
+   Check this computer     ›                          what works, what is not
+   State folder            ~/.local/state/akam        read-only
+   Licences                ›
+ ──────────────────────────────────────────────────────────────────────────────
+ ↑↓ move  Enter edit  ←→ switch  Esc back

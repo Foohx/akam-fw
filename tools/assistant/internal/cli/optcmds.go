@@ -145,7 +145,7 @@ func (a *App) cmdVideo(args []string) error {
 		for _, ch := range changes {
 			o, _ := camopt.Find(ch.ID)
 			// one SET at a time, like the bash wizard: the first refusal stops the command
-			res, err := camopt.Apply(a.exchanger(c), []camopt.Change{ch})
+			res, err := a.applyOpts(c, []camopt.Change{ch})
 			if err != nil {
 				return audioUsage(err.Error())
 			}

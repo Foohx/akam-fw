@@ -212,14 +212,15 @@ func TestAPasswordJustSentIsNotDeletedFromTheCamerasSavedSecrets(t *testing.T) {
 		t.Errorf("the saved copy that was just sent was deleted: %v %v", sec, err)
 	}
 	notContains(t, r.out, "out of date")
-	// a different password was sent: the saved copy IS out of date
+	// a different password was sent: the copy kept for the camera follows it
 	e.writeSecrets(e.cameraPlace("salon"), profile.AuthPassword, "older-pass-1111", profile.AuthPasswordUser, "viewer")
 	e.writeCfg(e.globalPlace(), "auth.enabled", "1", "auth.user", "viewer2")
 	e.writeSecrets(e.globalPlace(), profile.AuthPassword, pwStream, profile.AuthPasswordUser, "viewer2")
 	r = e.cr("y\n", "config", "apply", "--global")
 	expectRC(t, r, 0)
-	if profile.Exists(e.cameraPlace("salon"), profile.Secrets) {
-		t.Error("an out of date copy stayed")
+	sec, err = profile.Load(e.cameraPlace("salon"), profile.Secrets)
+	if err != nil || sec.Get(profile.AuthPassword) != pwStream || sec.Get(profile.AuthPasswordUser) != "viewer2" {
+		t.Errorf("the copy kept for the camera does not follow the password that was sent: %v %v", sec, err)
 	}
 }
 

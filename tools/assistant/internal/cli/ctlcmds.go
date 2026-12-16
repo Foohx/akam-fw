@@ -162,6 +162,7 @@ func (a *App) ctlSet(c *camssh.Client, key, val string) (restart bool, err error
 	r := ctl.ParseSet(out)
 	switch {
 	case r.OK:
+		a.recordChange(key, val)
 		if r.NotSaved {
 			a.UI.Warn(fmt.Sprintf("%s is %s now, but the camera could not save it: it will be lost at the next reboot (%s).", key, val, r.Line))
 		}

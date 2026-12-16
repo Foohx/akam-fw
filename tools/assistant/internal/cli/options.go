@@ -14,20 +14,21 @@ const Prog = "akam"
 
 // Options are the command-line flags (same names as ./akam help, plus --trust-new-host-key).
 type Options struct {
-	Kit, Version, Model, ExpectSHA256, BackupDir, BackupCopy, IP, Identity, Image string
-	Out, Comp, Device, Pubkey, SSID, Profile, Camera, StateDir                    string
-	TrustNewHostKey                                                               string
-	Builder                                                                       string // --builder native|tools (the image step)
-	PasswordFile                                                                  string
-	AllowUnsigned, AllowUnknownComp, ManualTelnet, Plain, DryRun, NoColor         bool
-	RescueTelnet                                                                  bool // prepare-2k-sd --rescue-telnet
-	Stock, IncludePre                                                             bool // --stock (update: back to the stock firmware), --include-prereleases (releases, update)
-	UntestedOK                                                                    bool // --i-understand-untested (the native image builder)
+	Kit, Version, Model, ExpectSHA256, BackupDir, BackupCopy, IP, Identity, Image                      string
+	ChSetting, ChSource, ChSince, ChFormat, Out, Comp, Device, Pubkey, SSID, Profile, Camera, StateDir string
+	TrustNewHostKey                                                                                    string
+	Builder                                                                                            string // --builder native|tools (the image step)
+	PasswordFile                                                                                       string
+	AllowDir, AllowUnknownComp, ManualTelnet, Plain, DryRun, NoColor                                   bool
+	RescueTelnet                                                                                       bool // prepare-2k-sd --rescue-telnet
+	Stock, IncludePre                                                                                  bool // --stock (update: back to the stock firmware), --include-prereleases (releases, update)
+	UntestedOK                                                                                         bool // --i-understand-untested (the native image builder)
 	// TelnetNegotiate (hidden): answer telnet option negotiation (default: stay silent, as validated on hardware).
 	TelnetNegotiate bool
 	Args            []string // command and its words
 	// The config command (config.go): --global, --from CAMERA, --only GROUPS, --include-secrets.
 	CfgGlobal, CfgSecrets bool
+	CfgReveal, CfgAll     bool // config show --reveal [--all] (--yes is shared)
 	CfgFrom, CfgOnly      string
 	// The appfs commands (appfscmds.go): the card-less 2K installer.
 	ImageDir, CurrentImage, WorkDir      string
@@ -40,9 +41,9 @@ type Options struct {
 	// import-backup: --date YYYYMMDD (the folder's date), --record (make it the camera's backup). --from, --camera,
 	// --model and --yes are shared with other commands.
 	Date string
-	// Your own builds (trustcmds.go): --repo owner/name (release source of one run), --name LABEL (trust-key add).
-	Repo, Name string
-	Record     bool
+	// --repo owner/name: the release source of one run (releasesource.go).
+	Repo   string
+	Record bool
 }
 
 var negNum = regexp.MustCompile(`^-[0-9]`)
@@ -74,8 +75,8 @@ func ParseArgs(argv []string) (*Options, error) {
 			os.Setenv("NO_COLOR", "1")
 		case "--plain":
 			o.Plain = true
-		case "--allow-unsigned":
-			o.AllowUnsigned = true
+		case "--allow-dir":
+			o.AllowDir = true
 		case "--rescue-telnet":
 			o.RescueTelnet = true
 		case "--allow-unknown-stock-comp":
@@ -156,14 +157,24 @@ func ParseArgs(argv []string) (*Options, error) {
 			set(&o.PasswordFile)
 		case "--global":
 			o.CfgGlobal = true
+		case "--reveal":
+			o.CfgReveal = true
+		case "--all":
+			o.CfgAll = true
 		case "--include-secrets":
 			o.CfgSecrets = true
 		case "--from":
 			set(&o.CfgFrom)
+		case "--setting":
+			set(&o.ChSetting)
+		case "--source":
+			set(&o.ChSource)
+		case "--since":
+			set(&o.ChSince)
+		case "--format":
+			set(&o.ChFormat)
 		case "--repo":
 			set(&o.Repo)
-		case "--name":
-			set(&o.Name)
 		case "--date":
 			set(&o.Date)
 		case "--record":

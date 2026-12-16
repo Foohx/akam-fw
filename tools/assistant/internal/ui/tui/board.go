@@ -33,6 +33,7 @@ type boardView struct {
 	cursor int
 	help   bool
 	top    int
+	text   string // what was typed in a Capture board
 }
 
 var _ ui.Boarder = (*sessionUI)(nil)
@@ -51,6 +52,7 @@ func cleanBoard(b ui.Board) ui.Board {
 		out.Help[i] = c(l)
 	}
 	out.Keys = append([]ui.BoardKey(nil), b.Keys...)
+	out.Pass = append([]string(nil), b.Pass...)
 	return out
 }
 
@@ -67,6 +69,29 @@ func (s *sessionUI) CloseBoard() {
 		case <-s.st.boardKeys:
 		default:
 			return
+		}
+	}
+}
+
+// DrainBoardKeys drops the queued keys that drop reports true for and keeps the others in order (the key
+// repeats of a held arrow that piled up while the flow was busy; an Esc pressed meanwhile is kept).
+func (s *sessionUI) DrainBoardKeys(drop func(key string) bool) {
+	var keep []boardEv
+	for {
+		select {
+		case ev := <-s.st.boardKeys:
+			if !drop(ev.key) {
+				keep = append(keep, ev)
+			}
+			continue
+		default:
+		}
+		break
+	}
+	for _, ev := range keep {
+		select {
+		case s.st.boardKeys <- ev:
+		default:
 		}
 	}
 }
@@ -93,6 +118,9 @@ func (m *sessModel) setBoard(b ui.Board) {
 	id := ""
 	if bv.cursor >= 0 && bv.cursor < len(bv.b.Rows) {
 		id = bv.b.Rows[bv.cursor].ID
+	}
+	if !b.Capture || !bv.b.Capture { // a text field opens empty, and what was typed never outlives it (the reboot word)
+		bv.text = ""
 	}
 	bv.b = b
 	ids := make([]string, len(b.Rows))
@@ -128,13 +156,43 @@ func (m *sessModel) boardKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	bv := m.board
 	rows := bv.b.Rows
 	s := k.String()
+	if bv.b.Capture {
+		switch k.Type {
+		case tea.KeyRunes, tea.KeySpace:
+			for _, r := range k.Runes {
+				if r >= 0x20 && r != 0x7f && len([]rune(bv.text)) < 40 {
+					bv.text += string(r)
+				}
+			}
+			if k.Type == tea.KeySpace && len([]rune(bv.text)) < 40 {
+				bv.text += " "
+			}
+			m.boardSend("text:" + bv.text)
+		case tea.KeyBackspace:
+			if rs := []rune(bv.text); len(rs) > 0 {
+				bv.text = string(rs[:len(rs)-1])
+			}
+			m.boardSend("text:" + bv.text)
+		case tea.KeyEnter:
+			m.boardSend("enter")
+		case tea.KeyEsc, tea.KeyCtrlC:
+			m.boardSend("esc")
+		}
+		return m, nil
+	}
+	for _, p := range bv.b.Pass {
+		if p == s {
+			m.boardSend(s)
+			return m, nil
+		}
+	}
 	switch s {
-	case "up", "k":
+	case "up":
 		if bv.cursor > 0 {
 			bv.cursor--
 		}
 		return m, nil
-	case "down", "j":
+	case "down":
 		if bv.cursor < len(rows)-1 {
 			bv.cursor++
 		}
@@ -145,6 +203,13 @@ func (m *sessModel) boardKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "enter":
 		if len(rows) > 0 {
 			m.boardSend("enter")
+		}
+		return m, nil
+	case "left", "right":
+		for _, bk := range bv.b.Keys {
+			if bk.Key == s {
+				m.boardSend(s)
+			}
 		}
 		return m, nil
 	case "?":
@@ -165,7 +230,9 @@ func (m *sessModel) boardKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	for _, bk := range bv.b.Keys {
-		if strings.ToLower(bk.Key) == s {
+		// a capital letter is its own key (R reboots, D deletes); the other names match in lower case
+		capital := len(bk.Key) == 1 && bk.Key[0] >= 'A' && bk.Key[0] <= 'Z'
+		if bk.Key == s || (!capital && strings.ToLower(bk.Key) == s) {
 			m.boardSend(s)
 			return m, nil
 		}

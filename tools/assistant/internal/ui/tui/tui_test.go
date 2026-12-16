@@ -151,7 +151,7 @@ func TestInput(t *testing.T) {
 }
 
 func TestPicker(t *testing.T) {
-	m := feed(&Picker{Title: "Which one is your camera?", Items: []string{"192.0.2.60", "192.0.2.61", "None of these"}}, "down", "j", "j", "k", "enter").(*Picker)
+	m := feed(&Picker{Title: "Which one is your camera?", Items: []string{"192.0.2.60", "192.0.2.61", "None of these"}}, "down", "down", "down", "up", "enter").(*Picker)
 	if !m.Done || m.Cursor != 1 || m.Cancelled {
 		t.Errorf("%+v", m)
 	}
@@ -170,7 +170,7 @@ func TestPicker(t *testing.T) {
 func menuItems() []ui.MenuItem {
 	return []ui.MenuItem{
 		{Label: "1. Check this computer", Detail: "Why: tools must be present before anything else. Risk: none (read-only).", Status: "done"},
-		{Label: "2. Get the Akam kit", Detail: "Why: the prebuilt kit means no compiling. Risk: none (download + signature check).", Status: "todo"},
+		{Label: "2. Get the Akam kit", Detail: "Why: the prebuilt kit means no compiling. Risk: none (download + checksum check).", Status: "todo"},
 		{Label: "3. Prepare the backup microSD card", Detail: "Why: boots the camera into a rescue shell. Risk: ERASES the microSD card.", Status: "blocked"},
 		{Label: "4. Find the camera on your network", Detail: "Why: later steps need the camera address. Risk: none.", Status: "stale"},
 		{Label: "Camera: show LEDs", Detail: "Front LED and infrared LEDs (read-only).", Status: "tool"},
@@ -188,11 +188,11 @@ func TestMenu(t *testing.T) {
 		t.Errorf("the menu must start on the first step to do, not %d", m.Cursor)
 	}
 	golden(t, "menu_start", m.View())
-	feed(m, "j", "j", "j", "j", "j", "j") // stops at the last line
+	feed(m, "down", "down", "down", "down", "down", "down") // stops at the last line
 	if m.Cursor != 4 {
 		t.Errorf("cursor %d", m.Cursor)
 	}
-	feed(m, "k", "up")
+	feed(m, "up", "up")
 	if m.Cursor != 2 {
 		t.Errorf("cursor %d", m.Cursor)
 	}

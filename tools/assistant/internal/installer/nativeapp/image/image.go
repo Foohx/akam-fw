@@ -21,7 +21,7 @@ type Options struct {
 	Kit   *Kit
 	Stock *Stock
 	// KitAuth and KitInfo are the two strings of the "kit authentication" report line (the caller knows
-	// how the kit was verified: signature, directory, unsigned).
+	// how the kit was verified: SHA256SUMS, directory).
 	KitAuth, KitInfo string
 	// Epoch is the squashfs creation time and the modification time of every inode (bash:
 	// SOURCE_DATE_EPOCH, else the build time).

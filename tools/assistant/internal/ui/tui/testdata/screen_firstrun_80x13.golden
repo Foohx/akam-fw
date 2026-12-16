@@ -1,0 +1,13 @@
+  AKAM  assistant 0.9                                               linux/amd64
+ ──────────────────────────────────────────────────────────────────────────────
+
+   Welcome. Akam frees your camera from the cloud.
+   No camera here yet. Where do you want to start?
+
+ ▌ n    Set up a new camera              backs up its flash, then installs Akam
+   f    Find cameras on my network       cameras that already run Akam
+   i    Import a backup I already have   a folder of partition dumps
+
+   Backups will go to ~/Documents/Akam backups   press s to change
+ ──────────────────────────────────────────────────────────────────────────────
+ ↑↓ move  Enter choose  s settings  ? help  q quit

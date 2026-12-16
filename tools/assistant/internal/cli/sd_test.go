@@ -12,6 +12,7 @@ import (
 
 	"github.com/Foohx/akam-fw/tools/assistant/internal/assets"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/installer/nativeapp/sdcard"
+	"github.com/Foohx/akam-fw/tools/assistant/internal/profile"
 )
 
 // The SD card commands run against a regular file that plays the card (the helper's image-file mode,
@@ -87,10 +88,11 @@ func (w *sdWorld) untouched(t *testing.T) {
 	}
 }
 
+// the private *.secrets files are where chosen passwords are kept on purpose (mode 0600, tested in configreveal_test.go)
 func (w *sdWorld) allText(t *testing.T) string {
 	var sb strings.Builder
 	filepath.Walk(w.state, func(p string, info os.FileInfo, err error) error {
-		if err == nil && !info.IsDir() {
+		if err == nil && !info.IsDir() && !strings.HasSuffix(p, ".secrets") {
 			b, _ := os.ReadFile(p)
 			sb.Write(b)
 		}
@@ -134,6 +136,19 @@ func TestPrepareBackupSDWritesAVerifiedCard(t *testing.T) {
 	if os.Getenv("AKAM_WIFI_PASS") != "" {
 		t.Error("AKAM_WIFI_PASS is still in the environment")
 	}
+}
+
+// The Wi-Fi chosen for the card is kept for this camera in its private file (config show --reveal shows it).
+func TestPrepareBackupSDKeepsTheWifiForRevealing(t *testing.T) {
+	w := newSDWorld(t)
+	expectRC(t, w.run("y\n", "prepare-backup-sd", "--device", w.img), 0)
+	sec, err := profile.Load(profile.Camera("default", w.state), profile.Secrets)
+	if err != nil || sec.Get(profile.WifiSSID) != "Home Net" || sec.Get(profile.WifiPassword) != "sup3r-secret-wifi" {
+		t.Fatalf("kept: %v %v", sec, err)
+	}
+	r := w.run("y\n", "config", "show", "--reveal")
+	expectRC(t, r, 0)
+	contains(t, r.out, "Wi-Fi network:  Home Net", "Wi-Fi password: sup3r-secret-wifi")
 }
 
 func TestPrepareBackupSDDefaultsToNo(t *testing.T) {

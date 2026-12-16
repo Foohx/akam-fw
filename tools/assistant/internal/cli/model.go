@@ -185,7 +185,7 @@ func (a *App) modelGate(what string) error {
 
 // gatedCommands are the commands that run the 1080p logic on a camera (flash, SD, kit, control port, settings).
 var gatedCommands = map[string]bool{
-	"backup": true, "restore": true, "update": true, "verify": true, "image": true, "flash": true, "get-kit": true,
+	"backup": true, "restore": true, "update": true, "verify": true, "image": true, "flash": true, "get-kit": true, "build": true,
 	"prepare-backup-sd": true, "prepare-flash-sd": true, "config": true, "mqtt": true, "audio": true, "picture": true,
 	"video": true, "ntp": true, "talk": true, "say": true, "led": true, "onvif": true, "key": true, "rtsp-auth": true,
 	"hostname": true, "control-port": true, "api-key": true,

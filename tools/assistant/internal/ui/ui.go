@@ -36,6 +36,9 @@ type UI interface {
 	Err(s string)  // "ERROR: s" on stderr
 	Hint(s string) // "  What to do: s"
 	Blank()
+	// Reveal prints a line that holds a secret the user asked to see: on the screen only, never in the
+	// log, and never masked. Nothing else may carry a secret to the screen.
+	Reveal(s string)
 	// Fail shows an error and what to do, and returns ErrFailed.
 	Fail(msg, hint string) error
 
@@ -64,7 +67,7 @@ type MenuItem struct {
 	Label  string
 	Detail string
 	Status string // done | todo | blocked | stale | tool | plain (no tag, the home screen)
-	Key    string // optional one-letter shortcut (not q, j, k, g, G or ?)
+	Key    string // optional one-letter shortcut (not q, g, G or ?)
 }
 
 // MenuResult is the outcome of the last action, shown on the strip above the footer of the menu the

@@ -167,8 +167,6 @@ type Subnet struct {
 	Whole *net.IPNet // the real network of the interface when CIDR is only the part of it scanned, else nil
 }
 
-func (s Subnet) String() string { return s.CIDR.String() }
-
 // Hosts lists the addresses of the subnet (without network and broadcast, without Self).
 func (s Subnet) Hosts() []net.IP {
 	ip := s.CIDR.IP.To4()

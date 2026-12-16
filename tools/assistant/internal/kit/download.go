@@ -22,20 +22,16 @@ type HTTPError struct {
 
 func (e *HTTPError) Error() string { return fmt.Sprintf("HTTP %d for %s", e.Code, e.URL) }
 
-// Fetch downloads url into out (written to a temporary file next to it and renamed when complete).
-// It retries three times on network errors and server errors, never on a 4xx answer or on a policy refusal
-// (non-HTTPS redirect, redirect loop, unsupported proxy, certificate that does not verify).
-func Fetch(ctx context.Context, c *Client, url, out string) error {
-	return FetchLimit(ctx, c, url, out, MaxKitDownload)
-}
-
 // Download size limits: a server cannot fill the disk. The kit is a few tens of MB.
 const (
 	MaxKitDownload   = 256 << 20
-	MaxSmallDownload = 1 << 20 // SHA256SUMS and its signature
+	MaxSmallDownload = 1 << 20 // SHA256SUMS
 )
 
-// FetchLimit is Fetch with a cap on the body (an answer longer than max bytes is an error).
+// FetchLimit downloads url into out (written to a temporary file next to it and renamed when complete),
+// with a cap on the body (an answer longer than max bytes is an error). It retries three times on network
+// errors and server errors, never on a 4xx answer or on a policy refusal (non-HTTPS redirect, redirect
+// loop, unsupported proxy, certificate that does not verify).
 func FetchLimit(ctx context.Context, c *Client, url, out string, max int64) error {
 	if !strings.HasPrefix(url, "https://") {
 		return errors.New("refusing a non-HTTPS download address")

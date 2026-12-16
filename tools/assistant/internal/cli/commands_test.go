@@ -555,11 +555,6 @@ func TestStatusCamerasRename(t *testing.T) {
 
 func TestStrayCommandsAreRefusedPolitely(t *testing.T) {
 	e := newEnv(t)
-	for _, c := range []string{"build"} {
-		r := e.run("", c)
-		expectRC(t, r, 1)
-		contains(t, r.err, "'"+c+"' is not in the native binary yet")
-	}
 	r := e.run("", "frobnicate")
 	expectRC(t, r, 2)
 	contains(t, r.err, "akam: unknown command 'frobnicate' (see akam help)")

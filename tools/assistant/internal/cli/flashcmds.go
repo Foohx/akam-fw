@@ -63,14 +63,8 @@ func (a *App) flashToolPath() string {
 
 // ---------------------------------------------------------------- image gate and confirmation
 
-// imageGate is cam_image_gate: exactly the APP partition size; returns the md5.
-func (a *App) imageGate(img string) (string, error) {
-	_, m, err := a.imageRead(img)
-	return m, err
-}
-
-// imageGateChecked is imageGate plus the squashfs check, both on the SAME bytes (the file is read once):
-// the md5 it returns is the md5 of the bytes that were checked, and flash.Flash / flashTelnet refuse any
+// imageGateChecked is cam_image_gate: exactly the APP partition size, plus the squashfs check, both on the
+// SAME bytes (the file is read once): the md5 it returns is the md5 of the bytes that were checked, and flash.Flash / flashTelnet refuse any
 // bytes whose md5 differs, so a file swapped after the check cannot be written.
 func (a *App) imageGateChecked(img string) (string, error) {
 	b, m, err := a.imageRead(img)
@@ -700,6 +694,7 @@ func (a *App) cmdVerify() error {
 		a.wipeOffer()
 		a.onvifOffer("")
 		a.ntpOffer("")
+		a.featuresOffer("")
 		return nil
 	}
 	ip, err := a.camNeedIP()
@@ -763,6 +758,7 @@ func (a *App) cmdVerify() error {
 	a.wipeOffer()
 	a.onvifOffer(ip)
 	a.ntpOffer(ip)
+	a.featuresOffer(ip)
 	return nil
 }
 

@@ -14,15 +14,15 @@ import (
 )
 
 // Parity with the bash verifier: the same kits get the same verdict (exit status 0 verified, 1
-// refused, 3 unsigned) from tools/release/verify_kit.sh and from this package. The script is only
+// refused) from tools/release/verify_kit.sh and from this package. The script is only
 // run here, on kits built in a private temporary directory; it needs bash, tar, xz, sha256sum and
-// ssh-keygen and the test is skipped without them.
+// find and the test is skipped without them.
 func TestParityWithVerifyKitSh(t *testing.T) {
 	script := filepath.Join("..", "..", "..", "release", "verify_kit.sh")
 	if _, err := os.Stat(script); err != nil {
 		t.Skip("skip: not in a source checkout")
 	}
-	for _, tool := range []string{"bash", "tar", "xz", "sha256sum", "ssh-keygen", "find", "awk"} {
+	for _, tool := range []string{"bash", "tar", "xz", "sha256sum", "find", "awk"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("skip: %s is not installed", tool)
 		}
@@ -36,13 +36,10 @@ func TestParityWithVerifyKitSh(t *testing.T) {
 		flags []string // for the script
 		mod   func(*kit.Options)
 	}
-	allowUnsigned := func(o *kit.Options) { o.AllowUnsigned = true }
 	allowTest := func(o *kit.Options) { o.AllowTest = true }
 	cases := []tc{
-		{"good signed", kittest.Spec{}, nil, nil},
-		{"good sha512 signature", kittest.Spec{HashAlg: "sha512"}, nil, nil},
-		{"unsigned refused", kittest.Spec{Unsigned: true}, nil, nil},
-		{"unsigned allowed", kittest.Spec{Unsigned: true}, []string{"--allow-unsigned"}, allowUnsigned},
+		{"good", kittest.Spec{}, nil, nil},
+		{"no SHA256SUMS", kittest.Spec{NoSums: true}, nil, nil},
 		{"bad sums digest", kittest.Spec{BadSumsLine: true}, nil, nil},
 		{"unsupported format", kittest.Spec{Format: "3"}, nil, nil},
 		// kit_format 1 (firmware 0.1.x) carries the program as bin/ak_rtsp; format 2 as bin/akamd
@@ -84,9 +81,7 @@ func TestParityWithVerifyKitSh(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			b := kittest.Build(t, t.TempDir(), c.spec)
-			allowed := filepath.Join(t.TempDir(), "allowed_signers")
-			_ = os.WriteFile(allowed, b.AllowedSigners, 0o600)
-			args := append([]string{script, "--allowed-signers", allowed}, c.flags...)
+			args := append([]string{script}, c.flags...)
 			args = append(args, b.Tarball)
 			out, err := exec.Command("bash", args...).CombinedOutput()
 			bashRC := 0
@@ -96,7 +91,7 @@ func TestParityWithVerifyKitSh(t *testing.T) {
 			} else if err != nil {
 				t.Fatal(err)
 			}
-			o := kit.Options{AllowedSigners: b.AllowedSigners}
+			o := kit.Options{}
 			if c.mod != nil {
 				c.mod(&o)
 			}
@@ -107,8 +102,6 @@ func TestParityWithVerifyKitSh(t *testing.T) {
 			switch {
 			case gerr == nil:
 				r.Close()
-			case errors.Is(gerr, kit.ErrUnsigned):
-				goRC = 3
 			case errors.As(gerr, &f):
 				goRC = 1
 			case errors.As(gerr, &u):

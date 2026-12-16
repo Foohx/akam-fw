@@ -31,7 +31,7 @@ import (
 // Kind is the registry firmware kind this installer serves (models.KindCardlessAppfs).
 const Kind = "cardless-appfs"
 
-// Kit paths. The kit of the 2K is a directory (or the tarball unpacked by internal/kit after its signature check):
+// Kit paths. The kit of the 2K is a directory (or the tarball unpacked by internal/kit after its SHA256SUMS check):
 //
 //	MANIFEST.txt      key=value: model, kind=cardless-appfs, akam_version, source_commit, kit_grade, time64_gate=pass
 //	SHA256SUMS        sha256 of every other file (checked here: the kit is refused on any mismatch or extra file)
@@ -54,11 +54,8 @@ var binFiles = []string{"akamd", "akamd.BUILDINFO", "akam-sntp", "dropbearmulti"
 // when the camera program became akamd on every camera. A format 1 kit is read through this table.
 var legacyBinNames = map[string]string{"akamd": "akam2k_rtsp", "akamd.BUILDINFO": "akam2k_rtsp.BUILDINFO", "akam-sntp": "akam2k_sntp"}
 
-// BusyBoxName and BusyBoxSHA256 pin the static busybox of the card (BB_SHA256 of build_appfs.sh).
-const (
-	BusyBoxName   = "busybox-1.36.1-ak3918-armv5te-static"
-	BusyBoxSHA256 = "367d142bf8d25751e4d8c63442ee99779865a10e2073a28b28795510a3091290"
-)
+// BusyBoxSHA256 pins the static busybox of the card (BB_SHA256 of build_appfs.sh).
+const BusyBoxSHA256 = "367d142bf8d25751e4d8c63442ee99779865a10e2073a28b28795510a3091290"
 
 // cardFiles are the SD card files that are not in appfs/ (optional: a kit without them can build the appfs image but
 // not the first-install card). They are all present or all absent. Other optional files: supported_hardware.txt and
@@ -96,7 +93,7 @@ type KitOption func(*kitOpts)
 type kitOpts struct{ allowTest bool }
 
 // AllowTestGrade accepts a kit with kit_grade=test (a development kit built from a dirty tree or with stub inputs).
-// Only for a local kit folder the operator explicitly chose to trust (--kit DIR --allow-unsigned): a release kit
+// Only for a local kit folder the operator explicitly chose to trust (--kit DIR --allow-dir): a release kit
 // is never test grade, and a downloaded kit never gets this option.
 func AllowTestGrade() KitOption { return func(o *kitOpts) { o.allowTest = true } }
 
@@ -175,7 +172,7 @@ func NewKit(files map[string][]byte, opts ...KitOption) (*Kit, error) {
 		return nil, fmt.Errorf("the kit MANIFEST.txt says kind=%q, want %s: not an appfs kit", k.Manifest["kind"], Kind)
 	}
 	if k.IsTestGrade() && !o.allowTest {
-		return nil, fmt.Errorf("the kit MANIFEST.txt says kit_grade=%q: a development kit is not a release (built from a dirty tree or with stub inputs). Refusing; only a kit folder you chose yourself with --kit DIR --allow-unsigned can be used", k.Manifest["kit_grade"])
+		return nil, fmt.Errorf("the kit MANIFEST.txt says kit_grade=%q: a development kit is not a release (built from a dirty tree or with stub inputs). Refusing; only a kit folder you chose yourself with --kit DIR --allow-dir can be used", k.Manifest["kit_grade"])
 	}
 	if gates != 1 || k.Manifest["time64_gate"] != "pass" {
 		return nil, errors.New("the kit MANIFEST.txt does not carry exactly one time64_gate=pass: its binaries are not cleared for the camera's kernel. Refusing")
@@ -183,7 +180,7 @@ func NewKit(files map[string][]byte, opts ...KitOption) (*Kit, error) {
 	return k, nil
 }
 
-// LoadKit reads a kit directory (already signature-checked by internal/kit when it came from a download) and
+// LoadKit reads a kit directory (already checked by internal/kit when it came from a download) and
 // verifies it with NewKit.
 func LoadKit(dir string, opts ...KitOption) (*Kit, error) {
 	files := map[string][]byte{}
@@ -315,7 +312,7 @@ func sum(b []byte) string {
 	return hex.EncodeToString(h[:])
 }
 
-// KitLayout is how internal/kit verifies a signed 2K kit tarball (archive safety, signature, MANIFEST against the
+// KitLayout is how internal/kit verifies a 2K kit tarball (archive safety, SHA256SUMS, MANIFEST against the
 // files, SHA256SUMS): the same code as the 1080p kit with this payload. LoadKit then applies the checks of this
 // package (kind, time64 gate, exact file set).
 func KitLayout() *kit.Layout {

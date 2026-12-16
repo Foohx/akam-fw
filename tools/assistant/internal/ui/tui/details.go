@@ -7,7 +7,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// Details is the "?" pane (specs/installer.md): a long text in a scrollable window. Up/Down (j/k) move by a
+// Details is the "?" pane (specs/installer.md): a long text in a scrollable window. Up/Down move by a
 // line, PgUp/PgDn (Space) by a page, Home/End (g/G) jump. Esc, q, ? and Enter close it.
 type Details struct {
 	Title string
@@ -87,9 +87,9 @@ func (m *Details) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case "esc", "q", "?", "enter", "ctrl+c":
 		m.Done = true
 		return m, tea.Quit
-	case "up", "k":
+	case "up":
 		m.top--
-	case "down", "j":
+	case "down":
 		m.top++
 	case "pgup", "b":
 		m.top -= page

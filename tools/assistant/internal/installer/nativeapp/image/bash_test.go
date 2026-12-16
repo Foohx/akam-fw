@@ -156,7 +156,7 @@ type bashRun struct {
 // runBash runs build_image.sh --kit on an extracted tree and reads its result with the reader.
 func runBash(t testing.TB, kitDir, treeDir, stockPath, outDir string, extra ...string) (*bashRun, error) {
 	t.Helper()
-	args := append([]string{filepath.Join(repoRoot(t), "firmware/lsc-indoor-1080p-ak3918/image/build_image.sh"), "--kit", kitDir, "--allow-test-kit", "--allow-unsigned", "--i-understand-untested", "--stock-app", stockPath}, extra...)
+	args := append([]string{filepath.Join(repoRoot(t), "firmware/lsc-indoor-1080p-ak3918/image/build_image.sh"), "--kit", kitDir, "--allow-test-kit", "--allow-dir", "--i-understand-untested", "--stock-app", stockPath}, extra...)
 	cmd := exec.Command("bash", args...)
 	cmd.Env = append(os.Environ(), "APP_EXTRACTED="+treeDir, "FW_DIR="+outDir, "SOURCE_DATE_EPOCH=1700000000")
 	log, err := cmd.CombinedOutput()
@@ -257,7 +257,7 @@ func TestBuildEqualsBashBuilder(t *testing.T) {
 			bashOut := filepath.Join(work, "out")
 			b, berr := runBash(t, kitDir, tree, stockPath, bashOut)
 			r, nerr := Build(Options{Kit: kit, Stock: &Stock{App: stock, Name: "mtdblock7.bin"}, UntestedOK: true, Epoch: testEpoch,
-				KitAuth: "directory (consistency checked, not authenticated; --allow-unsigned)", Now: time.Now()})
+				KitAuth: "directory (consistency checked, not checked against a release SHA256SUMS; --allow-dir)", Now: time.Now()})
 			if (berr == nil) != (nerr == nil) {
 				t.Fatalf("outcome differs: bash %v, native %v", berr, nerr)
 			}
@@ -406,7 +406,7 @@ func realCompare(t *testing.T, bk, kd string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := Build(Options{Kit: kit, Stock: stock, UntestedOK: true, Epoch: testEpoch, KitAuth: "directory (consistency checked, not authenticated; --allow-unsigned)"})
+	r, err := Build(Options{Kit: kit, Stock: stock, UntestedOK: true, Epoch: testEpoch, KitAuth: "directory (consistency checked, not checked against a release SHA256SUMS; --allow-dir)"})
 	if err != nil {
 		t.Fatalf("native: %v", err)
 	}

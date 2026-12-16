@@ -115,20 +115,18 @@ func TestKitForAnImageAsksNoDowngradeQuestion(t *testing.T) {
 	w.unchanged(t)
 }
 
-// An unsigned kit and a kit that is not release grade are refused through the chooser, and nothing changes.
-func TestChooserRefusesUnsignedAndTestGradeKits(t *testing.T) {
-	for name, sp := range map[string]kittest.Spec{"unsigned": {Unsigned: true}, "test grade": {Grade: "test"}} {
+// A kit whose SHA256SUMS line does not match and a kit that is not release grade are refused through the chooser,
+// and nothing changes.
+func TestChooserRefusesBadChecksumAndTestGradeKits(t *testing.T) {
+	for name, sp := range map[string]kittest.Spec{"bad checksum": {BadSumsLine: true}, "test grade": {Grade: "test"}} {
 		w := newFwWorld(t, relList(), "")
 		other := kittest.Build(t, t.TempDir(), sp)
-		f := filepath.Join(t.TempDir(), "allowed_signers")
-		_ = os.WriteFile(f, append(append([]byte{}, w.api.kb.AllowedSigners...), other.AllowedSigners...), 0o600)
-		t.Setenv("AKAM_ALLOWED_SIGNERS", f)
 		before := w.readState("kit_sha") + w.readState("mode") + w.readState("step_get_kit_done")
 		r := w.update("1\n" + other.Tarball + "\nn\n10\n") // No to any "use it anyway" question
 		expectRC(t, r, 0)
 		contains(t, r.out+r.err, "nothing was changed")
 		notContains(t, r.out+r.err, "WRITES THE CAMERA FLASH")
-		if w.readState("kit_sha")+w.readState("mode")+w.readState("step_get_kit_done") != before || w.readState("kit_unsigned_ok") == "1" {
+		if w.readState("kit_sha")+w.readState("mode")+w.readState("step_get_kit_done") != before || w.readState("kit_dir_ok") == "1" {
 			t.Errorf("%s: the kit state changed", name)
 		}
 		w.unchanged(t)
@@ -158,14 +156,14 @@ func TestInstallPickingAReleaseVerifiesTheKitAgain(t *testing.T) {
 	a := newFwAPI(t, relList(relJSON("v1.0.0", false, false)))
 	e := newEnv(t)
 	useAPI(t, e, a)
-	e.writeState("mode=kit\nkit_path=" + a.kb.Tarball + "\nkit_sha=" + a.kb.TarSHA + "\nkit_version=1.0.0\nkit_format=1\nkit_unsigned_ok=1\ncamera_ip=127.0.0.1\ncamera_kind=stock\ncamera_telnet=1\nstep_doctor_done=" + doneAt + "step_get_kit_done=" + doneAt)
+	e.writeState("mode=kit\nkit_path=" + a.kb.Tarball + "\nkit_sha=" + a.kb.TarSHA + "\nkit_version=1.0.0\nkit_format=1\nkit_dir_ok=1\ncamera_ip=127.0.0.1\ncamera_kind=stock\ncamera_telnet=1\nstep_doctor_done=" + doneAt + "step_get_kit_done=" + doneAt)
 	r := e.run("1\n1\n", "--camera", "default")
-	contains(t, r.out+r.err, "1) Akam 1.0.0 (latest)", "ok: signature valid")
-	if a.kitHits() != 3 {
+	contains(t, r.out+r.err, "1) Akam 1.0.0 (latest)", "matches SHA256SUMS")
+	if a.kitHits() != 2 {
 		t.Errorf("downloads %v", a.hits)
 	}
-	if e.readState("kit_unsigned_ok") != "0" {
-		t.Errorf("unsigned %q", e.readState("kit_unsigned_ok"))
+	if e.readState("kit_dir_ok") != "0" {
+		t.Errorf("dir_ok %q", e.readState("kit_dir_ok"))
 	}
 }
 

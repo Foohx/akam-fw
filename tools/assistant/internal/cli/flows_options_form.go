@@ -100,7 +100,7 @@ func (a *App) applyOne(c *camssh.Client, id, value string) (ui.FormRow, error) {
 		return ui.FormRow{}, err
 	}
 	a.UI.Say(fmt.Sprintf("SET %s %s", o.Key, v))
-	res, err := camopt.Apply(a.exchanger(c), []camopt.Change{{ID: id, Value: v}})
+	res, err := a.applyOpts(c, []camopt.Change{{ID: id, Value: v}})
 	if err != nil {
 		a.UI.Err(err.Error())
 		return ui.FormRow{}, err

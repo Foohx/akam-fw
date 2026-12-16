@@ -43,11 +43,12 @@ func TestMenuActionsAreRefusedForTheRotatable2K(t *testing.T) {
 	e.noAPIKey() // the options entry says there is no key
 	e.writeState("camera_model=" + rotModel + "\ncamera_ip=192.0.2.10\n")
 	// 3 = options, 4 = backup (the 2K's own menu since backup-2k and the backup folder are in the menu: its entry 4
-	// is Back), 2 = update (the 2K flow, not a refusal), 9 = configs, 10 = quit
-	r := e.run("3\n4\n4\n2\n\n9\n10\n") // the update flow asks for the backup folder: an empty answer
+	// is Back), 2 = update (the 2K flow, not a refusal), 9 = configs (a 2K has no config flows: it opens only the
+	// screen that shows its kept passwords, 4 = Back there), 10 = quit
+	r := e.run("3\n4\n4\n2\n\n9\n4\n10\n") // the update flow asks for the backup folder: an empty answer
 	expectRC(t, r, 0)
-	if n := strings.Count(r.out+r.err, "not yet supported for this model"); n < 1 { // configs (options is the 2K's own screen now)
-		t.Errorf("%d refusals, want 1:\n%s", n, r.out+r.err)
+	if !strings.Contains(r.out+r.err, "Show the passwords and Wi-Fi of:") || strings.Contains(r.out+r.err, "'configs' is not yet supported") {
+		t.Errorf("configs on a 2K must open only the screen of the kept passwords:\n%s", r.out+r.err)
 	}
 	if !strings.Contains(r.out+r.err, "no API key for this camera") {
 		t.Errorf("the options entry must open the 2K screen (it says there is no API key):\n%s", r.out+r.err)

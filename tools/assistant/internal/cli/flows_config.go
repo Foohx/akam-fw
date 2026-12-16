@@ -35,6 +35,7 @@ func (a *App) flowConfigs() error {
 		"Show this camera's local config",
 		"Record this camera's settings as its local config",
 		"Forget the saved passwords and Wi-Fi...",
+		"Show the passwords and Wi-Fi kept on this computer (on screen only)...",
 		"Back",
 	}
 	i, err := a.UI.Pick("Configs:", items)
@@ -72,8 +73,18 @@ func (a *App) flowConfigs() error {
 		if err == nil && j < 2 {
 			a.reportFlowError(a.cfgForget(j == 0))
 		}
+	case 8:
+		a.revealMenu()
 	}
 	return nil
+}
+
+// revealMenu asks whose passwords and Wi-Fi to show (this camera, every camera, the global config).
+func (a *App) revealMenu() {
+	j, err := a.UI.Pick("Show the passwords and Wi-Fi of:", []string{"camera " + a.Cams.Name, "every camera", "the global config", "Back"})
+	if err == nil && j < 3 {
+		a.reportFlowError(a.cfgReveal(j == 2, j == 1, false))
+	}
 }
 
 // pickOtherCamera lists the other cameras of this computer.
