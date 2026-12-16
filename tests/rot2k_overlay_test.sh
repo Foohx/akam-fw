@@ -561,8 +561,11 @@ EOS
     chmod 755 "$SDC/busybox" "$R/appfs/bin/wpa_supplicant"
     export AKAM_HEALTH_TRIES=3 AKAM_HEALTH_SLEEP=0 AKAM_IDLE_SLEEP=5 AKAM_IFACE_TRIES=3 AKAM_IFACE_SLEEP=0 AKAM_WPA_TRIES=3 AKAM_WPA_SLEEP=0
 }
+# Background jobs of the scripts below are started as `( exec "${SHCMD[@]}" script ) ... &` so that $! IS the shell
+# under test: bash before 5.3 keeps a function-run background job as a wrapper bash that forks the shell, so a
+# SIGTERM sent to $! killed the wrapper and never reached the script (bash 5.3 execs the last command itself).
 run_stub() { # run_stub: the stub in the background, output captured; sets SPID
-    run "$SDC/akam/own_app_stub.sh" >"$R/tmp/stub.out" 2>&1 </dev/null &
+    ( exec "${SHCMD[@]}" "$SDC/akam/own_app_stub.sh" ) >"$R/tmp/stub.out" 2>&1 </dev/null &
     SPID=$!
 }
 end_stub() { kill -TERM "$SPID" 2>/dev/null || true; wait "$SPID" 2>/dev/null || true; }
@@ -901,7 +904,7 @@ wait_grep() { # wait_grep <file> <pattern> [tenths of a second]
 runs() { { wc -l <"$R/tmp/app.runs"; } 2>/dev/null || echo 0; }
 count_grep() { local n; n=$(grep -c -- "$2" "$1" 2>/dev/null) || true; echo "${n:-0}"; } # count_grep <file> <pattern>: 0 when the file is missing
 run_sup() { # run_sup: the supervisor in the background; sets SUPPID
-    run "$SDC/akam/own_app_run.sh" >"$R/tmp/sup.out" 2>&1 </dev/null &
+    ( exec "${SHCMD[@]}" "$SDC/akam/own_app_run.sh" ) >"$R/tmp/sup.out" 2>&1 </dev/null &
     SUPPID=$!
 }
 wait_sup() { # wait_sup [tenths]: the supervisor exited on its own
