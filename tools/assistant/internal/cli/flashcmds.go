@@ -286,7 +286,25 @@ func (a *App) cmdUpdate() error {
 	if a.Opt.Stock {
 		return a.cmdRestore()
 	}
+	if err := a.refuseToolsBuilder(); err != nil {
+		return err
+	}
 	a.banner("Update Akam with a new image (SSH, no card)")
+	return a.updateBody()
+}
+
+// refuseToolsBuilder: the update builds nothing with the bash wizard; --builder tools is refused at the start,
+// before a kit is downloaded or a question asked.
+func (a *App) refuseToolsBuilder() error {
+	if a.Opt.Builder != "tools" {
+		return nil
+	}
+	return a.UI.Fail("--builder tools does not apply to an update: the tools builder is the bash wizard.",
+		fmt.Sprintf("run `./%s step image` from a source checkout, then `%s update --image FILE`.", Prog, Prog))
+}
+
+// updateBody is the update after its banner (the guided flow prints its own).
+func (a *App) updateBody() error {
 	ip, err := a.camNeedIP()
 	if err != nil {
 		return err

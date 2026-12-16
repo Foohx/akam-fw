@@ -181,3 +181,36 @@ func TestSecretsNeverReachTranscriptPaneOrErrorScreen(t *testing.T) {
 		t.Errorf("the failure holds the secret: %+v", f)
 	}
 }
+
+// Every yes/no answer is in the transcript log: the choice, not only the box.
+func TestAnswersAreLogged(t *testing.T) {
+	for _, c := range []struct {
+		name, key, want string
+		danger          bool
+	}{
+		{"danger no", "n", "Answer: No", true},
+		{"danger yes", "y", "Answer: Yes", true},
+		{"question no", "n", "Answer: No", false},
+		{"question yes", "y", "Answer: Yes", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t, 80, 24, nil)
+			h.run(func(u ui.UI) error {
+				if c.danger {
+					_, _ = u.Danger("RECOVERY", "Do you have a programmer?", "a line")
+				} else {
+					_, _ = u.AskYN("Run the rehearsal now?")
+				}
+				return nil
+			})
+			h.ask()
+			h.press(c.key)
+			h.finish()
+			h.logMu.Lock()
+			defer h.logMu.Unlock()
+			if got := strings.Join(h.logs, "\n"); !strings.Contains(got, c.want) {
+				t.Errorf("the log lacks %q:\n%s", c.want, got)
+			}
+		})
+	}
+}

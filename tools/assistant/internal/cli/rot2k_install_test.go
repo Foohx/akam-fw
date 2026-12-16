@@ -3,6 +3,7 @@ package cli_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -98,4 +99,48 @@ func TestSeed2KCommand(t *testing.T) {
 	r = e.run("", "--model", lsc1080, "seed-2k")
 	expectRC(t, r, 1)
 	contains(t, r.out+r.err, "is not served by it")
+}
+
+// The first thing a live 2K update does is one SSH connection (host key and passphrase come before anything else);
+// without the API key it lists the checks it skips and asks, default No; a No ends it with nothing built or sent.
+func TestUpdateOf2KWithoutAPIKeyAsksFirst(t *testing.T) {
+	e := newEnv(t)
+	e.noAPIKey()
+	e.writeState("camera_model=" + rotModel + "\ncamera_ip=192.0.2.10\n")
+	_, bdir := appfsDirs(t)
+	r := e.run("\n", "--model", rotModel, "update", "--backup-dir", bdir, "--kit", t.TempDir())
+	if r.rc == 0 {
+		t.Fatalf("the update went on after a default answer:\n%s%s", r.out, r.err)
+	}
+	all := r.out + r.err
+	contains(t, all, "Step 1 of 5", "No API key for this camera", "these checks are skipped", "downgrade check", "Continue without them? [y/N]", "Answer: No")
+	notContains(t, all, "What will change", "REHEARSAL (live", "Kit verified")
+	cmds := e.cam.Commands()
+	if len(cmds) == 0 || strings.TrimSpace(cmds[0]) != "true" {
+		t.Errorf("the first command on the camera is not the host key / passphrase connection: %v", cmds)
+	}
+	if _, err := os.Stat(filepath.Join(e.state, "appfs-images")); err == nil {
+		t.Error("the image store was created")
+	}
+}
+
+// The 1080p update never builds with the bash wizard: --builder tools is refused at the start.
+func TestUpdateRefusesTheToolsBuilder(t *testing.T) {
+	e := newEnv(t)
+	e.writeState("camera_model=" + lsc1080 + "\ncamera_ip=192.0.2.10\n")
+	r := e.run("", "--model", lsc1080, "update", "--builder", "tools")
+	if r.rc == 0 {
+		t.Fatal("accepted")
+	}
+	contains(t, r.out+r.err, "the tools builder is the bash wizard", "akam step image", "akam update --image FILE")
+}
+
+// One numbering in the dry run and in the real run, and the kit check is worded as not done when it cannot be.
+func TestUpdateOf2KDryRunHasFiveSteps(t *testing.T) {
+	e := newEnv(t)
+	e.writeState("camera_model=" + rotModel + "\ncamera_ip=192.0.2.10\n")
+	r := e.run("", "--dry-run", "--model", rotModel, "update")
+	expectRC(t, r, 0)
+	contains(t, r.out, "WOULD 1. check", "WOULD 5. the program waits", "(not done in a dry run)", "asked once")
+	notContains(t, r.out, "WOULD 6.", "WOULD 7.")
 }

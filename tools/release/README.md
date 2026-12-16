@@ -96,10 +96,12 @@ The first release of both components is **0.1.0**. Nothing is tagged on GitHub y
 "the latest release" and the upload of assets to an existing draft of the same name would mix old and new files. Do not create the
 tags by hand.
 
-**After the first release (both release pull requests merged and the releases published), in one commit:**
+**After the first release of each component, in a commit of its own:**
 
-1. Remove both `"release-as": "0.1.0"` lines. Left in place, every later release pull request would keep proposing 0.1.0.
-2. Remove `"bootstrap-sha"`. release-please ignores it once a release pull request was merged, but it is dead configuration.
+1. Remove that package's `"release-as": "0.1.0"` line as soon as its release is published. Left in place, release-please
+   opens a new "release 0.1.0" pull request at the next push to `main` (this happened to the firmware: do not merge such a
+   pull request, it would try to tag 0.1.0 again).
+2. Once both are released, remove `"bootstrap-sha"`: release-please ignores it after a release, it is dead configuration.
 3. Keep the manifest as it is: release-please updates it. From then on the tags `firmware-vX.Y.Z` and `assistant-vX.Y.Z` are the
    starting point.
 4. Bring `main` back into `dev` (version files, manifest and changelogs change on `main` only).

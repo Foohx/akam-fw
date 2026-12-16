@@ -46,8 +46,8 @@ func TestRunUpdateRollbackEndToEnd(t *testing.T) {
 	if !res.Rehearsed || !res.Written || !res.Verified || res.VersionSeen != "0.2.0" || res.Note != "" {
 		t.Fatalf("%+v", res)
 	}
-	// same questions, same gates, once each: rehearsal (recovery + yes), then recovery + the typed go for THIS image
-	if want := []string{"recovery", "rehearsal", "recovery", "write:" + sum(u.old)}; strings.Join(u.asked, ",") != strings.Join(want, ",") {
+	// same questions, same gates, once each: the rehearsal (only its own yes), then the recovery question once + the typed go for THIS image
+	if want := []string{"rehearsal", "recovery", "write:" + sum(u.old)}; strings.Join(u.asked, ",") != strings.Join(want, ",") {
 		t.Fatalf("questions %v, want %v", u.asked, want)
 	}
 	if !bytes.Equal(u.cam.mtd[3], u.old) {

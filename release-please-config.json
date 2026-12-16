@@ -17,8 +17,7 @@
       "changelog-path": "CHANGELOG.md",
       "exclude-paths": [
         "tools/assistant"
-      ],
-      "release-as": "0.1.0"
+      ]
     },
     "tools/assistant": {
       "release-type": "simple",
