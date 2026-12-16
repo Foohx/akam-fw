@@ -1,7 +1,6 @@
 package squashfs
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
@@ -692,22 +691,6 @@ func (w *writer) writeDir(d *wnode) error {
 	}
 	w.inode.write(b)
 	return nil
-}
-
-// xzEncode makes a complete .xz file (one block, LZMA2, CRC32 check, dictionary dict) of src.
-func xzEncode(src []byte, dict int) ([]byte, error) {
-	var buf bytes.Buffer
-	zw, err := newXZWriter(&buf, dict)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := zw.Write(src); err != nil {
-		return nil, err
-	}
-	if err := zw.Close(); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
 }
 
 // metaWriter builds a run of metadata blocks (8192 uncompressed bytes each, framed with a 2 byte size).

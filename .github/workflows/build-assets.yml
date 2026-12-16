@@ -76,6 +76,7 @@ jobs:
         if: inputs.component == 'firmware'
         run: bash tools/ci/repro_check_rot2k.sh --stubs
       - name: Build the assets
+        id: build
         env:
           COMPONENT: ${{ inputs.component }}
           SUFFIX: ${{ inputs.stamp_suffix }}
@@ -88,10 +89,14 @@ jobs:
             args=(--stamp "$(tr -d '[:space:]' <"$vf")-$SUFFIX")
           fi
           bash tools/release/make_release.sh "$COMPONENT" "${args[@]}"
-          ls -l dist/release/"$COMPONENT"-v*/
+          dirs=(dist/release/"$COMPONENT"-v*/)
+          [ "${#dirs[@]}" = 1 ] && [ -d "${dirs[0]}" ] || { echo "expected one release folder, got: ${dirs[*]}" >&2; exit 1; }
+          ls -l "${dirs[0]}"
+          # uploading the folder itself puts its files at the root of the artifact (publish jobs read assets/<file>)
+          echo "dir=${dirs[0]%/}" >>"$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ inputs.component }}-assets
-          path: dist/release/${{ inputs.component }}-v*/*
+          path: ${{ steps.build.outputs.dir }}
           if-no-files-found: error
           retention-days: 14
