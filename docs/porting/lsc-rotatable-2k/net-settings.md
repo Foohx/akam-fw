@@ -135,4 +135,11 @@ same file rules on the 1080p (`/etc/config/wpa_supplicant.conf`). One flash writ
 After a revert (and after a reload that kills wpa_supplicant) the helper starts wpa_supplicant, and udhcpc if it ran, again with the
 exact argument lists it read from `/proc/PID/cmdline` before the change (never from `ps`, which cuts at 80 columns; `-B` / `-b` is appended when missing; without `tr` the processes are still found and signalled but nothing is restarted by the helper, the 1080p supervisor does it within 30 s); a reboot inside the 90 s window keeps the new file. With a rescue card inserted the card's
 `akam/wpa.conf` is the one edited (as `akam_net.sh` renders it); a band change (`wifi set band`, its own lock and dead-man) and a Wi-Fi change do not know each other: do not run both within a minute.
+Which file is the source: on a card-less 2K `/mnt/sdcard` is a RAM tree (`akam_flash_boot.sh` bind-mounts a tmpfs there, `mount` shows `tmpfs on
+/mnt/sdcard`; its `akam/wpa.conf` is a symlink to `/config/akam/wpa.conf`), so the persistent `/config/akam/wpa.conf` is edited (the RAM entry follows
+through its symlink). Only a real card (a block device, regular files) makes the card's `akam/wpa.conf` the source. Found on the first hardware
+test: the first version edited the RAM path and replaced the symlink, so the change was lost at reboot.
+Which network the camera uses: the 2K has neither `iwconfig` nor `iw`, and there is no `wpa_cli`; the wpa_supplicant control socket is a datagram socket that
+BusyBox `nc` cannot talk to, `/proc/net/wireless` has the signal but no name, and the 2K settings registry has no `net.ssid` row (the 1080p API has one, answered by
+the camera program through the wireless ioctl). So the helper says `CURRENT=unknown` and a remove needs `--force`; a firmware row `net.ssid` would remove the limit.
 Host tests: `tests/akam_wifi_test.sh` (both layouts, BusyBox and host sh), `tools/assistant/internal/cli/wifi_test.go`.

@@ -38,14 +38,15 @@
 # Result lines (stdout): WIFI=added | updated | removed | unchanged  (then DEADMAN=<seconds> when a timer was armed)
 #   WIFI=BAD_SSID | BAD_PASSWORD | BAD_INPUT   exit 2, nothing changed
 #   WIFI=NO_CONF                               exit 1 (no Wi-Fi file to edit)
-#   WIFI=UNKNOWN_SSID | REFUSED_CURRENT | REFUSED_LAST   exit 3, nothing changed
+#   WIFI=UNKNOWN_SSID | REFUSED_CURRENT | REFUSED_UNKNOWN | REFUSED_LAST   exit 3, nothing changed
+#     (REFUSED_UNKNOWN: the camera cannot tell which network it uses: the 2K has neither iwconfig nor iw)
 #   WIFI=BUSY                                  exit 4 (a change runs or waits for its confirmation)
 #   WIFI=WRITE_FAILED                          exit 1, nothing changed
 #   WIFI=REVERTED                              exit 5 (the reload killed wpa_supplicant: the old file is back)
 # list: CONF=<kind> / CURRENT=<ssid | none | unknown> / NET=<ssid value as written in the file> PRIORITY=<n> / PENDING=yes
 #
 # Paths are prefixed by $AKAM_ROOT (empty on the camera) for the host test. Test hooks: AKAM_WIFI_CONF (the file),
-# AKAM_TMP_DIR, AKAM_WIFI_DEADMAN (s, 90), AKAM_WIFI_CUR (the connected SSID, "" = none), AKAM_PROC (the /proc to read), AKAM_KILL, AKAM_WIFI_ALIVE (s, 3), AKAM_WIFI_LOCKWAIT (s, 10).
+# AKAM_TMP_DIR, AKAM_WIFI_DEADMAN (s, 90), AKAM_WIFI_CUR (the connected SSID, "" = none), AKAM_PROC (the /proc to read), AKAM_MOUNTS, AKAM_KILL, AKAM_WIFI_ALIVE (s, 3), AKAM_WIFI_LOCKWAIT (s, 10).
 # BusyBox 1.30 ash/sed/grep only (no awk, tr, od, mktemp).
 
 ROOT=${AKAM_ROOT:-}
@@ -54,6 +55,7 @@ DEADMAN=${AKAM_WIFI_DEADMAN:-90}
 ALIVE=${AKAM_WIFI_ALIVE:-3}
 LOCKWAIT=${AKAM_WIFI_LOCKWAIT:-10}
 PROC=${AKAM_PROC:-$ROOT/proc}
+MOUNTS=${AKAM_MOUNTS:-$PROC/mounts}
 KILL=${AKAM_KILL:-kill}
 IFACE=wlan0
 PEND=$TMPD/akam_wifi.pend
@@ -73,14 +75,29 @@ die() { # die EXIT WORD
 }
 
 # ---------------------------------------------------------------- where the files are
-# src_conf: the file that survives a reboot. The card's akam/wpa.conf wins on a 2K booted from a card (as akam_net.sh does),
-# then the 2K card-less one, then the 1080p one.
+# cardless: is /mnt/sdcard the RAM tree of a card-less 2K (akam_flash_boot.sh builds /tmp/akamsd and bind-mounts it there, its
+# files are symlinks to /config/akam)? Same test as that script (`busybox` is a symlink there), plus: the mount is a tmpfs, or
+# the card's wpa.conf is itself a symlink. A real SD card is a block device (vfat) with regular files.
+cardless() {
+    sd=$ROOT/mnt/sdcard
+    [ -L "$sd/busybox" ] && return 0
+    [ -L "$sd/akam/wpa.conf" ] && return 0
+    grep -q "^[^ ]* /mnt/sdcard tmpfs " "$MOUNTS" 2>/dev/null
+}
+
+# src_conf: the file that survives a reboot. A REAL card's akam/wpa.conf wins on a 2K booted from a card (as akam_net.sh does);
+# on a card-less 2K the card path is only a RAM copy (symlink), the persistent file is /config/akam/wpa.conf (jffs2); then the
+# 1080p one. The RAM copy follows by itself (it is a symlink to the persistent file, which is replaced by rename).
 src_conf() {
     if [ -n "${AKAM_WIFI_CONF:-}" ]; then
         echo "$AKAM_WIFI_CONF"
         return 0
     fi
-    for f in "$ROOT/mnt/sdcard/akam/wpa.conf" "$ROOT/config/akam/wpa.conf" "$ROOT/etc/config/wpa_supplicant.conf"; do
+    if ! cardless && [ -f "$ROOT/mnt/sdcard/akam/wpa.conf" ]; then
+        echo "$ROOT/mnt/sdcard/akam/wpa.conf"
+        return 0
+    fi
+    for f in "$ROOT/config/akam/wpa.conf" "$ROOT/etc/config/wpa_supplicant.conf"; do
         [ -f "$f" ] && {
             echo "$f"
             return 0
@@ -618,7 +635,11 @@ change() {
             die 3 REFUSED_LAST
         fi
         cur=$(current_ssid)
-        if [ "${FORCE:-0}" != 1 ] && { [ "$cur" = unknown ] || [ "$cur" = "$RAW" ]; }; then
+        if [ "${FORCE:-0}" != 1 ] && [ "$cur" = unknown ]; then
+            drop_lock
+            die 3 REFUSED_UNKNOWN
+        fi
+        if [ "${FORCE:-0}" != 1 ] && [ "$cur" = "$RAW" ]; then
             drop_lock
             die 3 REFUSED_CURRENT
         fi

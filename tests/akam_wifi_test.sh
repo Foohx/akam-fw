@@ -112,7 +112,7 @@ for SH in "${SHELLS[@]}"; do
         w OldNet remove
         check "remove the connected network: refused, nothing changed" bash -c 'grep -qx WIFI=REFUSED_CURRENT "$1" && [ "$(grep -c "^network={" "$2")" = 2 ]' _ "$WORK/out" "$CONF"
         w unknown remove
-        check "remove with an unknown current network: refused too" grep -qx WIFI=REFUSED_CURRENT "$WORK/out"
+        check "remove with an unknown current network: refused, REFUSED_UNKNOWN" grep -qx WIFI=REFUSED_UNKNOWN "$WORK/out"
         w NewNet remove
         check "remove another network: ok" bash -c 'grep -qx WIFI=removed "$1" && [ "$(grep -c "^network={" "$2")" = 1 ] && ! grep -q "OldNet" "$2"' _ "$WORK/out" "$CONF"
         : >"$WORK/in"; w NewNet confirm
@@ -305,12 +305,46 @@ for SH in "${SHELLS[@]}"; do
     check "no tr, argv[0] confirmed from the raw file: reloaded" grep -q -- '-HUP 123' "$R/kills"
     : >"$WORK/in"; w OldNet confirm
 
+    # card-less 2K: /mnt/sdcard is the RAM tree (tmpfs), its wpa.conf a symlink to the persistent /config/akam/wpa.conf
+    cardless() { # name: the tmpfs layout
+        setup "$1" 2k
+        mkdir -p "$R/mnt/sdcard/akam"
+        ln -s "$CONF" "$R/mnt/sdcard/akam/wpa.conf"
+        ln -s /appfs/akam/busybox "$R/mnt/sdcard/busybox"
+        echo "tmpfs /mnt/sdcard tmpfs rw,relatime 0 0" >"$R/proc/mounts"
+        cp "$CONF" "$WORK/cl.conf.before"
+        cp "$RUNCONF" "$WORK/cl.run.before"
+    }
+    cardless c1
+    stdin_add NetA "$SECRET"; DM=3 w OldNet add
+    check "card-less 2K: the persistent /config/akam/wpa.conf is edited" grep -q "$(hex NetA)" "$CONF"
+    check "card-less 2K: the RAM tree entry is still a symlink and shows the change" bash -c '[ -L "$1/mnt/sdcard/akam/wpa.conf" ] && grep -q "$2" "$1/mnt/sdcard/akam/wpa.conf"' _ "$R" "$(hex NetA)"
+    check "card-less 2K: the running /tmp/wpa.conf has it too, with its band keys" bash -c 'grep -q "$2" "$1" && grep -qx "country=FR" "$1"' _ "$RUNCONF" "$(hex NetA)"
+    sleep 5
+    check "card-less 2K, unconfirmed: /config, the symlink and the running copy are back byte for byte" bash -c 'cmp -s "$1" "$3" && cmp -s "$2" "$4" && [ -L "$5/mnt/sdcard/akam/wpa.conf" ]' _ "$CONF" "$RUNCONF" "$WORK/cl.conf.before" "$WORK/cl.run.before" "$R"
+    # a tmpfs mount with a plain (copied) file at the card path: the persistent file is still the source
+    cardless c2
+    rm "$R/mnt/sdcard/akam/wpa.conf"; rm "$R/mnt/sdcard/busybox"; cp "$CONF" "$R/mnt/sdcard/akam/wpa.conf"
+    stdin_add NetA "$SECRET"; w OldNet add
+    check "tmpfs /mnt/sdcard with a copied file: /config edited, the RAM copy not the source" bash -c 'grep -q "$2" "$1/config/akam/wpa.conf" && ! grep -q "$2" "$1/mnt/sdcard/akam/wpa.conf"' _ "$R" "$(hex NetA)"
+    : >"$WORK/in"; w OldNet confirm
+    # a REAL card (vfat on a block device): the card's file is the source, /config is left alone
+    setup c3 2k
+    mkdir -p "$R/mnt/sdcard/akam"
+    cp "$CONF" "$R/mnt/sdcard/akam/wpa.conf"
+    echo "/dev/mmcblk0p1 /mnt/sdcard vfat rw,relatime 0 0" >"$R/proc/mounts"
+    cp "$R/mnt/sdcard/akam/wpa.conf" "$WORK/card.before"; cp "$CONF" "$WORK/cfg.before"; cp "$RUNCONF" "$WORK/run.before"
+    stdin_add NetA "$SECRET"; DM=3 w OldNet add
+    check "real card: the card's wpa.conf is edited, /config untouched, running copy edited" bash -c 'grep -q "$2" "$1/mnt/sdcard/akam/wpa.conf" && cmp -s "$1/config/akam/wpa.conf" "$3" && grep -q "$2" "$4"' _ "$R" "$(hex NetA)" "$WORK/cfg.before" "$RUNCONF"
+    sleep 5
+    check "real card, unconfirmed: the card file and the running copy are back" bash -c 'cmp -s "$1/mnt/sdcard/akam/wpa.conf" "$2" && cmp -s "$3" "$4"' _ "$R" "$WORK/card.before" "$RUNCONF" "$WORK/run.before"
+
     # a connected SSID that iwconfig printed with \xNN escapes cannot be matched: it counts as unknown (remove needs --force)
     setup x 1080p
     stdin_add NewNet "$SECRET"; w OldNet add; : >"$WORK/in"; w OldNet confirm
     stdin_ssid NewNet
     w 'New\xc3\xa9Net' remove
-    check "an escaped current SSID is unknown: remove refused" grep -qx WIFI=REFUSED_CURRENT "$WORK/out"
+    check "an escaped current SSID is unknown: remove refused (REFUSED_UNKNOWN)" grep -qx WIFI=REFUSED_UNKNOWN "$WORK/out"
     w 'New\xc3\xa9Net' list
     check "list reports CURRENT=unknown for an escaped SSID" grep -qx CURRENT=unknown "$WORK/out"
 

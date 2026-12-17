@@ -251,7 +251,7 @@ func (a *App) wifiShow(l wifiList) {
 	case "none":
 		a.UI.Say("  The camera is not connected to any of them right now.")
 	case "unknown":
-		a.UI.Say("  The camera could not say which network it uses.")
+		a.UI.Say("  The camera could not say which network it uses (it has no iwconfig or iw to ask the Wi-Fi chip).")
 	}
 	if l.Pending {
 		a.UI.Warn("a Wi-Fi change is waiting for its confirmation on the camera; it undoes itself within a minute if it is not confirmed.")
@@ -459,8 +459,11 @@ func (a *App) wifiRefused(word string, status int) error {
 	case "REFUSED_LAST":
 		return a.UI.Fail("that is the only network saved on the camera: removing it would leave the camera without Wi-Fi.", fmt.Sprintf("add the new network first: %s wifi add", Prog))
 	case "REFUSED_CURRENT":
-		return a.UI.Fail("that is the network the camera uses now (or the camera cannot tell which one it uses).",
+		return a.UI.Fail("that is the network the camera uses now.",
 			fmt.Sprintf("add the new network first (%s wifi add); to remove this one anyway while another is saved, add --force.", Prog))
+	case "REFUSED_UNKNOWN":
+		return a.UI.Fail("the camera cannot tell which network it uses (it has no iwconfig or iw), so it cannot be sure this is not the one in use.",
+			fmt.Sprintf("if this computer reaches the camera over a network that stays saved, --force is safe: the change is undone by the camera itself if it stops answering (%s wifi remove NAME --force).", Prog))
 	}
 	return a.UI.Fail(fmt.Sprintf("the camera's Wi-Fi helper failed (status %d).", status), "read the lines above; nothing was confirmed.")
 }

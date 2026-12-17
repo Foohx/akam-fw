@@ -251,8 +251,9 @@ func TestWifiRemoveWhenTheCameraCannotTellItsNetwork(t *testing.T) {
 	if r.rc == 0 || strings.Count(e.wifiConf(), "network={") != 2 {
 		t.Errorf("without knowing the network in use, remove needs --force: rc=%d", r.rc)
 	}
+	contains(t, r.err+r.out, "cannot tell which network it uses", "--force is safe")
 	r = e.run("", "wifi", "list")
-	contains(t, r.out, "could not say which network")
+	contains(t, r.out, "could not say which network it uses (it has no iwconfig or iw")
 	r = e.run("y\n", "wifi", "remove", "NewNet", "--force")
 	expectRC(t, r, 0)
 }
