@@ -119,3 +119,20 @@ refuse. Adding these files changes `firmware/lsc-rotatable-2k-ak3918av130/image/
   was attempted. Until then the running camera keeps `akam-rot2k` / band 2.4, and the scripts can be tried from a card.
 - Try by hand over SSH (card or flashed): `sh /mnt/sdcard/akam/akam_net.sh hostname set cam-salon`, then
   `... wifi set country FR`, `... wifi set band 5`, and `cat /tmp/akam_net.log` after a minute. Keep the SD card at hand.
+
+## Wi-Fi networks (`akam wifi add | list | remove`)
+
+Not part of `akam_net.sh` and not in the firmware image: the assistant sends `tools/flash_scripts/akam_wifi.sh` to the camera's
+RAM over SSH (like `akam_authkeys.sh`), so it also works on a camera already installed with 0.1.0, and nothing about
+the image or its goldens changes. The SSID (in hex plus its text, to match the file) and the WPA key (64 hex digits derived on the PC from the passphrase, written as a raw
+`psk=`, never quoted: wpa_supplicant cuts a line at a `#` outside quotes) go on standard input only. It edits the source of the rendered conf (`/config/akam/wpa.conf`, or the card's `akam/wpa.conf` when the camera
+booted from a card) AND the running copy (`/tmp/wpa.conf`, the one `-c` names, found from `ps`), network blocks only:
+the band keys `country=` and `freq_list=` of `wifi set band 5` are never touched, and `akam_net.sh wifi render` still
+gives the same result at the next boot. The reload is SIGHUP to wpa_supplicant (no `wpa_cli` on the camera); a conf it
+cannot parse makes it exit, hence the dead-man of the helper (old files kept in `/tmp/akam_wifi.pend`, put back by a
+detached timer after 90 s unless `confirm`, or at once if wpa_supplicant is gone 3 s after the reload). Same helper and
+same file rules on the 1080p (`/etc/config/wpa_supplicant.conf`). One flash write per change (the source file).
+After a revert (and after a reload that kills wpa_supplicant) the helper starts wpa_supplicant, and udhcpc if it ran, again with the
+exact argument lists it read from `/proc/PID/cmdline` before the change (never from `ps`, which cuts at 80 columns; `-B` / `-b` is appended when missing; without `tr` the processes are still found and signalled but nothing is restarted by the helper, the 1080p supervisor does it within 30 s); a reboot inside the 90 s window keeps the new file. With a rescue card inserted the card's
+`akam/wpa.conf` is the one edited (as `akam_net.sh` renders it); a band change (`wifi set band`, its own lock and dead-man) and a Wi-Fi change do not know each other: do not run both within a minute.
+Host tests: `tests/akam_wifi_test.sh` (both layouts, BusyBox and host sh), `tools/assistant/internal/cli/wifi_test.go`.

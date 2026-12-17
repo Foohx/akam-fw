@@ -1,6 +1,6 @@
 # Drift reference (Rotatable 2K): finding and correcting lost motor steps by the picture
 
-Status 2026-11-19: host-tested (synthetic scenes, 10 real 2K frames), NOT yet run on the camera. Design review: `.local/reviews/fable-drift-reference-20261118.md`.
+Status 2026-11-19: host-tested (synthetic scenes, 10 real 2K frames), NOT yet run on the camera. Design review: `.local/reviews/review-drift-reference-20261118.md`.
 
 The stepper is open loop. After minutes of tracking the counters can say home (1275/1300) while the head is a few pixels or steps away. The drift check
 looks at the picture when the head is back home and idle, measures by how many pixels the view moved against the view taken at home, and corrects the
@@ -89,7 +89,7 @@ The scene hook `drift4` returns A2K_DRIFT_* and the displacement in quarter px:
   calibration): an axis above home first goes 10 steps under it, then up. The landing is within the goto tolerance (3 steps), not exactly on the counter.
 * The tilt-only re-home (`ptz_tilt_rehome`, below) is the non-visual fallback against tilt slip of any cause: it does not need the scene to match.
 
-## Escalation ladder, interruptions and verification (2026-11-21 review: fable-ptz-drift-20261121, F1 to F16)
+## Escalation ladder, interruptions and verification (2026-11-21 review: review-ptz-drift-20261121, F1 to F16)
 
 Every doubt of the position follows ONE ladder with no terminal give-up state: picture check (free) -> urgent tilt re-home (cheap, exact, needs no scene) ->
 the picture again -> recalibration. Tests: the `f1_cases` ... `f13_cases` of `tests/rot2k_ptz_cont_unit.c` (each asserts the final pose and the state, not only counters).

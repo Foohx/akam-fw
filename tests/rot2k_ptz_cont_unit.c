@@ -716,7 +716,7 @@ static int cl_find_move(int i, unsigned dir)
     return -1;
 }
 
-/* S1 (Fable review 2026-11-18): when one axis leaves a diagonal the safe layer stops, and the remaining axis restarts FROM REST: the pause of a reversal, the first rung of the speed ladder (10),
+/* S1 (review 2026-11-18): when one axis leaves a diagonal the safe layer stops, and the remaining axis restarts FROM REST: the pause of a reversal, the first rung of the speed ladder (10),
  * then 6 4 3. It used to be re-sent at its old cruising divisor at once, with no settle: a full-speed restart of a head that was moving. */
 static int fn_drop_once(struct sc *s, const hal_ptz_cstate_t *st, hal_ptz_cmd_t *cmd)
 {
@@ -2343,7 +2343,7 @@ static void flat_cases(void)
     a2k_ptz_test_set_rehome_timing(0, 0, 0);
 }
 
-/* ================================================================================================ review fixes (fable-ptz-drift-20261121.md): F1..F16 */
+/* ================================================================================================ review fixes (review-ptz-drift-20261121.md): F1..F16 */
 static int only(const char *name)
 {
     const char *e = getenv("PTZ_UNIT_ONLY"); /* comma separated names, e.g. PTZ_UNIT_ONLY=f2,f13 */

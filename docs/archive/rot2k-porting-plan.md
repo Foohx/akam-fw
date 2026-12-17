@@ -41,8 +41,8 @@
   `src/ak_rtsp`) must keep building byte-for-byte and keep passing CI. Rotatable work must not modify its sources.
 - **Hard constraint 2 — clean, legible repo.** From a path alone, one must know which model a file serves. Everything
   model-specific lives under a directory named exactly after its model id; shared code stays in the shared dirs.
-- **Working style:** progressive, reversible steps; worktrees for repo changes; Opus coordinates, Sonnet does
-  spec/dev/review in worktrees, merge local, no push without the user. Per-camera flash writes always need an explicit
+- **Working style:** progressive, reversible steps; worktrees for repo changes; spec, development and
+  review in worktrees, merge local, no push without the user. Per-camera flash writes always need an explicit
   user "go". (See memory `dev-workflow-agents`, `akam-vision`, `camyn-project-state`.)
 
 ---

@@ -584,7 +584,7 @@ static void recover(void) {
       CHECK(sawpan != 0 && r.t.exit_dir == TL_EXIT_RIGHT); }
 }
 
-/* ---- Fable review of 91d2262 (F2, F3, F4, F6) ---- */
+/* ---- Review of 91d2262 (F2, F3, F4, F6) ---- */
 static void fable91d(void) {
     static struct rec r;
     struct tl_box edge = { 0, 40, 40, 150, 0, 0 }, e1 = { 200, 40, 250, 150, 0, 0 }, e2 = { 280, 40, 319, 150, 0, 0 }, clip = { 4, 0, 293, 191, 0, 0 }, sunk = { 50, 60, 150, 150, 0, 0 };

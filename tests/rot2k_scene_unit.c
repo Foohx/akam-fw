@@ -1009,7 +1009,7 @@ static void test_probe(void)
     CHECK(BOOT() == SC_LOW_DETAIL_REF && sc_probe_offset(0, &dp, &dt) == -1, "another day / night mode: no probe, calibrate");
 }
 
-/* Fable review of 91d2262, F1: a repetitive home (bars, blinds, tiles) with a stored offset view that is NOT repetitive. A head that did not move shows the
+/* Review of 91d2262, F1: a repetitive home (bars, blinds, tiles) with a stored offset view that is NOT repetitive. A head that did not move shows the
  * stored view again; a head displaced by more than the tolerance may still pass the gate (the offset view shares the periodic texture), and the multi-view
  * check must then not declare the position: the LIVE offset view has to be non-repetitive too. Fuzz: three texture kinds, periods, unique content
  * strength / position, noise; every displaced live view (all offsets) at every case. */
