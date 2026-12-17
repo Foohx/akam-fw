@@ -22,6 +22,7 @@ func TestThe1080pEntryIsReadExactlyAsBefore(t *testing.T) {
 		Layout: "8 partitions; sizes 204800 4096 4096 65536 1572864 1032192 262144 5242880; APP=mtd7",
 		Records: []models.Record{
 			{Status: "validated", Device: "LSC Smart Indoor 1080p 3215672.3 (board SI D26228)", SoC: "AK3918AV130", Kernel: "4.4.302-cip94 #1 Fri Nov 14 19:06:55 CST 2025", MTD: "8 partitions; mtd7=APP 00500000", Squash: "squashfs xz block=131072 bcj=none", AppSHA: lscAppSHA, Busybox: "1.30.1"},
+			{Status: "reported", Device: "LSC Smart Indoor 1080p 3215672.1 (tested by the contributor thnow, PR #4; kernel 4.4.302-cip94, sensor GC20C3, SoC reported as AK3918AV130)", SoC: "AK3918AV130", Kernel: "4.4.302-cip94", MTD: "APP 00500000", Squash: "-", AppSHA: "598151647ab7c4ba7e3df9495d092251a1929c1c61d7b87fd1fabd2e533fe1d2", Busybox: "-"},
 			{Status: "untested", Device: "LSC Smart Indoor 1080p 3215672.2 (boards SI B26101 / C26101; run with akamd upstream, never with Akam)", SoC: "AK3918AV130", Kernel: "-", MTD: "-", Squash: "-", AppSHA: "-", Busybox: "-"},
 			{Status: "untested", Device: "any other device, kernel build or stock APP (including a stock APP compressed with gzip)", SoC: "-", Kernel: "-", MTD: "-", Squash: "-", AppSHA: "-", Busybox: "-"},
 		},
