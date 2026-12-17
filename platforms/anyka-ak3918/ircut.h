@@ -25,3 +25,5 @@ int ircut_ir_led_allowed(void);
 /* Ambient light probe of night.c: off=1 darkens the IR LEDs while the filter stays in the night position, off=0
  * gives them back. ircut_switch() ends any probe by itself. No effect in day mode. */
 void ircut_ir_led_probe(int off);
+/* 1 while a probe really darkens the IR LEDs (night mode, IR LEDs allowed, probe on): the picture changes without any mode switch (read by the motion detection). */
+int ircut_ir_led_probing(void);

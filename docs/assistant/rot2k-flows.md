@@ -116,7 +116,9 @@ Same on Linux, macOS and Windows, no bash. The journey and the status of each st
      "not checked: no API key";
   2. artifact: the kit of the newest release (or `--version`, `--kit`), verified; the image is built from **your** backup
      (`--backup-dir`, kept in the state for next time); the image on the camera is the one recorded at the last update (or
-     `--current-image FILE` the first time on a camera flashed by the scripts);
+     `--current-image FILE` the first time on a camera flashed by the scripts); with neither, a camera installed before 0.1.0
+     is detected and the assistant offers to read `mtd3` back twice and adopt it (default No, `--yes` accepted; refused when the reads differ, when
+     it is the stock appfs or not an Akam image), see [updating an installation older than 0.1.0](../troubleshooting.md#updating-an-installation-older-than-010);
   3. what changes: versions, both image hashes, the list of files that differ (`/akam/common.sh changed ...`);
   4. preflight: the hot rehearsal (H1 to H3, stops the app for about a minute, the camera restores it by itself within 120 s,
      writes no flash) after its own yes/no only; it says "REHEARSAL (live on the camera, writes no flash)";

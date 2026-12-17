@@ -93,7 +93,7 @@ static void ir_old(void *u, int a) { (void)u; g_ir_calls[0]++; g_ir_last[0] = a;
 static void ir_new(void *u, int a) { (void)u; g_ir_calls[1]++; g_ir_last[1] = a; }
 
 static const legacy_leds_ops_t OPS_OLD = { net_old, ir_old, NULL };
-static const leds_ops_t OPS_NEW = { net_new, ir_new, NULL };
+static const leds_ops_t OPS_NEW = { net_new, ir_new, NULL, NULL };
 
 static char g_dir[2][128], g_conf[2][128];
 

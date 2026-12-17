@@ -45,6 +45,7 @@ shell kit2k_test.sh
 native klog_test.sh
 native leds_test.sh
 native leds_oracle_test.sh
+native ak1080_motion_probe_test.sh
 native ak1080_settings_test.sh
 native td_src_test.sh
 native ak1080_api_http_test.sh

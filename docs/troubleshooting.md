@@ -484,6 +484,36 @@ queues old frames: a client that cannot keep up is skipped to the next key frame
 
 Details and measurements: [video latency](porting/lsc-rotatable-2k/video-latency.md).
 
+## Updating an installation older than 0.1.0
+
+Cameras installed before 0.1.0 (by the scripts, the bash wizard or by hand) report no Akam version, and their program is still called
+`akam2k_rtsp` (2K) or `ak_rtsp` (1080p) instead of `akamd`. `akam update` says "Installation older than 0.1.0 detected" and what it
+implies. Nothing about the camera has to be redone: the update is the same, with one extra step on the 2K.
+
+**Rotatable 2K (card-less).** The assistant has no record of the image on the camera, and `update` stopped with "this assistant has no
+record of the image on the camera". Now it offers to **adopt** it: it reads `mtd3` back over SSH (read only, the whole partition,
+twice, both reads must be identical), checks that it is a squashfs of the right size with the Akam boot script (`/akam/akam_flash_boot.sh`)
+and a camera program, and shows its sha256 (and the matching file if one is in `~/akam-rot2k-flashed-images`, `dist/rot2k-appfs` or
+`--image-dir`). The question is "Use this image as the one on the camera?" (default No; `--yes` answers yes). A yes only records the
+image on this PC; the update then goes on with every usual gate (a fresh dump of `mtd3` must equal it byte for byte before any write,
+the rehearsal, the typed confirmation) and keeps it as the rollback source. It refuses, and writes nothing, when the two reads differ,
+when `mtd3` is the camera's original appfs (equal to your backup: do the first install instead), or when it is not an Akam image.
+`--current-image FILE` still works and skips the reading. If there is no API key (made by the scripts, not by the assistant), the update
+lists the checks it skips and asks to continue; give `--api-key-file FILE` to run them.
+
+**1080p.** `akam update` detects it by the program name on the camera (one read-only `ls` over SSH: `/usr/bin/ak_rtsp` or `/usr/bin/camyn`
+instead of `/usr/bin/akamd`) and says "Installation older than 0.1.0 detected" once, with what to do. The SSH update from an older image
+works as before: build the image with the bash wizard (`./akam step image`) until the Go builder is validated, and run
+`./akam update --image FILE`; the same checks apply. The old names, `kit_format` 1 kits and the `ak_rtsp` link stay supported.
+
+**An API key made by the scripts.** Cameras set up before 0.1.0 have a key the assistant does not know ("No API key for this camera").
+Bring it in with `akam --camera NAME api-key import FILE` (also `key-2k import FILE`; FILE holds one line, `KEYID:SECRET`, 8 and 64
+lower-case hex digits). The assistant first checks it with one signed read-only call (`GET /info`); a key the camera refuses, or
+cannot check (API closed), is not stored. A good key is kept like one the assistant made (`api_key` in the camera's state folder, 0600);
+the secret is never printed or logged, and your file is left untouched. An existing key is replaced only after a yes (`--yes` answers it).
+To see the key again: `akam --camera NAME api-key show` asks first (default No; `--yes` skips the question) and prints it on the screen
+only, never in `akam.log`.
+
 ## Rotatable 2K
 
 Symptoms of the 2K. Everything above that is not about the 1080p's single RTSP client, the text port 8091 or the bash wizard applies here too.

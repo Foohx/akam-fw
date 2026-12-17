@@ -74,6 +74,12 @@ static long mono_ms(void)
     return (long)ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
 }
 
+/* The clock of the engine: the injected one, else CLOCK_MONOTONIC. */
+static long clock_ms(const leds_t *l)
+{
+    return l->ops.now_ms ? l->ops.now_ms(l->ops.user) : mono_ms();
+}
+
 const char *leds_rule_name(int rule) { return rule >= 0 && rule < LEDS_RULE_N ? g_rule_name[rule] : "?"; }
 
 int leds_rule_find(const char *name)
@@ -263,7 +269,7 @@ void leds_init(leds_t *l, const leds_ops_t *ops, const leds_cfg_t *cfg)
     for (int r = 0; r < LEDS_RULE_N; r++) rule_default(r, l->tick_ms, &l->pat[r]);
     l->rule_now = -1;
     l->next_ms = -1;
-    l->t0_ms = mono_ms();
+    l->t0_ms = clock_ms(l);
     l->status = LEDS_STATUS_ON;
     l->ir = LEDS_IR_AUTO;
     l->last_level = -1;
@@ -315,7 +321,7 @@ int leds_clients(leds_t *l)
  * tests and the oracle drive. With the defaults and the nominal 500 ms tick the two give the same levels as the old tick counter. */
 static long pat_now(const leds_t *l)
 {
-    return l->use_real ? mono_ms() - l->t0_ms : (long)l->tick * l->tick_ms;
+    return l->use_real ? clock_ms(l) - l->t0_ms : (long)l->tick * l->tick_ms;
 }
 
 /* Evaluates the rules and writes the LED when its level changed.
@@ -351,7 +357,7 @@ static void evaluate(leds_t *l, int advance)
         level = 1;
     }
     if (l->blip_on) { /* an explicit blip overrides every mode, off included, for its duration */
-        long m = mono_ms();
+        long m = clock_ms(l);
         if (m >= l->blip_until_ms) {
             l->blip_on = 0;
         } else {
@@ -626,7 +632,7 @@ int leds_blip(leds_t *l, const char *pattern, long dur_ms)
     if (dur_ms < 1 || dur_ms > 60000 || a2k_pat_parse(pattern, &p) != 0) return -1;
     pthread_mutex_lock(&l->lock);
     l->blip_pat = p;
-    l->blip_start_ms = mono_ms();
+    l->blip_start_ms = clock_ms(l);
     l->blip_until_ms = l->blip_start_ms + dur_ms;
     l->blip_on = 1;
     l->take_over = 1; /* a blip shows even when status=on: the engine drives the LED from now on (and gives the rules back after it) */
@@ -635,7 +641,7 @@ int leds_blip(leds_t *l, const char *pattern, long dur_ms)
     wake_thread(l);
     /* the first level of the blip must really have reached the LED, else the caller must not be told it works */
     pthread_mutex_lock(&l->lock);
-    int shown = l->state == LEDS_ST_BLIP && l->last_level == a2k_pat_level(&l->blip_pat, mono_ms() - l->blip_start_ms);
+    int shown = l->state == LEDS_ST_BLIP && l->last_level == a2k_pat_level(&l->blip_pat, clock_ms(l) - l->blip_start_ms);
     if (!shown) l->blip_on = 0;
     pthread_mutex_unlock(&l->lock);
     if (!shown) {

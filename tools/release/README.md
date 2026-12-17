@@ -109,6 +109,15 @@ tags by hand.
 Check on the first release pull requests: the title says 0.1.0, the changelog lists only commits after `53cfda9`. A pull request
 that proposes another number or hundreds of entries means the starting point was not found: close it, fix the configuration, re-run.
 
+## Release notes: installations older than 0.1.0
+
+Add this paragraph to the notes of the release that first carries the adoption (the changelog itself is written by release-please):
+
+> **Updating from an installation older than 0.1.0.** A camera installed by the first scripts, the bash wizard or by hand reports no
+> version. `akam update` detects it ("installation older than 0.1.0") and, on the Rotatable 2K, offers to read the image back from the
+> camera (twice, read only) and use it as the current image, so `--current-image` is no longer needed. Nothing is written without the
+> usual gates. Details: [troubleshooting](../../docs/troubleshooting.md#updating-an-installation-older-than-010).
+
 ## Release checklist
 
 1. `dev` is green; `docs/testing-status.md` says what was tested on which camera.

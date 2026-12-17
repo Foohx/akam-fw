@@ -247,6 +247,14 @@ int ircut_ir_led_allowed(void)
     return a;
 }
 
+int ircut_ir_led_probing(void)
+{
+    pthread_mutex_lock(&g_ir_lock);
+    int p = g_ir_probe && g_ir_night && g_ir_allowed;
+    pthread_mutex_unlock(&g_ir_lock);
+    return p;
+}
+
 /* night.c's ambient light probe (see night_logic.h): off=1 darkens the IR LEDs while the filter stays in the night
  * position, off=0 gives them back (they light only in night mode with night.ir_led=auto, as ircut_switch()
  * decides). ircut_switch() clears the probe, so a switch during a probe needs no restore. */

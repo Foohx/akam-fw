@@ -776,6 +776,7 @@ int main(int argc, char **argv)
     a2k_motion_set_md_reader(a2k_motion_md_read);
     a2k_motion_set_sink(a2k_track_run_set_motion);
     a2k_motion_set_notify(motion_to_events);
+    a2k_motion_set_quiet(a2k_night_probe_busy);
     a2k_motion_set_chain(pcfg.scene_check ? a2k_scene_feed : NULL);
     a2k_detect_set_frame_cb(a2k_motion_frame);
     a2k_ptz_set_scene(a2k_scene_hooks());

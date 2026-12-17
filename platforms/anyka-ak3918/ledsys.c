@@ -32,7 +32,7 @@ static void init_once(void)
     static const leds_cfg_t cfg = {
         "/sys/class/leds/state_led", "/etc/config/akam", "wlan0", "/sys/class/net", 0
     };
-    static const leds_ops_t ops = { NULL, ir_hook, NULL };
+    static const leds_ops_t ops = { NULL, ir_hook, NULL, NULL };
     leds_init(&g_leds, &ops, &cfg);
     leds_set_night_hook(&g_leds, night_hook, NULL);
 }
