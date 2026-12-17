@@ -89,6 +89,7 @@ func (a *App) flowUpdate() error {
 	default:
 		return a.UI.Fail(fmt.Sprintf("%s does not look like an Akam camera (ports %v).", ip, a.scanPorts()), "check the address, or wait a minute if it is starting.")
 	}
+	a.warnPre010(ip)
 	a.showFlowSteps("Update "+a.Cams.Name, []flowStep{
 		{"Kit downloaded and verified", "next"}, {"Image checked", "todo"}, {"Backup checked", "todo"},
 		{"Pre-checks on the camera (writes nothing)", "todo"}, {"Write the image (the red box)", "todo"}, {"Verify, then you power-cycle", "todo"}})

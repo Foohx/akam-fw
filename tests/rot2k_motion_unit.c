@@ -355,6 +355,80 @@ static void diff_wiring_cases(void)
     CHECK(!mi.active, "after a gap in the frames (restart) the first frame is only a reference");
 }
 
+/* ---------------------------------------------------------------- the IR-off probe of the day / night engine (issue #17) */
+static int g_probe_busy;
+static int probe_busy(void) { return g_probe_busy; }
+static int probe_run(int quiet, int sens, int *events)
+{
+    int64_t T = 900000;
+    static uint8_t y[FW * FH];
+    struct a2k_motion_info mi;
+    int active = 0;
+    a2k_orient_test_reset();
+    a2k_motion_test_reset();
+    a2k_orient_test_clock(T);
+    memset(&g_pi, 0, sizeof g_pi);
+    g_pi.known = 1; g_pi.pan = 1275; g_pi.tilt = 1300;
+    a2k_motion_init(1, sens, A2K_MOTION_DIFF);
+    a2k_motion_set_sink(sink);
+    memset(&g_mot, 0, sizeof g_mot);
+    a2k_motion_set_quiet(quiet ? probe_busy : NULL);
+    g_probe_busy = 0;
+    *events = 0;
+    /* a night scene: far background 70, the IR-lit near region (left 30 %, top 60 %) 190; the probe darkens it in one frame, the AE brings it part way up,
+     * the IR coming back is another step. The mode (night) does not change: no orientation / signature change reaches the detector. */
+    static const int dark[] = { 80, 85, 95, 110, 130, 150 };
+    for (int i = 0; i < 45; i++) {
+        int near;
+        if (i < 15) near = 190;
+        else if (i < 35) near = i - 15 < 6 ? dark[i - 15] : 150;
+        else near = i - 35 < 3 ? 170 + (i - 35) * 10 : 190;
+        g_probe_busy = i >= 15; /* a2k_night_probe_busy: the probe, then A2K_NIGHT_BUSY_MS after it; here until the end of the replay */
+        if (i >= 35 + 3 + 10) g_probe_busy = 0;
+        memset(y, 70, sizeof y);
+        for (int yy = 0; yy < FH * 6 / 10; yy++) for (int xx = 0; xx < FW * 3 / 10; xx++) y[yy * FW + xx] = (uint8_t)near;
+        a2k_orient_test_clock(T); a2k_motion_test_clock(T); a2k_motion_frame(y, FW, FH, FW); T += 200;
+        a2k_motion_info(&mi);
+        if (mi.active || g_mot.active) active++;
+    }
+    *events = active;
+    return active;
+}
+static void probe_cases(void)
+{
+    int ev;
+    printf("== the IR-off probe of the day / night engine\n");
+    CHECK(probe_run(0, 5, &ev) > 0, "without the mute a probe (the IR-lit part goes dark, comes back) raises false motion");
+    CHECK(probe_run(0, 10, &ev) > 0, "... also at the highest sensitivity");
+    for (int s = 1; s <= 10; s++) {
+        int n = probe_run(1, s, &ev);
+        CHECK(n == 0, "muted during the probe: no motion (every sensitivity 1..10)");
+    }
+    /* a real motion after the probe is still seen */
+    {
+        int64_t T = 5000000;
+        static uint8_t y[FW * FH];
+        int seen = 0;
+        a2k_orient_test_reset(); a2k_motion_test_reset(); a2k_orient_test_clock(T);
+        a2k_motion_init(1, 5, A2K_MOTION_DIFF);
+        a2k_motion_set_sink(sink);
+        memset(&g_mot, 0, sizeof g_mot);
+        a2k_motion_set_quiet(probe_busy);
+        g_probe_busy = 1;
+        for (int i = 0; i < 10; i++) { memset(y, 90, sizeof y); a2k_orient_test_clock(T); a2k_motion_test_clock(T); a2k_motion_frame(y, FW, FH, FW); T += 200; }
+        g_probe_busy = 0;
+        for (int i = 0; i < 20; i++) { memset(y, 90, sizeof y); a2k_orient_test_clock(T); a2k_motion_test_clock(T); a2k_motion_frame(y, FW, FH, FW); T += 200; }
+        for (int i = 0; i < 10; i++) {
+            memset(y, 90, sizeof y);
+            for (int yy = 70; yy < 120; yy++) for (int xx = 10 + i * 30; xx < 60 + i * 30; xx++) y[yy * FW + xx] = 210;
+            a2k_orient_test_clock(T); a2k_motion_test_clock(T); a2k_motion_frame(y, FW, FH, FW); T += 200;
+            if (g_mot.active) seen++;
+        }
+        CHECK(seen > 0, "a real motion after the probe and its settle time is detected");
+    }
+    a2k_motion_set_quiet(NULL);
+}
+
 /* ---------------------------------------------------------------- the search */
 static struct tl_ptz ptz(int pan, int tilt)
 {
@@ -781,6 +855,7 @@ int main(void)
     md_orient_cases();
     md_health_cases();
     diff_wiring_cases();
+    probe_cases();
     search_cases();
     orient_search_cases();
     angle_math_cases();

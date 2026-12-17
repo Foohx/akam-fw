@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #include "image_orient.h"
+#include "ircut.h"
 #include "motion.h"
 #include "night.h"
 #include "platform.h"
@@ -25,4 +26,7 @@ static unsigned picture_signature(void)
     return (unsigned)(flip ? 1 : 0) | (unsigned)(mirror ? 2 : 0) | (night_is_night() ? 4u : 0u);
 }
 
-const ak1080_motion_hw_t ak1080_motion_hw_cam = { td_luma, picture_signature, td_mode };
+/* the IR light probe of night.c: the IR LEDs are dark for a moment, the filter stays in night position (so the signature does not change) */
+static int probe_muted(void) { return ircut_ir_led_probing(); }
+
+const ak1080_motion_hw_t ak1080_motion_hw_cam = { td_luma, picture_signature, td_mode, probe_muted };

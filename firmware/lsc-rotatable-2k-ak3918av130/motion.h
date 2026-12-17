@@ -37,6 +37,8 @@ void a2k_motion_set_notify(void (*fn)(const struct a2k_motion_info *i));
 /* The downstream frame callback (the scene check): called with the same frame after the motion step. */
 void a2k_motion_set_chain(void (*cb)(const uint8_t *y, unsigned w, unsigned h, unsigned stride));
 /* The vendor statistics reader (platforms/anyka-ak3918av130/motion_md.c); rc 0 = buf filled. NULL = none (the "md" source then runs on "diff"). */
+/* While busy() answers 1 (the day / night probe: a2k_night_probe_busy) the detection is masked, with a fresh reference, and for a moment after. NULL = never. */
+void a2k_motion_set_quiet(int (*busy)(void));
 void a2k_motion_set_md_reader(int (*rd)(void *buf, unsigned n));
 /* The vendor statistics reader of the 2K (platforms/anyka-ak3918av130/motion_md.c). */
 int a2k_motion_md_read(void *buf, unsigned n);

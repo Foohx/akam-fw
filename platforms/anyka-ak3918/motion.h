@@ -26,6 +26,9 @@ typedef struct {
     unsigned (*signature)(void);
     /* Where the plane comes from, for the diagnostics: "dqbuf", "peek", ... NULL = "none". */
     const char *(*src_mode)(void);
+    /* 1 while something disturbs the picture for a moment without changing the signature (the night light probe: the IR LEDs go dark with the filter still in the night
+     * position, and the auto exposure settles for seconds). The detection is muted while it answers 1 and for SIG_MASK_MS after, with a fresh reference. NULL = never. */
+    int (*muted)(void);
 } ak1080_motion_hw_t;
 
 struct ak1080_motion_info {

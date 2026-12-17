@@ -22,6 +22,7 @@ static void (*g_sink)(const struct tl_mot *m);
 static void (*g_notify)(const struct a2k_motion_info *i);
 static void (*g_chain)(const uint8_t *y, unsigned w, unsigned h, unsigned stride);
 static int (*g_md_rd)(void *buf, unsigned n);
+static int (*g_quiet)(void); /* 1 while the picture is disturbed by the IR light probe of the day / night engine */
 static struct a2k_motion_info g_info;
 static int64_t g_fake = -1, g_last_frame, g_last_md_try;
 static unsigned g_orient_gen_seen;
@@ -67,6 +68,7 @@ void a2k_motion_init(int enabled, int sensitivity, int source)
 }
 
 void a2k_motion_set_md_frame(int picture) { g_md_frame = picture ? MG_FRAME_PICTURE : MG_FRAME_SENSOR; }
+void a2k_motion_set_quiet(int (*busy)(void)) { g_quiet = busy; }
 void a2k_motion_set_sink(void (*sink)(const struct tl_mot *m)) { g_sink = sink; }
 void a2k_motion_set_notify(void (*fn)(const struct a2k_motion_info *i)) { g_notify = fn; }
 void a2k_motion_set_chain(void (*cb)(const uint8_t *y, unsigned w, unsigned h, unsigned stride)) { g_chain = cb; }
@@ -141,6 +143,12 @@ void a2k_motion_frame(const uint8_t *y, unsigned w, unsigned h, unsigned stride)
         g_mg.base_ok = 0;
     }
     if (a2k_orient_settling()) mg_mask(&g_mg, now, MG_PTZ_AFTER_MS);
+    if (g_quiet && g_quiet()) { /* an IR-off probe or its aftermath (A2K_NIGHT_BUSY_MS): the IR lit part of the picture goes dark and comes back, the mode does not change.
+                                 * The mask is pushed forward each frame (it ends ORIENT_MASK_MS after) and the references follow the picture */
+        mg_mask(&g_mg, now, ORIENT_MASK_MS);
+        g_mg.prev_ok = 0;
+        g_mg.base_ok = 0;
+    }
     a2k_orient_get(&flip, &mirror);
     if (src == A2K_MOTION_MD && g_md_rd && (mg_md_usable(&g_mg) || now - g_last_md_try >= MD_RETRY_MS)) {
         uint32_t buf[MG_MD_BYTES / 4];

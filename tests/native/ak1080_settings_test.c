@@ -409,7 +409,7 @@ static int fake_luma(const uint8_t **y, unsigned *w, unsigned *h, unsigned *stri
 static unsigned fake_sig(void) { return g_msig; }
 static const char *g_msrc = "dqbuf";
 static const char *fake_src(void) { return g_msrc; }
-static const ak1080_motion_hw_t g_mhw = { fake_luma, fake_sig, fake_src };
+static const ak1080_motion_hw_t g_mhw = { fake_luma, fake_sig, fake_src, NULL };
 static int g_mev;
 
 static void mnotify(const struct ak1080_motion_info *i) { (void)i; g_mev++; }

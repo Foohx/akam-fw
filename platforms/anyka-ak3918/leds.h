@@ -64,6 +64,8 @@ typedef struct leds_ops {
     /* Called with 1 = IR LEDs allowed, 0 = never light them. NULL = nothing. */
     void (*ir_allowed)(void *user, int allowed);
     void *user;
+    /* Monotonic clock in ms (blips and the real-time pattern phase). NULL = CLOCK_MONOTONIC. The host tests inject a fake one. */
+    long (*now_ms)(void *user);
 } leds_ops_t;
 
 /* Rules, in priority order (see above). */

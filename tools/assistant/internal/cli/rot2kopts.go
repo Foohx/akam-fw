@@ -235,7 +235,7 @@ func (a *App) api2K(ip string) (*akamapi.Client, error) {
 	}
 	if !ok {
 		return nil, a.UI.Fail("this PC has no API key for this camera, and the options of the 2K go through its API.",
-			"run: "+Prog+" key-2k (it asks before creating the key), or pass --api-key-file FILE.")
+			"run: "+Prog+" key-2k (it asks before creating the key), or pass --api-key-file FILE. "+importKeyHint())
 	}
 	return a.camAPI(ip, k), nil
 }

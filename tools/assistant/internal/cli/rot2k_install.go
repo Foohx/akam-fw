@@ -307,6 +307,7 @@ func (a *App) detect2K(ip string) (appfs.Camera, string) {
 	}
 	if !ok {
 		a.UI.Say("  No API key for this camera: its model and version are not read (the write is still checked byte for byte against the recorded image).")
+		a.UI.Say("  " + importKeyHint())
 		return appfs.Camera{}, "no API key"
 	}
 	cam, err := a.camAPI(ip, k).Info(a.Ctx)
@@ -410,7 +411,7 @@ func (a *App) cmdUpdate2K() error {
 	a.UI.Banner(title)
 	if a.UI.Dry() {
 		for _, l := range []string{
-			"1. check: open one SSH connection (host key and key passphrase first), read the model and the Akam version over the signed API (read only), verify the kit and build the image from your backup, or take the previous image, show what changes",
+			"1. check: open one SSH connection (host key and key passphrase first), read the model and the Akam version over the signed API (read only), verify the kit and build the image from your backup, or take the previous image, show what changes; a camera installed before 0.1.0 (no record of its image) is detected, mtd3 is read back twice and adopted after your yes",
 			"2. rehearsal on the camera: stops the app, moves the helpers to RAM, restores everything within 120 s, writes no flash (asks first)",
 			"3. the explicit confirmation of the write: recovery means at hand (asked once), then the image hash and the partition typed by you; the write is read back and compared before any reboot, and the camera is never rebooted by this program",
 			"4. you power-cycle the camera",
@@ -477,6 +478,15 @@ func (a *App) cmdUpdate2K() error {
 	if _, err := in.Store.Reconcile(a.Ctx, a.flashDial(ip), also, func(s string) { a.UI.Say("  " + s) }); err != nil {
 		return a.UI.Fail(ui.Sanitize(err.Error()), "")
 	}
+	if in.CurrentOverride != nil {
+		if appfs.IsLegacyImage(in.CurrentOverride) {
+			a.sayPre010(in.Camera.Version)
+		}
+	} else if !in.Rollback {
+		if err := a.adoptCurrent2K(ip, bdir, in.Camera.Version, in.Store); err != nil {
+			return err
+		}
+	}
 	p, err := appfs.PrepareUpdate(in)
 	switch {
 	case errors.Is(err, appfs.ErrUpToDate):
@@ -511,6 +521,68 @@ func (a *App) cmdUpdate2K() error {
 		a.UI.Warn(res.Note)
 	}
 	a.UI.Say("  The previous image is kept: " + Prog + " update --rollback puts it back with the same checks.")
+	return nil
+}
+
+// sayPre010 says what an installation older than 0.1.0 implies for this update.
+func (a *App) sayPre010(camVersion string) {
+	a.UI.Warn("Installation older than 0.1.0 detected: this camera runs an image made by the first scripts (its program is still named akam2k_rtsp or ak_rtsp).")
+	if camVersion == "" {
+		a.UI.Say("  It reports no Akam version, and this assistant has no record of its image.")
+	}
+	a.UI.Say("  The update is the same as for any camera: the image on the camera must equal the one this assistant knows, byte for byte, before anything is written.")
+}
+
+// knownImageDirs are the folders the first scripts left images in, searched for a file equal to the image read back.
+func (a *App) knownImageDirs() []string {
+	dirs := []string{a.Opt.ImageDir, "dist/rot2k-appfs"}
+	if a.Hooks.SourceRoot != "" {
+		dirs = append(dirs, filepath.Join(a.Hooks.SourceRoot, "dist", "rot2k-appfs"))
+	}
+	if h, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(h, "akam-rot2k-flashed-images"))
+	}
+	return append(dirs, filepath.Join(a.St.Dir, "appfs-flash-images"))
+}
+
+// adoptCurrent2K is the case of a camera installed before 0.1.0: the store has no current image. It reads mtd3 back
+// (read only, twice), checks it is an Akam image and not the stock appfs, asks (default No; --yes goes on) and records
+// it as the current image. Nothing is written on the camera; the update's own gates still run on it afterwards.
+func (a *App) adoptCurrent2K(ip, bdir, camVersion string, st appfs.ImageStore) error {
+	if _, _, err := st.Load("current"); err == nil || !errors.Is(err, os.ErrNotExist) {
+		return nil // recorded already (or a damaged record, which PrepareUpdate reports)
+	}
+	a.UI.Blank()
+	a.UI.Warn("This assistant has no record of the image on the camera: it was installed by the scripts, by hand, or before 0.1.0.")
+	a.UI.Say("  It can read the image back from the camera (read only, twice) and use it as the reference of this update.")
+	stock, _ := os.ReadFile(filepath.Join(bdir, "mtd3.bin"))
+	ad, err := appfs.Adopt(a.Ctx, a.flashDial(ip), stock, func(s string) { a.UI.Say("  " + s) })
+	if err != nil {
+		hint := "nothing was changed. Give the image yourself with --current-image FILE if you have it."
+		if errors.Is(err, appfs.ErrStockAppfs) {
+			hint = "nothing was changed."
+		}
+		return a.UI.Fail(ui.Sanitize(err.Error())+".", hint)
+	}
+	if ad.Legacy {
+		a.sayPre010(camVersion)
+	}
+	a.UI.Say(fmt.Sprintf("  mtd3: two identical reads, an Akam image (%s), sha256 %s.", ad.Files, ad.SHA))
+	if f := appfs.FindKnownImage(ad.SHA, a.knownImageDirs()); f != "" {
+		a.UI.Say("  The same file is on this PC: " + ui.Sanitize(f))
+	}
+	if !a.Opt.Yes {
+		ok, err := a.UI.AskYN("Use this image as the one on the camera (it is only recorded on this PC)?")
+		if err != nil || !ok {
+			return a.UI.Fail("not adopted.", "nothing was changed. Give the image with --current-image FILE instead.")
+		}
+	}
+	sign, _ := appfs.Sign(ad.Image)
+	meta := appfs.ImageMeta{SHA256: ad.SHA, Sign: sign, Version: camVersion, Time: time.Now().UTC().Format(time.RFC3339)}
+	if err := st.SetCurrent(ad.Image, meta); err != nil {
+		return a.UI.Fail("the image could not be recorded: "+ui.Sanitize(err.Error())+".", "nothing was changed on the camera.")
+	}
+	a.UI.Good("  Recorded as the image on the camera: the update (and a later rollback) starts from it.")
 	return nil
 }
 
@@ -559,11 +631,11 @@ func (a *App) runDeps2K(ip string) appfs.RunDeps {
 				return e == nil && strings.TrimSpace(ans) == want, e
 			},
 		},
-		PowerCycle: func() error {
-			a.UI.Say("  Power the camera off and on now (unplug and replug it). This program never reboots it.")
-			_, e := a.UI.Prompt("  Press Enter when the camera is powered again", "")
-			return e
-		},
+		// No PowerCycle: the update waits by itself for the camera to go down and come back (also with --yes or without a
+		// terminal). In an interactive run Enter says "it is already back" and ends the wait.
+		// No "press Enter to skip": a prompt left reading the keyboard after the wait ends by itself would take the
+		// next key of the session (TUI, a later question). The wait sees the camera go down and come back on its own.
+		SkipWait: nil,
 		Detect: func(ctx context.Context) (appfs.Camera, error) {
 			k, ok, err := a.apiKey2K()
 			if err != nil || !ok {

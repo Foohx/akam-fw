@@ -22,7 +22,7 @@ static char g_root[64], g_led[160], g_conf[160];
 static int g_net = 1, g_night;
 static int fake_net(void *u) { (void)u; return g_net; }
 static int fake_night(void *u) { (void)u; return g_night; }
-static const leds_ops_t OPS = { fake_net, NULL, NULL };
+static const leds_ops_t OPS = { fake_net, NULL, NULL, NULL };
 
 static void put(const char *path, const char *s)
 {

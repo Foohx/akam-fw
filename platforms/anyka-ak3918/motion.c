@@ -162,6 +162,10 @@ void ak1080_motion_step(int64_t now)
         g_sig = s;
         g_have_sig = 1;
     }
+    if (g_hw.muted && g_hw.muted()) { /* a light probe: the mask is pushed forward each frame (so it ends SIG_MASK_MS after the probe) and the reference follows the dim picture */
+        mg_mask(&g_mg, now, SIG_MASK_MS);
+        g_mg.prev_ok = 0;
+    }
     count_frame(now, y, h, stride);
     mg_feed_diff(&g_mg, now, y, w, h, stride);
     st = mg_get(&g_mg);

@@ -126,7 +126,7 @@ func (a *App) enrol1080(c *camssh.Client, replace bool) (akamapi.Key, error) {
 	}
 	if !a.Opt.Yes && !a.UI.Interactive() {
 		a.UI.Err("this PC has no API key for this camera, and the settings go through the camera's signed API (port 8092).")
-		a.UI.Hint("run once, in a terminal: " + Prog + " api-key (it asks before it creates the key), or pass --yes.")
+		a.UI.Hint("run once, in a terminal: " + Prog + " api-key (it asks before it creates the key), or pass --yes. " + importKeyHint())
 		return akamapi.Key{}, ui.ErrFailed
 	}
 	q := "This PC has no API key for this camera yet. Create one over SSH (an admin key named '" + keyName1080 + "'; it opens the control port 8092 on your network, the secret stays on this PC)?"
@@ -138,7 +138,7 @@ func (a *App) enrol1080(c *camssh.Client, replace bool) (akamapi.Key, error) {
 		if err != nil || !ok {
 			a.ctlNoKey = true
 			a.UI.Err("not confirmed: nothing was changed on the camera.")
-			a.UI.Hint("the settings need the API key: run " + Prog + " api-key when you want to create it.")
+			a.UI.Hint("the settings need the API key: run " + Prog + " api-key when you want to create it. " + importKeyHint())
 			return akamapi.Key{}, ui.ErrFailed
 		}
 	}

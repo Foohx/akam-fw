@@ -78,6 +78,7 @@ type Hooks struct {
 type App struct {
 	Opt        *Options
 	newType    string // camera type chosen for a camera created in this run, stored once its state is open
+	pre010Said bool   // the "installation older than 0.1.0" notice was said (once per run, 1080p)
 	keyNoted   bool   // the "key file permissions are not checked" note was said (once)
 	squashSaid string // md5 of the image whose "structure checked" line was printed (said once)
 	Env        Env
@@ -339,6 +340,12 @@ func (a *App) dispatch(cmd string) error {
 	}
 	if err := a.checkRepoOption(cmd); err != nil {
 		return err
+	}
+	if (cmd == "api-key" || cmd == "key-2k") && len(args) > 0 && args[0] == "import" {
+		return a.cmdKeyImport(args) // both cameras: keep a key made earlier
+	}
+	if cmd == "api-key" && len(args) > 0 && args[0] == "show" {
+		return a.cmdKeyShow(args)
 	}
 	if cmd == "api-key" && a.is2K() { // on the 2K it is key-2k
 		return a.cmdKey2K()

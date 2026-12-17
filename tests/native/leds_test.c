@@ -34,7 +34,7 @@ static int g_ir_calls, g_ir_last = -1;
 static int fake_net(void *u) { (void)u; g_net_calls++; return g_net; }
 static void fake_ir(void *u, int allowed) { (void)u; g_ir_calls++; g_ir_last = allowed; }
 
-static const leds_ops_t OPS = { fake_net, fake_ir, NULL };
+static const leds_ops_t OPS = { fake_net, fake_ir, NULL, NULL };
 
 static void put(const char *path, const char *s)
 {
@@ -73,6 +73,18 @@ static void reset_world(void)
     path_of(p, sizeof(p), g_led, "brightness"); put(p, "1\n");
     path_of(p, sizeof(p), g_led, "trigger");    put(p, "[none] timer mmc0\n");
     g_net = 1; g_net_calls = 0; g_ir_calls = 0; g_ir_last = -1;
+}
+
+/* The same world with a fake monotonic clock: the timing checks do not depend on the scheduler (issue #21). */
+static long g_now_ms;
+static long fake_now(void *u) { (void)u; return g_now_ms; }
+static const leds_ops_t OPS_FAKE = { fake_net, fake_ir, NULL, fake_now };
+
+static void make_fake(leds_t *l, int tick_ms)
+{
+    leds_cfg_t cfg = { g_led, g_conf, "lo", g_netd, tick_ms };
+    g_now_ms = 1000000; /* arbitrary non-zero origin */
+    leds_init(l, &OPS_FAKE, &cfg);
 }
 
 static void make(leds_t *l, int tick_ms)
@@ -576,7 +588,7 @@ static void test_blip_modes(void)
     static const char *const bl_dark[] = { "0", "0", "0" };    /* a blip "off" in the same mode */
     for (int m = 0; m < 3; m++) {
         reset_world();
-        leds_t l; make(&l, 0);
+        leds_t l; make_fake(&l, 0);
         CHECK(setk(&l, "led.status", modes[m]) == 0, "[%s] set mode", modes[m]);
         leds_set_ready(&l, 1);
         leds_tick(&l);
@@ -595,19 +607,28 @@ static void test_blip_modes(void)
         CHECK(leds_blip(&l, "off", 5000) == 0 && !strcmp(bright(), bl_dark[m]), "[%s] blip off is dark (got '%s')", modes[m], bright());
         leds_blip_clear(&l);
         CHECK(leds_blip(&l, "10:100:100:0", 5000) == 0 && !strcmp(bright(), "1"), "[%s] pattern starts lit", modes[m]);
-        usleep(150000);
-        leds_tick(&l);
-        CHECK(!strcmp(bright(), "0"), "[%s] pattern goes dark at 150 ms (got '%s')", modes[m], bright());
-        usleep(100000);
-        leds_tick(&l);
-        CHECK(!strcmp(bright(), "1"), "[%s] pattern lit again at 250 ms (got '%s')", modes[m], bright());
+        /* the pattern 100 ms lit / 100 ms dark, checked at exact phase boundaries of the fake clock */
+        static const struct { long t; const char *lvl; } ph[] = {
+            { 0, "1" }, { 99, "1" }, { 100, "0" }, { 150, "0" }, { 199, "0" },
+            { 200, "1" }, { 250, "1" }, { 299, "1" }, { 300, "0" }, { 399, "0" }, { 400, "1" },
+        };
+        long t0 = g_now_ms;
+        for (size_t i = 0; i < sizeof(ph) / sizeof(ph[0]); i++) {
+            g_now_ms = t0 + ph[i].t;
+            leds_tick(&l);
+            CHECK(!strcmp(bright(), ph[i].lvl), "[%s] pattern at %ld ms: want %s (got '%s')", modes[m], ph[i].t, ph[i].lvl, bright());
+            CHECK(leds_get_state(&l) == LEDS_ST_BLIP, "[%s] still a blip at %ld ms", modes[m], ph[i].t);
+        }
         leds_blip_clear(&l);
 
-        /* expiry returns to the mode by itself */
+        /* expiry returns to the mode by itself, exactly at the end of the duration */
         CHECK(leds_blip(&l, "on", 200) == 0, "[%s] short blip", modes[m]);
-        usleep(260000);
+        g_now_ms += 199;
         leds_tick(&l);
-        CHECK(!strcmp(bright(), after_stop[m]) && leds_get_state(&l) != LEDS_ST_BLIP, "[%s] expired blip: mode back (got '%s')", modes[m], bright());
+        CHECK(!strcmp(bright(), "1") && leds_get_state(&l) == LEDS_ST_BLIP, "[%s] blip still on at 199 ms (got '%s')", modes[m], bright());
+        g_now_ms += 1;
+        leds_tick(&l);
+        CHECK(!strcmp(bright(), after_stop[m]) && leds_get_state(&l) != LEDS_ST_BLIP, "[%s] expired blip at 200 ms: mode back (got '%s')", modes[m], bright());
         leds_destroy(&l);
     }
 
