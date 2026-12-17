@@ -13,7 +13,7 @@
  * State (home / parked / moved / calibrating / unknown) comes from the position, except that "parked" also needs an explicit command (park / goto / step / session) to have put the head there: a re-home settle at the park pose is "moved". Privacy: with ptz_privacy=1 the RTSP video is
  * not sent while the state is "parked" (the streams stay up; the next keyframe is requested when it leaves "parked").
  * Files (jffs2, tiny): /config/akam/ptz.conf (optional soft range overrides, the keys of akam_ptz_safe.h, never written by the app) and the home
- * reference /config/akam/ptz.scene (+ .a<i> for a featureless home view). The position itself is NEVER written to the flash: it lives in RAM (the old
+ * reference /config/akam/ptz.scene and ptz.scene.2 (one per day / night mode, + .a<i> for a featureless home view). The position itself is NEVER written to the flash: it lives in RAM (the old
  * ptz.pos is gone; a leftover file is ignored). The reference is written once after a calibration (and only when the home view changed or the matched-boots
  * counter must restart), at most once per 24 h for a changed view; a matched boot rewrites it once for the boots counter. */
 #ifndef AKAM2K_PTZ_H

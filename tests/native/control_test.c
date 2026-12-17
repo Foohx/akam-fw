@@ -360,13 +360,13 @@ static void *slow_server(void *arg)
 
 /* Send one line, return the reply (LOG lines removed). */
 /* Sends one command and returns the non-LOG reply lines. LOG lines (the forwarded stdout) may be interleaved before, between or after the reply and, after a flood, may be a long backlog: they are
- * consumed as they stream in (never counted against the reply buffer) and the wait does not end on a quiet 150 ms while LOG lines were still arriving and no reply line has been seen: a loaded
- * host that delays the log thread must not turn the backlog into a lost reply. The reply ends at the first quiet 150 ms after it started; the overall wait is bounded (15 s). */
+ * consumed as they stream in (never counted against the reply buffer) and the wait does not end on a quiet 150 ms while no reply line has been seen (LOG lines or not): a loaded
+ * host that delays the server thread or the log thread must not turn a late reply into a lost one. The reply ends at the first quiet 150 ms after it started; the overall wait is bounded (15 s). */
 static void ask(int fd, const char *line, char *out, size_t cap)
 {
     char carry[8192], raw[4096], l[300];
     size_t cn = 0;
-    int got = 0, seen_log = 0;
+    int got = 0;
     struct timespec t0;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     snprintf(l, sizeof(l), "%s\n", line);
@@ -375,7 +375,7 @@ static void ask(int fd, const char *line, char *out, size_t cap)
     for (;;) {
         struct pollfd p = { fd, POLLIN, 0 };
         if (poll(&p, 1, 150) <= 0) {
-            if (!got && seen_log && ms_since(&t0) < 15000) continue;
+            if (!got && ms_since(&t0) < 15000) continue;
             break;
         }
         ssize_t r = read(fd, raw, sizeof(raw));
@@ -388,7 +388,7 @@ static void ask(int fd, const char *line, char *out, size_t cap)
             }
             carry[cn] = '\0';
             if (!strncmp(carry, "LOG ", 4)) {
-                seen_log = 1;
+                /* a log line: consumed, never part of the reply */
             } else if (strlen(out) + cn + 2 < cap) {
                 strcat(out, carry);
                 strcat(out, "\n");

@@ -27,10 +27,10 @@ Two cameras, one project: same Akam core, each with its own hardware features.
 
 | Camera | Article | SI code | Status |
 |---|---|---|---|
-| LSC Smart Indoor 1080p | `3215672.3` | SI `D26228` | validated on 2 units ([1080p page](docs/porting/lsc-1080p/README.md)) |
-| LSC Smart Rotatable Camera 2K (Dual Band) | `3225722` | SZ `G26312` | validated on 1 unit, runs with no SD card since 2026-11-15 ([2K page](docs/porting/lsc-rotatable-2k/README.md)) |
 | LSC Smart Indoor 1080p | `3215672.1` | - | community-tested by a contributor, see the [1080p page](docs/porting/lsc-1080p/README.md#revision-32156721-community-tested) |
 | LSC Smart Indoor 1080p | `3215672.2` | SI `B26101` / `C26101` | untested |
+| LSC Smart Indoor 1080p | `3215672.3` | SI `D26228` | validated on 2 units ([1080p page](docs/porting/lsc-1080p/README.md)) |
+| LSC Smart Rotatable Camera 2K (Dual Band) | `3225722` | SZ `G26312` | validated on 1 unit ([2K page](docs/porting/lsc-rotatable-2k/README.md)) |
 | any other camera | | | not supported |
 
 The codes are on the back of the camera body, under the LSC logo (photos of the boxes and cameras: to come, in
@@ -40,8 +40,7 @@ chip; the 1080p id suffix is historical, see [SoCs](docs/socs.md)). Install: [in
 untested. See [compatible cameras](docs/compatible-cameras.md) and the [porting template](docs/porting/TEMPLATE-new-camera.md).
 
 Which build was tested on which camera, and what is checked on hardware or only by host tests: [testing status](docs/testing-status.md).
-The 2K runs a build from 2026-11-23 (before the `akamd` rename); the 1080p cameras ran builds of 2026-11-24 and 2026-12-09 (motion
-checks), none of them the exact tree of this release.
+Release 0.1.0 runs on one validated 1080p unit and on the 2K (installed from the published kits; the 2K updated by the assistant).
 
 ## Before and after
 
@@ -139,7 +138,7 @@ Releases: [assistant](https://github.com/Foohx/akam-fw/releases?q=assistant-v) a
 and verifies the right one). `akam help` lists every command. More: [assistant](docs/assistant.md),
 [using Akam](docs/using_akam.md), [troubleshooting](docs/troubleshooting.md).
 
-The old bash wizard (`./akam` in a source checkout, 1080p, Linux) is kept in 0.1 and removed in 0.2, once the Go install has run on a
+The old bash wizard (`./akam` in a source checkout, 1080p, Linux) is kept in 0.1 and 0.2 and removed in 0.3, once the Go install has run on a
 camera; new features go to the Go program only.
 
 ## Integrations

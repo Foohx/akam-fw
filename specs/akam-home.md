@@ -5,7 +5,7 @@ kits and, per camera, its config, secrets, backups, built images and change log.
 migration from the current scattered locations, the config files and their precedence, discovery of the root, permissions,
 locking, platforms, compatibility and tests.
 
-Status: **specification for 0.2, not implemented.** Today the state lives in the state folder, the backups in a separate
+Status: **specification for 0.3, not implemented.** Today the state lives in the state folder, the backups in a separate
 "Akam backups" folder, the SSH key in `~/.ssh`. See specs/installer.md section 2 for the current state.
 
 ## 1. Goals
@@ -202,7 +202,7 @@ Rules:
   old layout. Run `akam migrate`". Nothing is moved without the user. The TUI offers the migration on the first screen;
   declining is remembered for 30 days (a note in the old state folder: `migrate_declined=<date>`).
 - **Mixed state.** After a successful switch the old locations are ignored (never read as a fallback), even when kept.
-- **Bash wizard** (`./akam`): removed in 0.2, so it gets no support for the new layout. Until its removal it works only in
+- **Bash wizard** (`./akam`): removed in 0.3, so it gets no support for the new layout. Until its removal it works only in
   legacy mode on the old state folder; in a migrated setup it is not told about the new root and says nothing. Specs and
   `kit_compat.txt` keep the wizard's own file format only for the legacy path.
 - **Firmware** is untouched. `kit_format`, `ak_rtsp` and the kit layout do not change; only where a kit is stored.
@@ -286,7 +286,7 @@ Host tests, no camera:
    without verification, and deleting it needs two separate confirmations (a yes, then typing the camera name).
 7. **Secrets on FAT/exFAT/SMB:** a warning, not a refusal.
 8. **Firmwares:** `firmwares/<model>/<X.Y.Z>/`, all versions kept (kits are small).
-9. **Two PCs on one root:** not supported in 0.2; the lock file refuses a second assistant and names the holder.
+9. **Two PCs on one root:** not supported in 0.3; the lock file refuses a second assistant and names the holder.
 10. **0.1 users, wizard included:** the 0.2 assistant detects a 0.1 layout (the Go assistant's state folder AND the bash
     wizard's files: `~/.local/state/akam`, the backup folder, `~/akam-image-*`, `~/.ssh/akam`) at first run and offers to
     migrate it (copy, verify, switch, then old copies deleted only after an explicit yes). `akam migrate` runs the same

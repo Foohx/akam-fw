@@ -582,17 +582,257 @@ int main(void)
     CHECK(h->capture() == 0 && h->commit(1300, HOME_TILT, 1) == 0 && wr(h) == w + 2, "a reference taken at ANOTHER position (home was reconfigured): replaced at once, the limit does not apply");
     d = slurp(&n);
     CHECK(d && sc_unpack(d, n, &r) == 0 && r.pan == 1300, "...at the new home");
-    g_night = 1; /* a calibration at night, a reference of the day */
-    scene(7, 0);
-    feed();
-    a2k_scene_test_clock(T0 + 2 * DAY + 3600);
-    w = wr(h);
-    CHECK(h->capture() == 0 && h->commit(1300, HOME_TILT, 0) == 1 && wr(h) == w, "another day/night mode is a changed view: under the 24 h rule it is NOT rewritten within a day");
-    a2k_scene_test_clock(T0 + 5 * DAY);
-    CHECK(h->capture() == 0 && h->commit(1300, HOME_TILT, 0) == 0, "...and replaced after 24 h (consistent rule: a reference in the other mode is replaceable)");
-    d = slurp(&n);
-    CHECK(d && sc_unpack(d, n, &r) == 0 && r.mode == 1, "the stored reference is now the night one");
-    g_night = 0;
+    printf("== one reference per light mode (day in the first file, night in the second)\n");
+    {
+        char p2[260], buf2[8192];
+        size_t n2 = 0;
+        FILE *f2;
+        unsigned w0;
+        sc_ref_t rn, o0, od;
+        uint32_t pn, tn;
+        size_t nd0;
+        char day_before[8192];
+        snprintf(p2, sizeof p2, "%s.2", path);
+        unlink(p2);
+        d = slurp(&n);
+        nd0 = n;
+        memcpy(day_before, d, n);
+        g_night = 1; /* a calibration at night, a reference of the day */
+        scene(7, 0);
+        feed();
+        a2k_scene_test_clock(T0 + 2 * DAY + 3600);
+        w0 = w = wr(h);
+        CHECK(h->capture() == 0 && h->commit(1300, HOME_TILT, 1) == 0 && wr(h) == w + 1, "a calibration at night with only a day reference: the night reference is captured next to it (a first capture of a mode is not rate-limited)");
+        d = slurp(&n);
+        CHECK(d && n == nd0 && !memcmp(d, day_before, n), "...the day reference file is untouched (byte for byte)");
+        f2 = fopen(p2, "rb");
+        n2 = f2 ? fread(buf2, 1, sizeof buf2, f2) : 0;
+        if (f2)
+            fclose(f2);
+        CHECK(n2 > 0 && sc_unpack(buf2, n2, &rn) == 0 && rn.mode == 1 && rn.pan == 1300 && rn.stamp == (uint32_t)(T0 + 2 * DAY + 3600), "...the night reference is in the second file, with its own stamp");
+        pn = 1300;
+        tn = HOME_TILT;
+        scene(7, 1);
+        feed();
+        CHECK(h->boot_check(&pn, &tn, NULL) == 1, "night boot: proved against the night reference, no calibration");
+        g_night = 0;
+        feed();
+        pn = 1300;
+        tn = HOME_TILT;
+        CHECK(h->boot_check(&pn, &tn, NULL) == 1, "day boot, both references stored: proved against the day reference, no calibration");
+        g_night = 1;
+        w = wr(h);
+        scene(99, 0);
+        feed();
+        CHECK(h->capture() == 0 && h->commit(1300, HOME_TILT, 0) == 1 && wr(h) == w, "a changed night view within 24 h of the night reference: not rewritten (the 24 h rule is per mode)");
+        a2k_scene_test_clock(T0 + 5 * DAY);
+        CHECK(h->capture() == 0 && h->commit(1300, HOME_TILT, 0) == 0 && wr(h) == w + 1, "...and replaced after 24 h, once");
+        f2 = fopen(p2, "rb");
+        n2 = f2 ? fread(buf2, 1, sizeof buf2, f2) : 0;
+        if (f2)
+            fclose(f2);
+        d = slurp(&n);
+        CHECK(n2 > 0 && sc_unpack(buf2, n2, &rn) == 0 && rn.mode == 1 && rn.stamp == (uint32_t)(T0 + 5 * DAY) && d && sc_unpack(d, n, &o0) == 0 && o0.mode == 0 && sc_unpack(day_before, nd0, &od) == 0 && o0.stamp == od.stamp && !memcmp(o0.th.px, od.th.px, SC_N) && wr(h) == w0 + 4, "...the night file changed, the day one kept its image and stamp; writes in all: the night capture, two boot counters, one night refresh (none else)");
+        /* a day reference only (the night one gone): a night boot calibrates, the stored day one is not rewritten for it */
+        unlink(p2);
+        g_night = 1;
+        scene(7, 0);
+        feed();
+        w = wr(h);
+        pn = 1300;
+        tn = HOME_TILT;
+        CHECK(h->boot_check(&pn, &tn, NULL) == 0 && wr(h) == w, "a night boot with a day reference only: calibrate, nothing written by the check");
+        g_night = 0;
+        a2k_scene_test_clock(T0 + 5 * DAY + 3600);
+        w = wr(h);
+        pn = 1300;
+        tn = HOME_TILT;
+        scene(7, 0);
+        feed();
+        CHECK(h->boot_check(&pn, &tn, NULL) == 1 && wr(h) == w + 1, "...and the day boot still matches (one write: the matched-boots counter)");
+        /* the invalidation takes both references */
+        g_night = 1;
+        scene(7, 0);
+        feed();
+        CHECK(h->capture() == 0 && h->commit(1300, HOME_TILT, 1) == 0, "the night reference is captured again");
+        CHECK(h->drop() == 0, "a lost position drops both references");
+        g_night = 0;
+        pn = 1300;
+        tn = HOME_TILT;
+        CHECK(h->boot_check(&pn, &tn, NULL) == 0, "day boot after the drop: calibrate");
+        g_night = 1;
+        pn = 1300;
+        tn = HOME_TILT;
+        CHECK(h->boot_check(&pn, &tn, NULL) == 0, "night boot after the drop: calibrate");
+        g_night = 0;
+        unlink(p2);
+        /* leave the first file as the later sections expect (a day reference at the new home) */
+        a2k_scene_test_set(path, 0, 0, 1, 2000);
+        a2k_scene_test_clock(T0 + 6 * DAY);
+        scene(7, 0);
+        feed();
+        CHECK(cap_commit(h, 1, NULL) == 0, "(setup) a day reference at the new home is written again");
+        a2k_scene_test_clock(T0 + 7 * DAY);
+    }
+    printf("== migration: an old single reference (night) works as the reference of its own mode, no write for it\n");
+    {
+        sc_ref_t o;
+        char p2[260], b3[8192];
+        size_t m;
+        FILE *f;
+        uint32_t pn = HOME_PAN, tn = HOME_TILT;
+        unsigned w1;
+        snprintf(p2, sizeof p2, "%s.2", path);
+        unlink(p2);
+        a2k_scene_test_set(path, 0, 0, 1, 2000);
+        g_night = 1;
+        scene(7, 0);
+        feed();
+        d = slurp(&n);
+        CHECK(d && sc_unpack(d, n, &o) == 0, "(setup) the first file is readable");
+        o.mode = 1;
+        o.boots = 0;
+        m = sc_pack(&o, b3, sizeof b3);
+        f = fopen(path, "wb");
+        fwrite(b3, 1, m, f);
+        fclose(f);
+        w1 = wr(h);
+        CHECK(h->boot_check(&pn, &tn, NULL) == 1, "an old single file of the night: the night boot matches it (it is the reference of its own mode)");
+        CHECK(wr(h) == w1 + 1, "...the only write is the matched-boots counter (none for the migration)");
+        g_night = 0;
+        pn = HOME_PAN;
+        tn = HOME_TILT;
+        w1 = wr(h);
+        CHECK(h->boot_check(&pn, &tn, NULL) == 0 && wr(h) == w1 && access(p2, F_OK) != 0, "a day boot against it: no reference for the day yet, calibrate, no write, no second file by the check");
+        scene(7, 0);
+        feed();
+        CHECK(cap_commit(h, 1, NULL) == 0 && wr(h) == w1 + 1 && access(p2, F_OK) == 0, "the calibration's capture writes the day reference to the second file (one write)");
+        d = slurp(&n);
+        CHECK(d && sc_unpack(d, n, &o) == 0 && o.mode == 1, "...the old night file stays as it was");
+        unlink(p2);
+        unlink(path); /* the sections below start from one day reference at home, as before */
+        g_night = 0;
+        a2k_scene_test_set(path, 0, 0, 1, 2000);
+        a2k_scene_test_clock(T0 + 5 * DAY);
+        scene(7, 0);
+        feed();
+        CHECK(cap_commit(h, 1, NULL) == 0, "(setup) a day reference at home");
+    }
+
+    printf("== the counters and the stale-boot bypass belong to one reference (one per light mode)\n");
+    {
+        char p2[260], b2[8192];
+        size_t m2;
+        FILE *f2;
+        sc_ref_t rd, rn;
+        uint32_t pn, tn;
+        int k;
+        snprintf(p2, sizeof p2, "%s.2", path);
+        unlink(path);
+        unlink(p2);
+        a2k_scene_test_set(path, 0, 0, 1, 2000);
+        a2k_scene_test_clock(T0 + 10 * DAY);
+        g_night = 0;
+        scene(7, 0);
+        feed();
+        CHECK(cap_commit(h, 1, NULL) == 0, "(setup) the day reference");
+        g_night = 1;
+        scene(7, 0);
+        feed();
+        CHECK(cap_commit(h, 1, NULL) == 0, "(setup) the night reference");
+        for (k = 0; k < 3; k++) {
+            g_night = 0;
+            scene(7, 1);
+            feed();
+            pn = HOME_PAN;
+            tn = HOME_TILT;
+            CHECK(h->boot_check(&pn, &tn, NULL) == 1, "day boot matches");
+        }
+        g_night = 1;
+        scene(7, 1);
+        feed();
+        pn = HOME_PAN;
+        tn = HOME_TILT;
+        CHECK(h->boot_check(&pn, &tn, NULL) == 1, "night boot matches");
+        d = slurp(&n);
+        f2 = fopen(p2, "rb");
+        m2 = f2 ? fread(b2, 1, sizeof b2, f2) : 0;
+        if (f2)
+            fclose(f2);
+        CHECK(d && sc_unpack(d, n, &rd) == 0 && m2 && sc_unpack(b2, m2, &rn) == 0 && rd.mode == 0 && rn.mode == 1 && rd.boots == 3 && rn.boots == 1, "each reference counts its own matched boots (day 3, night 1)");
+        /* the day view changes after the last boot (a night one): the non-fresh commit carries the DAY count, not the night one (same process: the counts are in memory) */
+        a2k_scene_test_clock(T0 + 12 * DAY);
+        g_night = 0;
+        scene(99, 0);
+        feed();
+        CHECK(h->capture() == 0 && h->commit(HOME_PAN, HOME_TILT, 0) == 0, "a changed day view after 24 h: the day reference is rewritten");
+        d = slurp(&n);
+        CHECK(d && sc_unpack(d, n, &rd) == 0 && rd.mode == 0 && rd.boots == 3, "...with the day count (3), although the last matched boot was a night one");
+        /* the night view changes too: the night count */
+        g_night = 1;
+        scene(99, 0);
+        feed();
+        CHECK(h->capture() == 0 && h->commit(HOME_PAN, HOME_TILT, 0) == 0, "a changed night view after 24 h: the night reference is rewritten");
+        f2 = fopen(p2, "rb");
+        m2 = f2 ? fread(b2, 1, sizeof b2, f2) : 0;
+        if (f2)
+            fclose(f2);
+        d = slurp(&n);
+        CHECK(m2 && sc_unpack(b2, m2, &rn) == 0 && rn.mode == 1 && rn.boots == 1 && d && sc_unpack(d, n, &rd) == 0 && rd.mode == 0 && rd.boots == 3, "...it keeps the night count (1), the day file (count 3) is not touched by it");
+        /* a new process: the counts are read from the file of the slot being written */
+        a2k_scene_test_set(path, 0, 0, 1, 2000);
+        a2k_scene_test_clock(T0 + 14 * DAY);
+        g_night = 0;
+        scene(7, 0);
+        feed();
+        CHECK(h->capture() == 0 && h->commit(HOME_PAN, HOME_TILT, 0) == 0, "a new process, a changed day view: the day reference is rewritten");
+        d = slurp(&n);
+        f2 = fopen(p2, "rb");
+        m2 = f2 ? fread(b2, 1, sizeof b2, f2) : 0;
+        if (f2)
+            fclose(f2);
+        CHECK(d && sc_unpack(d, n, &rd) == 0 && rd.mode == 0 && rd.boots == 3 && m2 && sc_unpack(b2, m2, &rn) == 0 && rn.boots == 1, "...with the day count read from the day file (3), the night file untouched (1)");
+
+        /* the stale-boot bypass: only for the reference the boot check refused */
+        printf("   (stale bypass)\n");
+        unlink(path);
+        unlink(p2);
+        a2k_scene_test_set(path, 0, 0, 1, 2000);
+        a2k_scene_test_clock(T0 + 20 * DAY);
+        g_night = 0;
+        scene(7, 0);
+        feed();
+        CHECK(cap_commit(h, 1, NULL) == 0, "(setup) a day reference, fresh");
+        g_night = 1;
+        scene(7, 0);
+        feed();
+        CHECK(cap_commit(h, 1, NULL) == 0, "(setup) a night reference, fresh");
+        a2k_scene_test_clock(T0 + 20 * DAY + 3600); /* both 1 h old */
+        scene(99, 0);
+        feed();
+        pn = HOME_PAN;
+        tn = HOME_TILT;
+        CHECK(h->boot_check(&pn, &tn, NULL) == 0, "a night boot on another view: the night reference is refused (stale)");
+        g_night = 0;
+        scene(99, 0);
+        feed();
+        w = wr(h);
+        CHECK(h->capture() == 0 && h->commit(HOME_PAN, HOME_TILT, 1) == 1 && wr(h) == w, "a day capture in the same run: the day reference was not refused, the 24 h limit still holds (no write)");
+        g_night = 1;
+        feed();
+        CHECK(h->capture() == 0 && h->commit(HOME_PAN, HOME_TILT, 1) == 0 && wr(h) == w + 1, "the night capture replaces the night reference that was refused (the one bypass)");
+        scene(7, 0);
+        feed();
+        CHECK(h->capture() == 0 && h->commit(HOME_PAN, HOME_TILT, 1) == 1 && wr(h) == w + 1, "...and it is spent: the next change obeys the 24 h rule");
+        unlink(path);
+        unlink(p2);
+        g_night = 0;
+        a2k_scene_test_set(path, 0, 0, 1, 2000);
+        a2k_scene_test_clock(T0 + 5 * DAY);
+        scene(7, 0);
+        feed();
+        CHECK(cap_commit(h, 1, NULL) == 0, "(setup) a day reference at home");
+    }
 
     printf("== an unknown stamp allows ONE rewrite per run\n");
     {

@@ -6,7 +6,7 @@ each camera: the [install guide](install.md). Commands: `akam help`; what each d
 
 The program is **experimental**: the 1080p install, update, restore and flash from it, and every 2K command, have passed host
 tests only (a fake camera, no hardware); the parts that went through a real camera are listed below. The **bash wizard**
-(`./akam` in a source checkout, 1080p, Linux only) is kept in 0.1 and removed in 0.2, once the Go install has run on a camera: new features go to the Go program only (it is documented in the [wizard guide](wizard_guide.md)). Never run the wizard and
+(`./akam` in a source checkout, 1080p, Linux only) is kept in 0.1 and 0.2 and removed in 0.3, once the Go install has run on a camera: new features go to the Go program only (it is documented in the [wizard guide](wizard_guide.md)). Never run the wizard and
 the Go program at the same time (they share the state files). The Go `build` (build from source, 1080p, Linux, from a source checkout) runs the same repository scripts as the wizard.
 
 To run it from a source checkout: `tools/assistant/build.sh`, then `tools/assistant/bin/akam`.

@@ -4,7 +4,7 @@
  * The detection thread calls a2k_scene_feed() with each 320x192 NV12 frame it already holds (the luma plane is box filtered to 80x48 at most
  * every 500 ms: a tenth of a millisecond, no allocation, no extra capture channel). The PTZ controller uses the hooks of a2k_scene_hooks():
  * boot check before any motor command (the reference is keyed to the configured HOME: it proves "the head is at home", whatever moved it since),
- * the reference write after a calibration (/config/akam/ptz.scene, < 4 KB, atomic; unchanged view = no write, a changed one at most once per 24 h,
+ * the reference write after a calibration (one reference per day / night mode: /config/akam/ptz.scene and ptz.scene.2, each < 4 KB, atomic; unchanged view = no write, a changed one at most once per 24 h per mode,
  * the stamp in the file), drop only on a failed calibration or a lost claimed position. Moves never touch it. */
 #ifndef AKAM2K_SCENE_H
 #define AKAM2K_SCENE_H

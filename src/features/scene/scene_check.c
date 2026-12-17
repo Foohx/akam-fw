@@ -832,15 +832,27 @@ static unsigned load_alts(const sc_env_t *e, const sc_cfg_t *c, const sc_ref_t *
     return mask;
 }
 
-int sc_boot_check(const sc_env_t *e, const sc_cfg_t *c, uint32_t *pan, uint32_t *tilt)
+/* The reference in g_ref is of another light mode than `mode`: the store's reference of that mode is loaded instead (1), or there is none (0: the caller calibrates). */
+static int reselect(const sc_env_t *e, int mode)
 {
-    int64_t t0 = e->now_ms();
-    int mode = -1, v, score = -1000, screened = 0, rep_amb;
+    if (!e->select || mode < 0 || e->select(mode) != 0)
+        return 0;
+    return e->load(&g_ref) == 0 && g_ref.valid && g_ref.mode == mode;
+}
+
+static int boot_check(const sc_env_t *e, const sc_cfg_t *c, uint32_t *pan, uint32_t *tilt, int64_t t0, int retry)
+{
+    int mode = -1, v, score = -1000, screened = 0, rep_amb, m0;
     int64_t t_rep = 0;
     char b1[16], b2[16];
     g_alt_mask = 0;
     if (e->load(&g_ref) != 0 || !g_ref.valid) {
         slog(e, "ptz: scene check: no saved reference: calibrating");
+        return SC_NO_REF;
+    }
+    m0 = e->mode(); /* the light mode already known: the reference of that mode (when the store keeps one per mode) */
+    if (e->select && m0 >= 0 && m0 != g_ref.mode && !reselect(e, m0)) {
+        slog(e, "ptz: scene check: no saved reference for the %s mode yet (the stored one is of the other mode): calibrating", m0 ? "night" : "day");
         return SC_NO_REF;
     }
     if (g_ref.pan != *pan || g_ref.tilt != *tilt) { /* in: the home position; the reference proves "at home" only */
@@ -864,6 +876,12 @@ int sc_boot_check(const sc_env_t *e, const sc_cfg_t *c, uint32_t *pan, uint32_t 
             slog(e, "ptz: scene check: %s: calibrating", sc_verdict_name(rv));
             return rv;
         }
+        if (mode != g_ref.mode && !retry && reselect(e, mode))
+            return boot_check(e, c, pan, tilt, t0, 1); /* the light mode was not known at the load: the reference of this mode instead */
+        if (e->select && mode != g_ref.mode) {
+            slog(e, "ptz: scene check: no saved reference for the %s mode yet: calibrating", mode ? "night" : "day");
+            return SC_NO_REF;
+        }
         if (mode != g_ref.mode) {
             slog(e, "ptz: scene check: %s and another day / night mode than the reference: calibrating", sc_verdict_name(SC_REPETITIVE));
             return SC_REPETITIVE;
@@ -878,6 +896,12 @@ int sc_boot_check(const sc_env_t *e, const sc_cfg_t *c, uint32_t *pan, uint32_t 
         return SC_NEED_PROBE;
     }
     v = wait_frame(e, c, t0, &mode);
+    if (v == 0 && e->select && mode != g_ref.mode) {
+        if (!retry && reselect(e, mode))
+            return boot_check(e, c, pan, tilt, t0, 1); /* the light mode was not known at the load: the reference of this mode instead */
+        slog(e, "ptz: scene check: no saved reference for the %s mode yet: calibrating", mode ? "night" : "day");
+        return SC_NO_REF;
+    }
     if (v == 0)
     {
         int64_t t_dec = e->now_ms();
@@ -916,6 +940,11 @@ int sc_boot_check(const sc_env_t *e, const sc_cfg_t *c, uint32_t *pan, uint32_t 
         slog(e, "ptz: scene check: %s: calibrating", sc_verdict_name(v));
     }
     return v;
+}
+
+int sc_boot_check(const sc_env_t *e, const sc_cfg_t *c, uint32_t *pan, uint32_t *tilt)
+{
+    return boot_check(e, c, pan, tilt, e->now_ms(), 0);
 }
 
 int sc_probe_check(const sc_env_t *e, const sc_cfg_t *c, unsigned i, uint32_t *pan, uint32_t *tilt)

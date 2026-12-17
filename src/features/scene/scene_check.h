@@ -18,11 +18,13 @@
  * MATCH needs a peak_ok displacement, at least SC_SAME_BLOCKS_MIN SAME blocks that are >= 1/3 of the blocks detailed in common and >= 2/3 of the
  * voting blocks (SAME + MOVED + mismatches + blocks detailed on one side only and clearly flat on the other), and a mean SAME score >= min -
  * SC_MEAN_SLACK. Anything else is refused (fail closed: the full calibration).
+ * One reference per light mode: the store may keep a day and a night reference (sc_env_t.select). The boot proof uses the one of the current mode; with none for it (yet)
+ * the answer is SC_NO_REF (calibrate, and the reference of this mode is captured afterwards), the reference of the other mode is left alone.
  * Anti fixed-pattern: lens dirt, an overlay or an IR hot spot covers a few blocks while the rest of the scene votes it down; a smooth
  * one (vignetting, hot spot) is removed by the high-pass and yields no detailed block. A truly featureless view (lens covered, blank wall with
  * no relief above the noise, dark night) cannot be decided: "view too uniform" -> calibrate, or the multi-view fallback below.
  * LIMITS (honest): a very repetitive pattern (blinds, tiles) can match after a shift of a whole period; a different day/night mode (IR cut,
- * colour) is refused outright; furniture or people that moved up to a third of the detailed blocks are tolerated; a camera rotated by 2 or
+ * colour) is refused outright (the store keeps one reference per mode, see sc_env_t.select); furniture or people that moved up to a third of the detailed blocks are tolerated; a camera rotated by 2 or
  * more thumbnail px (>= about 4 degrees) or another scene is refused.
  *
  * Multi-view fallback (the saved view is too uniform, < SC_DETAIL_BLOCKS_MIN detailed blocks): at reference time the head also stores
@@ -170,6 +172,8 @@ typedef struct {
     int (*load_alt)(unsigned i, sc_ref_t *ref); /* the stored view of offset i (multi-view fallback): 0 loaded, -1 absent / invalid; may be NULL (none) */
     int (*store_alt)(unsigned i, const sc_ref_t *ref); /* writes a stored offset view back with the repetitive verdict screened at the boot (an older file): may be NULL */
     void (*dump)(const char *name, const sc_thumb_t *t, const char *text); /* diagnosis aid (RAM only, never the flash): a thumbnail the check used and a text line; may be NULL */
+    int (*select)(int mode);                    /* one reference per day / night mode: makes load / load_alt / store work on the stored reference of this mode: 0 selected, -1 there is none (nothing changes);
+                                                   may be NULL (a single reference: another mode is SC_MODE_DIFF) */
 } sc_env_t;
 
 typedef struct {
