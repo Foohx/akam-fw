@@ -23,6 +23,8 @@
 #   --app-dist DIR         akamd + akam-sntp + BUILDINFO.txt from `make poc3-dist` (default dist/rot2k-app)
 #   --dropbear-dist DIR    dropbearmulti + BUILDINFO.txt (default dist/dropbear)
 #   --busybox FILE         the pinned static busybox of the card (default tools/.cache/rot2k/<name>)
+#   --version VERSION      release number written to akam/bin/VERSION (what the camera reports; default: the number of
+#                          tools/release/firmware_version with -dev, like make_kit_2k.sh)
 #   --out DIR              output directory (default dist/rot2k-appfs, git-ignored)
 # Output: appfs-akam.squashfs (padded with 0x00 to the partition size 0x490000), appfs-akam.squashfs.sha256,
 #         appfs_sign.txt, MANIFEST.txt.
@@ -46,6 +48,7 @@ app_dist=$REPO/dist/rot2k-app
 dbear_dist=$REPO/dist/dropbear
 bb=$REPO/tools/.cache/rot2k/$BB_NAME
 out=$REPO/dist/rot2k-appfs
+version=${AKAM_VERSION:-}
 while [ "$#" -gt 0 ]; do
     [ "$#" -ge 2 ] || die "$1 needs a value"
     case $1 in
@@ -54,11 +57,17 @@ while [ "$#" -gt 0 ]; do
         --dropbear-dist) dbear_dist=$2 ;;
         --busybox) bb=$2 ;;
         --out) out=$2 ;;
+        --version) version=$2 ;;
         *) die "unknown option $1" ;;
     esac
     shift 2
 done
 [ -f "$backup" ] || die "--backup FILE is required"
+# the release number written to akam/bin/VERSION (read by akamd, see src/core/version/release_version.h): the kit's
+# akam_version when a kit made this, else the number of tools/release/firmware_version with -dev (what make_kit_2k.sh uses)
+[ -n "$version" ] || version=$(tr -d '[:space:]' <"$REPO/tools/release/firmware_version" 2>/dev/null)-dev
+case $version in '' | *[!A-Za-z0-9._+-]*) die "bad version string '$version' (allowed: A-Z a-z 0-9 . _ + -)" ;; esac
+[ "${#version}" -le 63 ] || die "version string '$version' is longer than 63 bytes"
 if ! command -v mksquashfs >/dev/null || ! command -v unsquashfs >/dev/null; then die "squashfs-tools (mksquashfs, unsquashfs) are required"; fi
 [ "$(head -c 4 "$backup")" = hsqs ] || die "$backup is not a squashfs (magic hsqs)"
 [ "$(wc -c <"$backup")" = "$PART" ] || die "$backup is not $PART bytes (a full mtd3 dump)"
@@ -130,6 +139,8 @@ install -m 755 "$dbear_dist/dropbearmulti" "$ak/dropbearmulti"
 install -m 755 "$bb" "$ak/busybox"
 install -m 755 "$app_dist/akamd" "$ak/bin/akamd"
 install -m 644 "$app_dist/BUILDINFO.txt" "$ak/bin/akamd.BUILDINFO"
+printf '%s\n' "$version" >"$ak/bin/VERSION" # the release number akamd reports (own_app_run.sh passes the path)
+chmod 644 "$ak/bin/VERSION"
 install -m 755 "$app_dist/akam-sntp" "$ak/bin/akam-sntp"
 printf 'tool=akam-sntp\nsha256=%s\n' "$(abi sntp_sha256)" >"$ak/bin/akam-sntp.BUILDINFO"
 chmod 644 "$ak/bin/akam-sntp.BUILDINFO"
@@ -185,6 +196,7 @@ echo "$sign" >"$out/appfs_sign.txt"
     echo "size=$(wc -c <"$img") (partition $PART, padded with 0x00)"
     echo "squashfs_bytes_used=$used (0x$(printf '%x' "$used"))"
     echo "sha256=$imgsha"
+    echo "akam_version=$version"
     echo "appfs_sign=$sign"
     echo "mksquashfs=$(mksquashfs -version | head -n1)"
     echo "params=-comp xz -b 131072 -noappend -xattrs -all-root -mkfs-time $MKFS_TIME -all-time $MKFS_TIME"

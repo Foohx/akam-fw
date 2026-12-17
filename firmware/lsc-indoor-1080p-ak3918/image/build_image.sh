@@ -586,6 +586,13 @@ else
     } >"$PATCHED/local/akam/MANIFEST.txt"
 fi
 chmod 644 "$PATCHED/local/akam/MANIFEST.txt"
+# The release number akamd reports (src/core/version/release_version.h): one line, never compiled into the binary. A kit
+# version is already checked (verify_kit.sh); a git describe stamp is cleaned to the characters akamd accepts.
+VERSION_TXT="$(printf '%s' "$GIT_DESC" | tr -c 'A-Za-z0-9._+-' '-' | cut -c1-63)"
+[ -n "$VERSION_TXT" ] || VERSION_TXT=unknown
+if [ "$MODE" = kit ] && [ "$VERSION_TXT" != "$GIT_DESC" ]; then die "kit version '$GIT_DESC' is not a plain version string"; fi
+printf '%s\n' "$VERSION_TXT" >"$PATCHED/local/akam/VERSION"
+chmod 644 "$PATCHED/local/akam/VERSION"
 
 TIME64_NOTE=""
 # --- 4. safety checks -------------------------------------------------------------
@@ -716,7 +723,7 @@ REPORT="$FW_DIR/build_report.txt"
     echo "squashfs size:      $SQ_SIZE bytes"
     echo "free in mtd7:       $FREE bytes ($((FREE * 100 / PARTITION))% of $PARTITION)"
     echo "added components (uncompressed file size):"
-    for f in bin/akamd bin/dropbearmulti sbin/akam_run.sh sbin/akam_ssh.sh sbin/akam_lockdown.sh sbin/akam_rtsp_auth.sh sbin/akam_hostname.sh sbin/akam_debug.sh sbin/akam_onvif.sh sbin/akam_net.sh sbin/akam_ntp.sh sbin/akam_mqtt.sh local/akam/LICENSE.dropbear local/akam/LICENSE.musl local/akam/LICENSE.smolrtsp local/akam/MANIFEST.txt; do
+    for f in bin/akamd bin/dropbearmulti sbin/akam_run.sh sbin/akam_ssh.sh sbin/akam_lockdown.sh sbin/akam_rtsp_auth.sh sbin/akam_hostname.sh sbin/akam_debug.sh sbin/akam_onvif.sh sbin/akam_net.sh sbin/akam_ntp.sh sbin/akam_mqtt.sh local/akam/LICENSE.dropbear local/akam/LICENSE.musl local/akam/LICENSE.smolrtsp local/akam/MANIFEST.txt local/akam/VERSION; do
         printf '  %-36s %9s bytes\n' "$f" "$(stat -c %s "$PATCHED/$f")"
     done
     echo "akamd sha256:     $SHA_AK"

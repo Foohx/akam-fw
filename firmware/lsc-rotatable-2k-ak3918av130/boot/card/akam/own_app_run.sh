@@ -763,8 +763,10 @@ while [ "$STOPPING" = 0 ]; do
     read_conf
     log own_app "akamd options:${ARGS:- (defaults)}"
     t0=$(now)
+    # The release number lives in a text file next to the binary (akam/bin/VERSION, written by the image build), not in the
+    # binary: the program runs from the /tmp copy, so it is told where the file is.
     # shellcheck disable=SC2086  # ARGS is a validated word list of "-x number" pairs
-    LD_LIBRARY_PATH=$LIBS "$RUN" $ARGS >>"$APPLOG" 2>&1 </dev/null &
+    AKAM_VERSION_FILE=$AK/bin/VERSION LD_LIBRARY_PATH=$LIBS "$RUN" $ARGS >>"$APPLOG" 2>&1 </dev/null &
     APP=$!
     log own_app "akamd started, pid $APP"
     # Under memory pressure the OOM killer should take the app, never the stub or the feeder.

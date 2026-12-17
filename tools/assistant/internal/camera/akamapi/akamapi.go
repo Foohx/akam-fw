@@ -367,6 +367,18 @@ type Info struct {
 	Scope    string `json:"scope"`
 }
 
+// Unknown is what a camera reports as its version when the VERSION file of its image is missing or invalid (the program
+// does not guess): the assistant then does not know the version and says so, it never treats it as a number.
+const Unknown = "unknown"
+
+// Version is the version the camera reports, "" when it does not know it ("unknown" or nothing).
+func (i Info) Version() string {
+	if i.App == Unknown {
+		return ""
+	}
+	return i.App
+}
+
 // Info does the signed GET /info: one GET /hello for a challenge, then the signed request.
 func (c *Client) Info(ctx context.Context) (Info, error) {
 	hb, code, err := c.get(ctx, "/hello", false, "")

@@ -166,6 +166,7 @@ int ctl_sys_get(const char *key, char *out, size_t cap)
 static int g_night;
 int night_is_night(void) { return g_night; }
 const char *firmware_version(void) { return "b1-test"; }
+const char *firmware_build(void) { return "b1-test"; }
 void onvif_hostname_get(char *out) { strcpy(out, "akam-test"); }
 
 /* ONVIF: the flag file with the same two lines as the real parser; the service "starts" only when a password is set */

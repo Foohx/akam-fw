@@ -191,7 +191,8 @@ shared by all callers.
 
 | Key | Meaning |
 |---|---|
-| `fw.version` | Firmware version string (`git describe`) |
+| `fw.version` | Release number of the firmware (`0.2.0`; a development image shows its stamp). Read once from the `VERSION` file of the image (`/usr/local/akam/VERSION`), never compiled into the program; `unknown` when the file is missing or invalid. The same text is reported by the signed API (`/info` `app`), ONVIF and MQTT |
+| `fw.build` | Build identity of the program (`b<build>-<git>`). Only by `GET fw.build`: it is not in the full dump |
 | `sys.hostname` | Network host name (read-only here; change it with `akam_hostname.sh`) |
 | `ctl.clients` | Open connections on this port |
 | `ctl.debug` | 0 or 1 |

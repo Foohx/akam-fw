@@ -258,6 +258,15 @@ func Build(o Options) (*Result, error) {
 		return nil, err
 	}
 
+	// the release number akamd reports (src/core/version/release_version.h): a text file, never compiled into the binary
+	ver, err := versionFile(k.Version())
+	if err != nil {
+		return nil, err
+	}
+	if err := putFile(root, "local/akam/VERSION", 0o644, ver); err != nil {
+		return nil, err
+	}
+
 	// 4. safety checks
 	b.say("Checking tree...")
 	if err := b.safety(root); err != nil {
@@ -328,6 +337,23 @@ func hasPrivateKeyPEM(data []byte) bool {
 		return false
 	}
 	return privKeyRe.Match(data)
+}
+
+// maxVersion is the longest version akamd accepts in its VERSION file.
+const maxVersion = 63
+
+// versionFile is the content of local/akam/VERSION: the kit's akam_version and a newline. A version akamd would refuse
+// (it would then report "unknown") stops the build here.
+func versionFile(v string) ([]byte, error) {
+	if v == "" || len(v) > maxVersion {
+		return nil, fmt.Errorf("the kit akam_version %q is empty or longer than %d bytes", v, maxVersion)
+	}
+	for _, c := range []byte(v) {
+		if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == '_' || c == '+' || c == '-') {
+			return nil, fmt.Errorf("the kit akam_version %q has a character the camera program does not accept", v)
+		}
+	}
+	return []byte(v + "\n"), nil
 }
 
 // requiredModes are the files that must be mode 755 in the image.
@@ -494,7 +520,7 @@ func (b *builder) report(r *Result, root *squashfs.Node, stockSHA, stockComp str
 	p("squashfs size:      %d bytes", r.SquashSize)
 	p("free in mtd7:       %d bytes (%d%% of %d)", free, free*100/PartitionSize, PartitionSize)
 	p("added components (uncompressed file size):")
-	for _, f := range append(append([]string{}, requiredModes...), "local/akam/LICENSE.dropbear", "local/akam/LICENSE.musl", "local/akam/LICENSE.smolrtsp", "local/akam/MANIFEST.txt") {
+	for _, f := range append(append([]string{}, requiredModes...), "local/akam/LICENSE.dropbear", "local/akam/LICENSE.musl", "local/akam/LICENSE.smolrtsp", "local/akam/MANIFEST.txt", "local/akam/VERSION") {
 		n := lookup(root, f)
 		sz := 0
 		if n != nil {

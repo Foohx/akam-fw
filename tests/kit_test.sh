@@ -341,8 +341,11 @@ drift_check() {
         echo "local/akam/$f" >>"$want"
         { cmp -s "$P/local/akam/$f" "$K/licenses/$f" && [ "$(stat -c %a "$P/local/akam/$f")" = 644 ]; } || { echo "licence $f differs between image and kit"; rc=1; }
     done
+    # the release number the camera reports: one line akamd accepts (this image is built from the source tree, so it is the git
+    # stamp; build_from_kit_test.sh checks that a kit image carries the kit akam_version)
+    { grep -qxE '[A-Za-z0-9._+-]{1,63}' "$P/local/akam/VERSION" && [ "$(wc -l <"$P/local/akam/VERSION")" = 1 ] && [ "$(stat -c %a "$P/local/akam/VERSION")" = 644 ]; } || { echo "local/akam/VERSION is not one valid version line (mode 644)"; rc=1; }
     # every Akam-owned path of the image (new or changed against the stock tree) is in the list
-    printf '%s\n' sbin/service.sh sbin/ethernet.sh sbin/drop_caches.sh sbin/main.sh local/akam/MANIFEST.txt >>"$want"
+    printf '%s\n' sbin/service.sh sbin/ethernet.sh sbin/drop_caches.sh sbin/main.sh local/akam/MANIFEST.txt local/akam/VERSION >>"$want"
     (cd "$P" && find . \( -type f -o -type l \) | sed 's|^\./||' | LC_ALL=C sort) |
         while IFS= read -r f; do
             if [ ! -e "$FIXTURE/$f" ] && [ ! -L "$FIXTURE/$f" ]; then echo "$f"; elif [ -L "$P/$f" ]; then [ "$(readlink "$P/$f")" = "$(readlink "$FIXTURE/$f")" ] || echo "$f"; elif ! cmp -s "$P/$f" "$FIXTURE/$f"; then echo "$f"; fi

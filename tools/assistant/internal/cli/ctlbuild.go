@@ -4,14 +4,15 @@ import (
 	"context"
 	"time"
 
+	"github.com/Foohx/akam-fw/tools/assistant/internal/camera/akamapi"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/camera/ctl"
 	"github.com/Foohx/akam-fw/tools/assistant/internal/discover"
 )
 
-// cameraBuildID is the firmware identity the camera reports (fw.version, like "b35-2af81c5"): from the text port when it
+// cameraBuildID is the firmware identity the camera reports (fw.version: the release number "0.2.0" since 0.2.0, "b35-2af81c5" on an older image; "unknown" counts as nothing): from the text port when it
 // is open (an older image, or the LAN opt-in), else from the signed API when this PC has a key. "" when neither answers.
 func (a *App) cameraBuildID(ip string) string {
-	if id, err := discover.Identify(a.Ctx, ip, a.ports().CTL, a.Hooks.Discover.Dial); err == nil && id.Version != "" {
+	if id, err := discover.Identify(a.Ctx, ip, a.ports().CTL, a.Hooks.Discover.Dial); err == nil && id.Version != "" && id.Version != akamapi.Unknown {
 		return id.Version
 	}
 	k, ok, err := a.apiKey2K()
@@ -21,7 +22,7 @@ func (a *App) cameraBuildID(ip string) string {
 	ctx, cancel := context.WithTimeout(a.Ctx, 5*time.Second)
 	defer cancel()
 	if in, err := a.camAPI(ip, k).Info(ctx); err == nil {
-		return in.App
+		return in.Version()
 	}
 	return ""
 }

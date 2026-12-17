@@ -55,6 +55,17 @@ both. `model=` is required in every kit. Bump `KIT_FORMAT` in `make_kit.sh` and 
 `tools/wizard/kit_compat.txt` (and the assistant's own list). `kit_format` is the compatibility contract between an
 installer and a kit; the model decides which camera a kit is for.
 
+### The version the camera reports
+
+The release number is not compiled into the camera program: the binaries are checked byte for byte against goldens
+(`tests/golden/`), and a release changes the number. The image build writes the kit's `akam_version` as one line into a text file
+next to the program (1080p: `/usr/local/akam/VERSION`, 2K image and card: `akam/bin/VERSION`), and `akamd` reads it once at start
+(`src/core/version/release_version.c`: one token of `A-Z a-z 0-9 . _ + -`, 1 to 63 bytes). The file is what `fw.version`, the signed
+API (`/info`, field `app`), ONVIF and MQTT report. A missing or invalid file is reported as `unknown`: the assistant then
+does not know the version (it says so, skips the downgrade check against the camera and uses the version it recorded at the last
+update). An image built before this change (0.1.x) has no file and reports its old build id or `0.1.0`. `fw.build` (control port,
+1080p) keeps the build identity `b<build>-<git>`.
+
 ### Build gates
 
 - `akamd`, `flash_tool` are rebuilt from clean; `dropbearmulti` is rebuilt with `tools/dropbear/build_dropbear.sh`.

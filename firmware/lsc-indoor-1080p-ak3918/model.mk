@@ -103,6 +103,7 @@ SRCS     = main.c \
           $(call common_src,ctl_sys) \
           $(call feat_objs,SYS,$(call common_src,hal_sys)) \
           $(call common_src,version) \
+          $(call common_src,release_version) \
           $(wildcard $(ROOT)/third_party/smolrtsp/src/*.c) \
           $(wildcard $(ROOT)/third_party/smolrtsp/src/types/*.c) \
           $(wildcard $(ROOT)/third_party/smolrtsp/src/writer/*.c) \

@@ -321,8 +321,12 @@ func (a *App) detect2K(ip string) (appfs.Camera, string) {
 			return appfs.Camera{}, "the control API did not answer"
 		}
 	}
-	a.UI.Say(fmt.Sprintf("  The camera says: model %s, Akam %s.", ui.Sanitize(cam.Model), ui.Sanitize(cam.App)))
-	return appfs.Camera{Model: cam.Model, Version: cam.App}, ""
+	if cam.Version() == "" {
+		a.UI.Say(fmt.Sprintf("  The camera says: model %s; it does not report its Akam version (no version file in its image), so the downgrade check uses only the version recorded at the last update here.", ui.Sanitize(cam.Model)))
+	} else {
+		a.UI.Say(fmt.Sprintf("  The camera says: model %s, Akam %s.", ui.Sanitize(cam.Model), ui.Sanitize(cam.App)))
+	}
+	return appfs.Camera{Model: cam.Model, Version: cam.Version()}, ""
 }
 
 // askWithoutAPI lists what is not checked when the camera cannot be asked its model and version, and asks whether
@@ -642,7 +646,7 @@ func (a *App) runDeps2K(ip string) appfs.RunDeps {
 				return appfs.Camera{}, errors.New("no API key")
 			}
 			in, err := a.camAPI(ip, k).Info(ctx)
-			return appfs.Camera{Model: in.Model, Version: in.App}, err
+			return appfs.Camera{Model: in.Model, Version: in.App}, err // raw: after the reboot "unknown" is a mismatch to report, not a version to wait for
 		},
 	}
 	return rd

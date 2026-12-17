@@ -598,7 +598,7 @@ static void test_client(void)
     CHECK(sent_count("homeassistant/binary_sensor/akam_aabbccddeeff/person_") == 0, "no zone: no zone entity");
     CHECK(wait_sent("akam/test/viewers/state|2|0", 1) && wait_sent("akam/test/viewers/attributes|{\"stream_main\":\"rtsp://192.0.2.50:554/stream0\"", 1),
           "viewers and the stream URLs (local address of the socket) published");
-    CHECK(wait_sent("akam/test/app_version/state|0.1.0|0", 1), "version published");
+    CHECK(wait_sent("akam/test/app_version/state|0.2.7|0", 1), "version published (the one of the VERSION file, not a constant)");
 
     printf("== client: detection transitions\n");
     det(0, 0, "run", 1763200000);
@@ -1573,6 +1573,12 @@ int main(void)
     snprintf(g_pass, sizeof g_pass, "%s/mqtt_pass", dir);
     snprintf(g_macf, sizeof g_macf, "%s/address", dir);
     write_file(g_macf, "aa:bb:cc:dd:ee:ff\n");
+    { /* the version the client publishes is the one of the VERSION file of the image (here named by the environment) */
+        char vf[300];
+        snprintf(vf, sizeof vf, "%s/VERSION", dir);
+        write_file(vf, "0.2.7\n");
+        setenv("AKAM_VERSION_FILE", vf, 1);
+    }
     test_cfg();
     test_builders();
     test_fuzz();

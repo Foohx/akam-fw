@@ -124,6 +124,11 @@ func Build(in Inputs) (*BuildResult, error) {
 	ak.Add(squashfs.NewFile("busybox", 0o755, k.File(pathBin+"busybox")))
 	bin.Add(squashfs.NewFile("akamd", 0o755, k.File(pathBin+"akamd")))
 	bin.Add(squashfs.NewFile("akamd.BUILDINFO", 0o644, k.File(pathBin+"akamd.BUILDINFO")))
+	ver, err := k.VersionFile()
+	if err != nil {
+		return nil, err
+	}
+	bin.Add(squashfs.NewFile("VERSION", 0o644, ver)) // the release number akamd reports; own_app_run.sh passes its path
 	bin.Add(squashfs.NewFile("akam-sntp", 0o755, k.File(pathBin+"akam-sntp")))
 	sntpSHA := buildinfo(k.File(pathBin+"akamd.BUILDINFO"), "sntp_sha256")
 	bin.Add(squashfs.NewFile("akam-sntp.BUILDINFO", 0o644, []byte("tool=akam-sntp\nsha256="+sntpSHA+"\n")))
@@ -293,6 +298,7 @@ func manifest(r *BuildResult, stock []byte, k *Kit, initSHA string, mkfs uint32)
 	line("size=%d (partition %d, padded with 0x00)", len(r.Image), PartitionSize)
 	line("squashfs_bytes_used=%d (0x%x)", r.Used, r.Used)
 	line("sha256=%s", r.SHA256)
+	line("akam_version=%s", k.Version())
 	line("appfs_sign=%s", r.Sign)
 	line("builder=akam assistant (in-process squashfs writer)")
 	line("params=-comp xz -b 131072 -noappend -all-root -mkfs-time %d -all-time %d", mkfs, mkfs)

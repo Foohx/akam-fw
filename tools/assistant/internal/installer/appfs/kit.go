@@ -66,6 +66,25 @@ func optionalKitFile(p string) bool {
 	return p == "supported_hardware.txt" || strings.HasPrefix(p, "licenses/") && !strings.Contains(p[len("licenses/"):], "/")
 }
 
+// maxVersionFile is the longest release version akamd accepts in its VERSION file (src/core/version/release_version.h).
+const maxVersionFile = 63
+
+// VersionFile is the content of akam/bin/VERSION: the kit's akam_version and a newline. akamd reads it once and reports it
+// as the firmware version (API, MQTT, ONVIF), so it is the same text the kit carries and the assistant compares. A kit
+// whose akam_version akamd would refuse (empty, too long, a character outside A-Z a-z 0-9 . _ + -) cannot build an image.
+func (k *Kit) VersionFile() ([]byte, error) {
+	v := k.Manifest["akam_version"]
+	if v == "" || len(v) > maxVersionFile {
+		return nil, fmt.Errorf("the kit akam_version %q is empty or longer than %d bytes", v, maxVersionFile)
+	}
+	for _, c := range []byte(v) {
+		if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == '_' || c == '+' || c == '-') {
+			return nil, fmt.Errorf("the kit akam_version %q has a character the camera program does not accept", v)
+		}
+	}
+	return []byte(v + "\n"), nil
+}
+
 // maxKitFile caps one kit file read into memory.
 const maxKitFile = 32 << 20
 

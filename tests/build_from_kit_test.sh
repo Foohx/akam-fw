@@ -115,19 +115,21 @@ SRC_IMG=$(image_of "$SRCOUT")
 KIT_IMG=$(image_of "$WORK/kitdir")
 TAR_IMG=$(image_of "$WORK/kittar")
 check "kit image is exactly $PART bytes" test "$(stat -c %s "$KIT_IMG")" = "$PART"
-sig() { # tree signature without the MANIFEST (it differs by design: the kit's own travels with the image)
-    (cd "$1" && find . -printf '%y %m %p -> %l\n' | LC_ALL=C sort && find . -type f ! -path ./local/akam/MANIFEST.txt -exec sha256sum {} + | LC_ALL=C sort -k2)
+sig() { # tree signature without the MANIFEST and VERSION (they differ by design: the kit's own travel with the image)
+    (cd "$1" && find . -printf '%y %m %p -> %l\n' | LC_ALL=C sort && find . -type f ! -path ./local/akam/MANIFEST.txt ! -path ./local/akam/VERSION -exec sha256sum {} + | LC_ALL=C sort -k2)
 }
 unsquashfs -no-xattrs -d "$WORK/x_src" "$SRC_IMG" >/dev/null 2>&1 || true
 unsquashfs -no-xattrs -d "$WORK/x_kit" "$KIT_IMG" >/dev/null 2>&1 || true
 unsquashfs -no-xattrs -d "$WORK/x_tar" "$TAR_IMG" >/dev/null 2>&1 || true
-sig "$WORK/x_src" | grep -v 'local/akam/MANIFEST.txt' >"$WORK/sig.src"
-sig "$WORK/x_kit" | grep -v 'local/akam/MANIFEST.txt' >"$WORK/sig.kit"
-sig "$WORK/x_tar" | grep -v 'local/akam/MANIFEST.txt' >"$WORK/sig.tar"
+sig "$WORK/x_src" | grep -v 'local/akam/\(MANIFEST.txt\|VERSION\)' >"$WORK/sig.src"
+sig "$WORK/x_kit" | grep -v 'local/akam/\(MANIFEST.txt\|VERSION\)' >"$WORK/sig.kit"
+sig "$WORK/x_tar" | grep -v 'local/akam/\(MANIFEST.txt\|VERSION\)' >"$WORK/sig.tar"
 check "signature is not empty" test "$(wc -l <"$WORK/sig.src")" -gt 30
 check "kit image == source image (paths, modes, links, contents)" diff "$WORK/sig.src" "$WORK/sig.kit"
 check "kit tarball image == kit directory image" diff "$WORK/sig.kit" "$WORK/sig.tar"
 check "image MANIFEST.txt is the kit's MANIFEST.txt" cmp -s "$K/MANIFEST.txt" "$WORK/x_kit/local/akam/MANIFEST.txt"
+check "image VERSION is the kit's akam_version (test1), one line" bash -c "[ \"\$(cat '$WORK/x_kit/local/akam/VERSION')\" = test1 ] && [ \"\$(wc -l <'$WORK/x_kit/local/akam/VERSION')\" = 1 ] && [ \"\$(cat '$WORK/x_tar/local/akam/VERSION')\" = test1 ]"
+check "source mode VERSION is a version akamd accepts (the git stamp, cleaned)" bash -c "grep -qE '^[A-Za-z0-9._+-]{1,63}\$' '$WORK/x_src/local/akam/VERSION'"
 check "same compression as source mode" bash -c "[ \"\$(unsquashfs -s '$SRC_IMG' | grep -E '^(Compression|Block size)')\" = \"\$(unsquashfs -s '$KIT_IMG' | grep -E '^(Compression|Block size)')\" ]"
 check "report says kit mode, grade and authentication" bash -c "
     grep -q '^build mode: *kit' '$WORK/kitdir/build_report.txt' && grep -q 'kit_grade=test' '$WORK/kitdir/build_report.txt' &&

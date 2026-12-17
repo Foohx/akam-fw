@@ -29,6 +29,7 @@
 #include <stdint.h>
 
 #include "hal_sys.h"
+#include "release_version.h"
 #include "detstate.h"
 #include "video.h"
 
@@ -36,9 +37,11 @@
 #define A2K_MQTT_PASS_MAX 128
 #define A2K_MQTT_PASS_NAME "mqtt_pass"
 #define A2K_MQTT_MODEL "lsc-rotatable-2k-ak3918av130"
-#ifndef A2K_APP_VERSION
-#define A2K_APP_VERSION "0.1.0"
-#endif
+/* The release number reported by the API, ONVIF and MQTT: read once from the VERSION file the image build puts next to akamd
+ * ($AKAM_VERSION_FILE when the supervisor sets it: the card boot; else /appfs/akam/bin/VERSION). "unknown" without a valid file.
+ * It is never compiled in: the binary is checked byte for byte and a release changes the number. */
+#define A2K_VERSION_FILE "/appfs/akam/bin/VERSION"
+#define A2K_APP_VERSION akam_release_version_from(A2K_VERSION_FILE)
 
 typedef struct {
     int  enabled;

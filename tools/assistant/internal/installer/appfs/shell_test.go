@@ -105,7 +105,8 @@ func shellImage(t *testing.T, f map[string][]byte, stock []byte) (img []byte, ou
 	bb := put("busybox", f[pathBin+"busybox"], 0o755)
 	outDir := filepath.Join(dir, "out")
 	cmd := exec.Command("bash", filepath.Join(dir, "repo/firmware/m/image/build_appfs.sh"), "--backup", backup,
-		"--app-dist", filepath.Join(dir, "app"), "--dropbear-dist", filepath.Join(dir, "dbear"), "--busybox", bb, "--out", outDir)
+		"--app-dist", filepath.Join(dir, "app"), "--dropbear-dist", filepath.Join(dir, "dbear"), "--busybox", bb, "--out", outDir,
+		"--version", manifestValue(f[pathManifest], "akam_version"))
 	cmd.Env = append(os.Environ(), "TMPDIR="+dir)
 	if b, err := cmd.CombinedOutput(); err != nil {
 		st, _ := exec.Command("unsquashfs", "-s", backup).CombinedOutput()
@@ -167,4 +168,14 @@ func TestGoImageEqualsShellImage(t *testing.T) {
 	} else {
 		t.Logf("the compressed streams differ (expected, see the test comment): shell %s, go %s", shaHex(shell), res.SHA256)
 	}
+}
+
+// manifestValue is the first value of key in a MANIFEST.txt body.
+func manifestValue(m []byte, key string) string {
+	for _, l := range strings.Split(string(m), "\n") {
+		if v, ok := strings.CutPrefix(strings.TrimRight(l, "\r"), key+"="); ok {
+			return v
+		}
+	}
+	return ""
 }
