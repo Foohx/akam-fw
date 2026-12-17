@@ -44,6 +44,7 @@ native jitter_test.sh
 shell kit_test.sh
 shell kit2k_test.sh
 native klog_test.sh
+native release_version_test.sh
 native leds_test.sh
 native leds_oracle_test.sh
 native ak1080_motion_probe_test.sh

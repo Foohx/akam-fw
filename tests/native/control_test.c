@@ -135,6 +135,7 @@ void mqtt_svc_test_result(char *s, size_t c) { snprintf(s, c, "%s", g_mqtt_tests
 int  mqtt_svc_test_start(void) { g_mqtt_tests++; return 0; }
 void mqtt_svc_stop(void) {}
 const char *firmware_version(void) { return "b1-test"; }
+const char *firmware_build(void) { return "bld-test"; }
 void onvif_hostname_get(char *out) { strcpy(out, "akam-test"); }
 
 /* ctl_sys stub: two metrics, one of them hostile (an SSID with a quote, '=', a space and CR/LF). */
@@ -447,6 +448,8 @@ static void test_server(void)
     CHECK_STR(out, "ctl.clients=1\n");
     ask(c, "GET fw.version", out, sizeof(out));
     CHECK_STR(out, "fw.version=b1-test\n");
+    ask(c, "GET fw.build", out, sizeof(out));      /* the build identity stays readable under its own key */
+    CHECK_STR(out, "fw.build=bld-test\n");
     ask(c, "GET sys.hostname", out, sizeof(out));
     CHECK_STR(out, "sys.hostname=akam-test\n");
     ask(c, "GET ae.speed", out, sizeof(out));

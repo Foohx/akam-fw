@@ -9,7 +9,7 @@
 SRCDIR_api := json_min api_sig api_keys api_limit api_events api_core api_httpd
 SRCDIR_core := settings_reg cfg_file klog time32_shim
 SRCDIR_core_control := ctl_gate ctl_sys
-SRCDIR_core_version := version
+SRCDIR_core_version := version release_version
 SRCDIR_features_audio := audio_jitter audio_vad g711 audio_out talk
 SRCDIR_features_button := button_logic button_gesture button_cfg
 SRCDIR_features_light := light_logic led_pat

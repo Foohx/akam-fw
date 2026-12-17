@@ -437,6 +437,7 @@ static void do_get(cli_t *c, const char *param)
     else if (!strcmp(param, "log.dropped"))           reply(c, "log.dropped=%u", (unsigned)g_log_dropped);
     /* Not secret (the ONVIF DeviceInformation answers the same): readable by remote peers, no login. */
     else if (!strcmp(param, "fw.version"))            reply(c, "fw.version=%s", firmware_version());
+    else if (!strcmp(param, "fw.build"))              reply(c, "fw.build=%s", firmware_build());
     else if (!strcmp(param, "sys.hostname")) {
         char hn[33];
         onvif_hostname_get(hn);

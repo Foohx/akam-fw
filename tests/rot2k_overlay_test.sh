@@ -1711,7 +1711,7 @@ if command -v cc >/dev/null 2>&1; then
     MQ_SAN=""
     if echo 'int main(void){return 0;}' | cc -x c -fsanitize=address,undefined -o "$WORK/san_probe" - 2>/dev/null; then MQ_SAN="-fsanitize=address,undefined"; fi
     # shellcheck disable=SC2086  # MQ_SAN is empty or one flag
- if cc -Wall -Wextra -Werror -std=gnu99 -g $MQ_SAN -pthread "${INC_2K[@]}" "${SHARED_INC[@]}" -o "$WORK/mqtt_unit" "$REPO/platforms/anyka-ak3918av130/orient.c" "$REPO/tests/rot2k_mqtt_unit.c" "$REPO/platforms/anyka-ak3918av130/mqtt_bind.c" "$REPO/src/features/ptz/ptz_vel.c" "$REPO/platforms/anyka-ak3918av130/mqtt_cfg.c" "$REPO/firmware/lsc-rotatable-2k-ak3918av130/video_cfg.c" "$REPO/firmware/lsc-rotatable-2k-ak3918av130/zones.c" "$REPO/src/api/api_events.c" "$REPO/src/net/mqtt/mqtt.c" "$REPO/src/net/mqtt/mqtt_ha.c"; then
+ if cc -Wall -Wextra -Werror -std=gnu99 -g $MQ_SAN -pthread "${INC_2K[@]}" "${SHARED_INC[@]}" -o "$WORK/mqtt_unit" "$REPO/platforms/anyka-ak3918av130/orient.c" "$REPO/tests/rot2k_mqtt_unit.c" "$REPO/src/core/version/release_version.c" "$REPO/platforms/anyka-ak3918av130/mqtt_bind.c" "$REPO/src/features/ptz/ptz_vel.c" "$REPO/platforms/anyka-ak3918av130/mqtt_cfg.c" "$REPO/firmware/lsc-rotatable-2k-ak3918av130/video_cfg.c" "$REPO/firmware/lsc-rotatable-2k-ak3918av130/zones.c" "$REPO/src/api/api_events.c" "$REPO/src/net/mqtt/mqtt.c" "$REPO/src/net/mqtt/mqtt_ha.c"; then
         "$WORK/mqtt_unit" >"$WORK/mqtt_unit.out" 2>&1 || true
         check "MQTT module unit test passes (config, golden payloads, fuzz, reconnect, no secret in the log)" grep -q 'rot2k mqtt unit: 0 failed' "$WORK/mqtt_unit.out"
         grep 'FAIL' "$WORK/mqtt_unit.out" || true
@@ -2403,7 +2403,7 @@ if command -v cc >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
     if echo 'int main(void){return 0;}' | cc -x c -fsanitize=address,undefined -o "$WORK/san_probe_ov" - 2>/dev/null; then OV_SAN="-fsanitize=address,undefined"; fi
     # shellcheck disable=SC2086  # OV_SAN is empty or one flag
  if cc -Wall -Wextra -Werror -std=gnu99 -g $OV_SAN -pthread -DONVIF_SCRATCH=2048 '-DWSD_INSTANCE_FILE="/tmp/akam2k_wsd_instance_test"' "${INC_2K[@]}" "${SHARED_INC[@]}" \
-        -o "$WORK/onvif_server" "$REPO/tests/rot2k_onvif_server.c" "$REPO/platforms/anyka-ak3918av130/onvif_services.c" "$REPO/platforms/anyka-ak3918av130/onvif_ptz.c" "$REPO/src/net/onvif/onvif_common.c" "$REPO/src/net/onvif/http_srv.c" "$REPO/src/net/onvif/soap.c" "$REPO/src/net/onvif/onvif.c" "$REPO/src/net/onvif/wsd.c" "$REPO/src/net/crypto/cred.c" \
+        -o "$WORK/onvif_server" "$REPO/tests/rot2k_onvif_server.c" "$REPO/src/core/version/release_version.c" "$REPO/platforms/anyka-ak3918av130/onvif_services.c" "$REPO/platforms/anyka-ak3918av130/onvif_ptz.c" "$REPO/src/net/onvif/onvif_common.c" "$REPO/src/net/onvif/http_srv.c" "$REPO/src/net/onvif/soap.c" "$REPO/src/net/onvif/onvif.c" "$REPO/src/net/onvif/wsd.c" "$REPO/src/net/crypto/cred.c" \
         "$REPO/src/net/rtsp/rtsp_auth.c" "$REPO/src/net/crypto/md5.c" "$REPO/src/net/crypto/sha1.c" "$REPO/src/net/crypto/b64.c" "$REPO/src/features/ptz/ptz_vel.c" "$REPO/src/features/ptz/ptz_lease.c"; then
         python3 -I "$REPO/tests/rot2k_onvif_test.py" "$WORK/onvif_server" >"$WORK/onvif_test.out" 2>&1 || true
         check "ONVIF conformance smoke passes (pre-auth list, Digest, golden XML of every operation, ContinuousMove mapping table, Timeout clamp, Stop, home, presets, refusals, WS-Discovery)" grep -q 'rot2k onvif test: 0 failed' "$WORK/onvif_test.out"

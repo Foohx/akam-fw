@@ -20,6 +20,8 @@
 #   --own-app                create the flag akam/own_app (PoC-1: boot WITHOUT yy_cam; the stub feeds the
 #                            watchdog and brings Wi-Fi up; 3 unfinished boots fall back to stock). The stub is
 #                            always copied; only the flag arms it.
+#   --version VERSION        release number written to akam/bin/VERSION with the own app (what the camera reports; default:
+#                            the number of tools/release/firmware_version with -dev).
 #   --wpa-conf FILE          copy FILE to <dir>/akam/wpa.conf (mode 600) for the stub; never read or printed.
 #                            Without it the builder neither creates nor overwrites akam/wpa.conf.
 #   --own-app-bin DIR        directory with akamd + BUILDINFO.txt (made by `make poc3-dist` in app/) to install as
@@ -84,6 +86,7 @@ f_notelnet=0
 f_ownapp=0
 wpaconf=""
 appbin=""
+version=${AKAM_VERSION:-}
 while [ "$#" -gt 0 ]; do
     case $1 in
         -h | --help) usage; exit 0 ;;
@@ -102,6 +105,11 @@ while [ "$#" -gt 0 ]; do
             appbin=$2
             shift
             ;;
+        --version)
+            [ "$#" -ge 2 ] || die "--version needs a value"
+            version=$2
+            shift
+            ;;
         --wpa-conf)
             [ "$#" -ge 2 ] || die "--wpa-conf needs a file"
             wpaconf=$2
@@ -117,6 +125,11 @@ while [ "$#" -gt 0 ]; do
 done
 
 [ -n "$target" ] || { usage >&2; exit 2; }
+# the release number written to akam/bin/VERSION (read by akamd, see src/core/version/release_version.h): the kit's
+# akam_version when a kit made this, else the number of tools/release/firmware_version with -dev (what make_kit_2k.sh uses)
+[ -n "$version" ] || version=$(tr -d '[:space:]' <"$REPO/tools/release/firmware_version" 2>/dev/null)-dev
+case $version in '' | *[!A-Za-z0-9._+-]*) die "bad version string '$version' (allowed: A-Z a-z 0-9 . _ + -)" ;; esac
+[ "${#version}" -le 63 ] || die "version string '$version' is longer than 63 bytes"
 [ -d "$target" ] || die "$target is not a directory (mount the card first; this script does not touch devices)"
 target=$(cd "$target" && pwd -P)
 [ "$target" != / ] || die "refusing to use / as the card directory"
@@ -251,6 +264,8 @@ if [ -f "$app_dist/akamd" ]; then
     head -c 4096 "$app" | grep -a -q '/lib/ld-uClibc\.so\.0' || die "akamd does not request the interpreter /lib/ld-uClibc.so.0 (built with another libc?); $app_hint"
     install_file "$app" "$target/akam/bin/akamd" 755
     install_file "$app_dist/BUILDINFO.txt" "$target/akam/bin/akamd.BUILDINFO" 644
+    printf '%s\n' "$version" >"$work/VERSION"
+    install_file "$work/VERSION" "$target/akam/bin/VERSION" 644
     log "akamd installed (sha256 $(abi sha256))"
 else
     log "note: no akamd in $app_dist: the own-app stub will run without video (build it with make poc3-dist in app/)"
