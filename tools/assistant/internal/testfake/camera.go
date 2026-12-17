@@ -83,6 +83,10 @@ type Options struct {
 	BreakNewKeyAfterRemove bool
 	// RotateHostKeyAfterAdd gives the camera a new host key right after a key was added with akam_authkeys.sh.
 	RotateHostKeyAfterAdd bool
+	// WifiCurrent is the SSID the camera says it is connected to (akam_wifi.sh: "" none, "?" the camera cannot tell).
+	WifiCurrent string
+	// WifiDeadman is the dead-man window of akam_wifi.sh in seconds (default 60).
+	WifiDeadman int
 }
 
 // Camera is one running fake camera.
@@ -474,6 +478,20 @@ func (c *Camera) exec(cmd string, stdin io.Reader, stdout, stderr io.Writer, nc 
 			return 1
 		}
 		return 0
+	case cmd == "cat > /tmp/akam_wifi.sh.new && mv -f /tmp/akam_wifi.sh.new /tmp/akam_wifi.sh":
+		b, _ := io.ReadAll(stdin)
+		tmp := filepath.Join(c.Root, "tmp", "akam_wifi.sh.new")
+		err := os.WriteFile(tmp, b, 0o600)
+		if err == nil {
+			err = os.Rename(tmp, filepath.Join(c.Root, "tmp", "akam_wifi.sh"))
+		}
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		return 0
+	case strings.HasPrefix(cmd, "sh /tmp/akam_wifi.sh "):
+		return c.runScriptFile(filepath.Join(c.Root, "tmp", "akam_wifi.sh"), []string{strings.TrimPrefix(cmd, "sh /tmp/akam_wifi.sh ")}, stdin, stdout, stderr)
 	case cmd == "sh /tmp/akam_authkeys.sh add" || cmd == "sh /tmp/akam_authkeys.sh remove" || cmd == "sh /tmp/akam_authkeys.sh card":
 		mode := strings.TrimPrefix(cmd, "sh /tmp/akam_authkeys.sh ")
 		var out bytes.Buffer
@@ -589,6 +607,16 @@ func (c *Camera) runScriptFile(script string, args []string, stdin io.Reader, st
 		"AKAM_RTSP_BIN=" + filepath.Join(c.Root, "bin", "akamd"),
 		"AKAM_HOSTNAME_CMD=" + filepath.Join(c.Root, "bin", "true_cmd"), // never change the host's name
 		"HOME=" + c.Root,
+	}
+	if filepath.Base(script) == "akam_wifi.sh" { // never touch a process of the machine running the test: the fake root has no /proc, and kill is a no-op
+		dm := c.opts.WifiDeadman
+		if dm <= 0 {
+			dm = 60
+		}
+		cmd.Env = append(cmd.Env, "AKAM_KILL=true", "AKAM_WIFI_ALIVE=0", fmt.Sprintf("AKAM_WIFI_DEADMAN=%d", dm))
+		if c.opts.WifiCurrent != "?" {
+			cmd.Env = append(cmd.Env, "AKAM_WIFI_CUR="+c.opts.WifiCurrent)
+		}
 	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
 	cmd.WaitDelay = 2 * time.Second

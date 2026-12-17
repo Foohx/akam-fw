@@ -17,6 +17,7 @@ func TestGuardIsAnAllowListNotADenyList(t *testing.T) {
 		remoteDateRead(), remoteDateSet(time.Unix(1893456000, 0)), restartVideoCmd,
 		remoteMtdList, remoteKernelInfo, remoteHwcheckPut, remoteHwcheckRun, remotePreflightPut, remotePreflightRun, remoteOnvifFlag,
 		remoteAuthkeysPut, remoteAuthkeysAdd, remoteAuthkeysRemove, remoteAuthkeysCard,
+		remoteWifiPut, remoteWifiList, remoteWifiAdd, remoteWifiRemove, remoteWifiRemoveForce, remoteWifiConfirm,
 		remoteTestX(hostnameCmd), remoteTrue(), remoteRegister(), remoteReadMtd(3),
 	} {
 		if why := forbiddenRemote(ok); why != "" {
@@ -34,6 +35,9 @@ func TestGuardIsAnAllowListNotADenyList(t *testing.T) {
 		ntpCmd + " set pool.ntp.org;reboot", mqttCmd + " set a b\x00", "/usr/sbin/akam_other.sh status", "/usr/sbin/akam_ntp.sh2 status",
 		"/tmp/usr/sbin/akam_ntp.sh status", "x/usr/sbin/akam_ntp.sh status", "date -s x", "date", " date +%s",
 		restartVideoCmd + "; reboot", remoteHwcheckRun + " x", "sh /tmp/akam_hwcheck.sh; reboot",
+		// the Wi-Fi helper: exact strings, the SSID and the password never travel in the command line
+		remoteWifiAdd + " NewNet", remoteWifiAdd + "; reboot", remoteWifiRemove + " OldNet", "sh /tmp/akam_wifi.sh", "sh /tmp/akam_wifi.sh watch",
+		"sh /tmp/akam_wifi.sh add secretpass", "cat > /tmp/akam_wifi.sh2", "sh /tmp/akam_wifi.sh list; reboot",
 		"cat > /tmp/x", "dd if=/dev/mtdblock3 bs=64k of=/tmp/x",
 		// the text port is closed to the network and the assistant no longer reaches it: not even the old nc line is allowed
 		"nc -w 2 127.0.0.1 8091", "nc -w 2 127.0.0.1 8091; reboot", "nc -w 2 127.0.0.1 22", "nc -w 2 192.0.2.1 8091", "nc -w 9 127.0.0.1 8091", "nc 127.0.0.1 8091",

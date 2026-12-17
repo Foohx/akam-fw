@@ -151,7 +151,7 @@ func groupSummary(group string, s optSnap) string {
 		if name == "" {
 			name = "n/a"
 		}
-		return fmt.Sprintf("ONVIF: %s   NTP: %s   name: %s   Wi-Fi: %s (read-only)   MQTT: %s", onOff(s.onvifOn), s.ntp, name, ssid, s.mqtt)
+		return fmt.Sprintf("ONVIF: %s   NTP: %s   name: %s   Wi-Fi: %s   MQTT: %s", onOff(s.onvifOn), s.ntp, name, ssid, s.mqtt)
 	case "Security":
 		t := map[string]string{"enabled": "on", "disabled": "off"}[s.rtsp]
 		if t == "" {
@@ -394,7 +394,7 @@ func (a *App) applyChanges(c *camssh.Client, changes []camopt.Change) {
 	}
 }
 
-// networkScreen: ONVIF, NTP, host name; Wi-Fi is shown and cannot be changed here (Q7).
+// networkScreen: ONVIF, NTP, host name, Wi-Fi networks (wifiScreen: add, list, remove, with the dead-man of akam_wifi.sh), MQTT.
 func (a *App) networkScreen(c *camssh.Client, snap optSnap) {
 	ssid := "n/a"
 	if st, ok := snap.vals["net.ssid"]; ok && !st.Unavailable {
@@ -404,7 +404,7 @@ func (a *App) networkScreen(c *camssh.Client, snap optSnap) {
 		fmt.Sprintf("ONVIF: %s  (turn it %s)", onOff(snap.onvifOn), onOff(!snap.onvifOn)),
 		fmt.Sprintf("NTP: %s  (set the time servers, or turn it off)", snap.ntp),
 		fmt.Sprintf("Host name: %s  (applies at the next power cycle)", orDash(snap.host)),
-		fmt.Sprintf("Wi-Fi: %s  (read-only: changing it needs the flash card)", ssid),
+		fmt.Sprintf("Wi-Fi: %s  (change the router: add a network, list, remove)", ssid),
 		fmt.Sprintf("MQTT / Home Assistant: %s  (set the broker, or turn it off)", snap.mqtt),
 		"Back",
 	}
@@ -446,7 +446,7 @@ func (a *App) networkScreen(c *camssh.Client, snap optSnap) {
 			e = a.cmdMqtt([]string{"set"})
 		}
 	case 3:
-		a.UI.Say("  The Wi-Fi name and password are written to the flash card when the camera is installed; a wrong value would lock the camera out of your network, so they cannot be changed from here.")
+		e = a.wifiScreen()
 	}
 	a.reportFlowError(e)
 }

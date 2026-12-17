@@ -16,7 +16,7 @@ func TestOptionsMainScreenShowsEveryGroupInOneRead(t *testing.T) {
 		"LED and night", "front LED: auto   IR LEDs: auto   night: auto*",
 		"brightness 0  contrast 0  saturation 0  sharpness -15",
 		"bitrate 1536 kbit/s   15 fps   key frame every 2 s",
-		"ONVIF: off   NTP: off   name: ", "(read-only)", "video password: off",
+		"ONVIF: off   NTP: off   name: ", "Wi-Fi: ", "video password: off",
 		"* not saved: back to the default at the next reboot")
 	// the control port got one batch of GET lines for the whole screen, and nothing else
 	for _, w := range e.cam.CtlWords() {
@@ -100,14 +100,14 @@ func TestOptionsLedMicAndAnOptionTheImageLacks(t *testing.T) {
 	}
 }
 
-// Wi-Fi is shown and never editable; NTP and the host name go through their helper commands.
+// Wi-Fi opens its own screen (add, list, remove: wifi_test.go); NTP and the host name go through their helper commands.
 func TestOptionsNetworkAndSecurity(t *testing.T) {
 	e := newEnv(t)
 	e.needHelpers()
 	e.rememberCamera("salon", "127.0.0.1")
-	r := e.run("3\n5\n4\n8\n10\n", "--camera", "salon") // network > Wi-Fi
+	r := e.run("3\n5\n4\n4\n8\n10\n", "--camera", "salon") // network > Wi-Fi > back
 	expectRC(t, r, 0)
-	contains(t, r.out, "Wi-Fi: ", "(read-only: changing it needs the flash card)", "cannot be changed from here")
+	contains(t, r.out, "Wi-Fi: ", "(change the router: add a network, list, remove)", "Wi-Fi networks:")
 	r = e.run("3\n5\n2\nbad_name\n8\n10\n", "--camera", "salon")
 	expectRC(t, r, 0)
 	contains(t, r.out, "is not a host name or an IPv4 address")

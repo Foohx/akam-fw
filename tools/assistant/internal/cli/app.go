@@ -353,6 +353,9 @@ func (a *App) dispatch(cmd string) error {
 	if cmd == "update" && a.is2K() { // the 2K has its own flow; every other gated command stays refused on it
 		return a.cmdUpdate2K()
 	}
+	if cmd == "wifi" && len(args) > 0 && wifiNetCommands[args[0]] { // change the Wi-Fi network: both cameras, over SSH (wificmds.go)
+		return a.cmdWifiNet(args)
+	}
 	if opts2KCommands[cmd] && a.is2K() { // the options of the 2K go through its signed API (rot2kopts.go)
 		return a.dispatch2KOpts(cmd, args)
 	}
