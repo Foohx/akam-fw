@@ -27,13 +27,14 @@ If you are not sure, do not flash. Make the backup (it changes nothing on the ca
 
 ## Cameras
 
-Legend: validated = an Akam image was flashed and ran on real units. Untested = may work, may brick. Not supported =
+Legend: validated = an Akam image was flashed and ran on real units. Community-tested = a contributor reported it working, not reproduced by the maintainer. Untested = may work, may brick. Not supported =
 not expected to work.
 
 | Status | Camera | Article no. and SI code | Notes |
 |---|---|---|---|
 | validated | LSC Smart Indoor 1080p (sold at Action) | `3215672.3`, SI `D26228` | 2 units tested, see below |
 | validated | LSC Smart Rotatable Camera 2K (Dual Band) | `3225722`, SZ `G26312` | 1 unit, card-less boot (no SD card); installed with the `akam` 2K commands, see [the 2K page](porting/lsc-rotatable-2k/README.md) |
+| community-tested | LSC Smart Indoor 1080p (sold at Action) | `3215672.1` | Tested by a contributor (thnow, PR #4), not reproduced by the maintainer: see [the 1080p page](porting/lsc-1080p/README.md#revision-32156721-community-tested) |
 | untested | LSC Smart Indoor 1080p (sold at Action) | `3215672.2`, SI `B26101` / `C26101` | The upstream project ran its `akamd` on a unit of this model. Akam's installer and image were never run on it |
 | not supported | Other Anyka or Tuya cameras | any | `akamd` is specific to the AK3918AV130 SoC and the GC20C3 sensor. Older rectangular boards (AK3918EV200, GK7102) use other register maps and layouts. The wizard warns and refuses a different flash layout |
 

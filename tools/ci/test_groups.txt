@@ -53,6 +53,7 @@ native mqtt_codec_test.sh
 native mqtt_ha_test.sh
 native mqtt_svc_test.sh
 native net_tx_test.sh
+native ircut_led_test.sh
 native night_logic_test.sh
 shell onvif_check_test.sh
 native onvif_media_test.sh

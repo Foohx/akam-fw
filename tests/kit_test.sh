@@ -214,7 +214,7 @@ SH=$REPO/tools/release/models/$MODEL.txt
 check "supported_hardware.txt is shipped byte for byte" cmp -s "$SH" "$K/supported_hardware.txt"
 check "MANIFEST records its sha256 and counts" bash -c "
     grep -qx 'supported_hardware_sha256=$(sha256sum "$SH" | cut -d' ' -f1)' '$K/MANIFEST.txt' &&
-    grep -q '^supported_hardware=supported_hardware.txt (1 validated, 0 reported, 2 untested records)' '$K/MANIFEST.txt' &&
+    grep -q '^supported_hardware=supported_hardware.txt (1 validated, 1 reported, 2 untested records)' '$K/MANIFEST.txt' &&
     grep -qE '^file [0-9a-f]{64} 644 supported_hardware.txt\$' '$K/MANIFEST.txt'"
 check "validated record carries the stock APP fingerprint" bash -c "
     grep -F '14a2e43f9169575ff181d4027b78da652fb343714b4045b8b1f129b8a0d85294' '$SH' | grep -q '^validated|.*3215672.3.*D26228)|AK3918AV130|4.4.302-cip94 #1 Fri Nov 14 19:06:55 CST 2025|8 partitions; mtd7=APP 00500000|squashfs xz block=131072 bcj=none|.*|1.30.1\$'"

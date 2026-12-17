@@ -29,6 +29,7 @@ Two cameras, one project: same Akam core, each with its own hardware features.
 |---|---|---|---|
 | LSC Smart Indoor 1080p | `3215672.3` | SI `D26228` | validated on 2 units ([1080p page](docs/porting/lsc-1080p/README.md)) |
 | LSC Smart Rotatable Camera 2K (Dual Band) | `3225722` | SZ `G26312` | validated on 1 unit, runs with no SD card since 2026-11-15 ([2K page](docs/porting/lsc-rotatable-2k/README.md)) |
+| LSC Smart Indoor 1080p | `3215672.1` | - | community-tested by a contributor, see the [1080p page](docs/porting/lsc-1080p/README.md#revision-32156721-community-tested) |
 | LSC Smart Indoor 1080p | `3215672.2` | SI `B26101` / `C26101` | untested |
 | any other camera | | | not supported |
 

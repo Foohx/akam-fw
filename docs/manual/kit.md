@@ -80,6 +80,7 @@ source: the model file `tools/release/models/<model>.txt`, one per camera model;
 | Status | Device | Fingerprint |
 |---|---|---|
 | **validated** | LSC Smart Indoor 1080p **3215672.3** (board SI D26228), SoC AK3918AV130 | kernel `4.4.302-cip94 #1 Fri Nov 14 19:06:55 CST 2025`; 8 MTD partitions, mtd7 = APP (`00500000`); stock APP squashfs **xz**, block 128 KiB, no BCJ filter; stock APP sha256 `14a2e43f9169575ff181d4027b78da652fb343714b4045b8b1f129b8a0d85294`; BusyBox 1.30.1 |
+| reported | LSC Smart Indoor 1080p **3215672.1** (community-tested by thnow) | kernel `4.4.302-cip94`; APP partition 5 MiB; stock APP sha256 `598151647ab7c4ba7e3df9495d092251a1929c1c61d7b87fd1fabd2e533fe1d2` |
 | untested | LSC Smart Indoor 1080p **3215672.2** (boards SI B26101 / C26101) | upstream akamd ran there; Akam never did |
 | untested | any other camera, kernel build or stock APP (including a gzip-compressed stock APP) | unknown |
 

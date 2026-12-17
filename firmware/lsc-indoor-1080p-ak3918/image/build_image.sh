@@ -511,6 +511,10 @@ case "$SVC_RC" in
     *) die "patch_service_sh.sh failed (exit $SVC_RC)" ;;
 esac
 
+# Some stock revisions ship service.sh group/other-writable (extracted by root, or a stock mode 0775). Normalise it
+# before the security checks below, which stay as strict as ever.
+chmod go-w "$PATCHED/sbin/service.sh" || die "cannot remove group/other write permission from sbin/service.sh"
+
 echo "Patching sbin/ethernet.sh (DHCP hostname from akam_hostname.sh)..."
 bash "$PATCH_ETH" "$PATCHED" || die "patch_ethernet_hostname.sh failed: the DHCP hostname of ethernet.sh would stay hard-coded"
 

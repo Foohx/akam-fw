@@ -184,6 +184,13 @@ if APP=$WORK/nosvc run_build "$WORK/o6a"; then ko "unpatchable service.sh is fat
 check "unpatchable build with override" with_app "$WORK/nosvc" "$WORK/o6b" AKAM_ALLOW_UNPATCHED_SERVICE=1
 check "override: loud warning in report" grep -q 'service.sh NOT patched' "$WORK/o6b/build_report.txt"
 
+echo "== 6b. stock service.sh group/other-writable (some stock revisions, or a tree extracted by root)"
+mkdir -p "$WORK/gwsvc"
+cp -a "$FIXTURE/." "$WORK/gwsvc/"
+chmod 777 "$WORK/gwsvc/sbin/service.sh"
+check "group/other-writable stock service.sh: build exits 0" with_app "$WORK/gwsvc" "$WORK/o6c"
+check "the patched service.sh is image-ready (755, not group/other-writable)" bash -c "[ \"\$(stat -c %a '$WORK/o6c/app_patched/sbin/service.sh')\" = 755 ]"
+
 echo "== 7. stale app_patched/ is not reused by default"
 mkdir -p "$WORK/o7/app_patched/sbin"
 echo stale >"$WORK/o7/app_patched/sbin/stale.sh"
