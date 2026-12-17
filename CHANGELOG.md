@@ -11,6 +11,14 @@ are the hand-written description of everything that came before (what 0.1.0 cont
 headings start with `[` so that release-please inserts its entries above them: keep that form. The development history before
 the first release is in the git log.
 
+## [0.2.1](https://github.com/Foohx/akam-fw/compare/firmware-v0.2.0...firmware-v0.2.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **firmware:** report the release number from a VERSION file in the image instead of a compiled-in constant ([9d0290d](https://github.com/Foohx/akam-fw/commit/9d0290da041d439545a906e0471bc43a51156970))
+* **image:** write the kit version into the image as a VERSION file ([9d0290d](https://github.com/Foohx/akam-fw/commit/9d0290da041d439545a906e0471bc43a51156970))
+
 ## [0.2.0](https://github.com/Foohx/akam-fw/compare/firmware-v0.1.0...firmware-v0.2.0) (2026-12-17)
 
 
