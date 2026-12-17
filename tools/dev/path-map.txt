@@ -1,4 +1,4 @@
-# Machine-readable old -> new path table of the repo reorganisation (docs: .local/reviews/fable-architecture-20261118.md, section 2).
+# Machine-readable old -> new path table of the repo reorganisation (docs: .local/reviews/review-architecture-20261118.md, section 2).
 # Done: steps 0-6 of the reorganisation (src/common, src/ak_rtsp, the 2K app tree, the akam2k_ prefix); step 7 (the on-camera renames to akamd, 2026-11-23). The step 8 moves still to do: the tests tree mirror (tests/src, tests/platforms, tests/firmware, tests/tools) and, if not marked below, the docs moves.
 # Done (step 8, golden): tests/golden/ak_rtsp_1080p.sha256 -> lsc-indoor-1080p-ak3918.sha256 (line retired).
 # Done (step 8, assistant installer packages): tools/assistant/internal/{image,flash,sdcard}/ -> internal/installer/nativeapp/ (lines retired).

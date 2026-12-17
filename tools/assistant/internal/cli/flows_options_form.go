@@ -70,7 +70,7 @@ func (a *App) optionRows(snap optSnap) []ui.FormRow {
 			ro("ONVIF", onOff(snap.onvifOn), "n changes the network settings")
 			ro("Time sync (NTP)", snap.ntp, "n changes the network settings")
 			ro("Name", orDash(snap.host), "n changes the network settings (applies at the next power cycle)")
-			ro("Wi-Fi", ssid, "read-only: changing it needs the flash card")
+			ro("Wi-Fi", ssid, "n > Wi-Fi adds, lists or removes a network (a router change)")
 			ro("MQTT / Home Assistant", snap.mqtt, "n changes the network settings")
 		} else {
 			t := map[string]string{"enabled": "on", "disabled": "off"}[snap.rtsp]

@@ -93,6 +93,7 @@ func allRemoteCommands() []string {
 		remoteMqttOption("base_topic", "home/akam/salon"), remoteMqttOption("discovery", "off"),
 		remoteRegister(), remoteManifest, remoteProgProbe, remoteReadMtd(0), remoteReadMtd(7), remoteNtp("status"), remoteNtp("off"), remoteNtp("set", "pool.ntp.org", "192.0.2.1"),
 		remoteDateRead(), remoteDateSet(time.Unix(1893456000, 0)), apiKeyNewCmd1080, apiKeyRevokeCmd1080, apiKeyNewCmd1080Legacy, apiKeyRevokeCmd1080Legacy,
+		remoteWifiPut, remoteWifiList, remoteWifiAdd, remoteWifiRemove, remoteWifiRemoveForce, remoteWifiConfirm,
 	}
 }
 
@@ -148,6 +149,7 @@ var fixedRemote = map[string]bool{
 	remoteHwcheckPut: true, remoteHwcheckRun: true, remotePreflightPut: true, remotePreflightRun: true, remoteOnvifFlag: true,
 	remoteManifest: true, remoteProgProbe: true,
 	remoteAuthkeysPut: true, remoteAuthkeysAdd: true, remoteAuthkeysRemove: true, remoteAuthkeysCard: true,
+	remoteWifiPut: true, remoteWifiList: true, remoteWifiAdd: true, remoteWifiRemove: true, remoteWifiRemoveForce: true, remoteWifiConfirm: true,
 	apiKeyNewCmd1080: true, apiKeyRevokeCmd1080: true, apiKeyNewCmd1080Legacy: true, apiKeyRevokeCmd1080Legacy: true,
 }
 

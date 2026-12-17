@@ -79,6 +79,13 @@ Backups, firmware source (both cameras):
   releases           list the firmware releases published on GitHub for your camera model, newest first
                      (read only; --include-prereleases)
 Settings of the camera in use, 1080p (the 2K block follows; talk and say work on both):
+  wifi add | list | remove NAME     (both cameras, over SSH) change the Wi-Fi network of an installed camera while it is online:
+                     add asks the network name and its password (not shown, never in a command line) and KEEPS the current
+                     network(s): the camera moves to the new one by itself when the old router goes away. list shows the
+                     saved names and the connected one, never a password. remove refuses the network in use (and the last
+                     one) unless --force with another network saved. Every change is a dead-man: the camera undoes it by
+                     itself if this computer cannot reach it again within about a minute. See "Changing your Wi-Fi router"
+                     in docs/troubleshooting.md. Options: --ssid NAME, --password-file F (mode 600), --yes, --force.
   hostname [NAME]    give the camera its network name (default: the camera's name), over SSH;
                      applied at the next power cycle (needs a firmware that has akam_hostname.sh)
   rtsp-auth [set|disable|status]
@@ -252,7 +259,7 @@ Options:
   --trust-new-host-key FP
                      accept the first SSH host key of a camera when its SHA256 fingerprint is FP
                      (without a terminal; a CHANGED key is always refused)
-  --password-file F  read the stream password for talk/say from the first line of F
+  --password-file F  read the stream password for talk/say, or the Wi-Fi password of `wifi add`, from the first line of F (mode 600)
   --no-color         no colours (NO_COLOR works too)
   --plain            line-based output and prompts, no full-screen menu or widgets
                      (also automatic when not on a terminal; AKAM_PLAIN=1 does the same)

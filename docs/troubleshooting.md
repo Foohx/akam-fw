@@ -76,6 +76,41 @@ sync
 
 Then power-cycle without the card. Also check your router: the camera's address may have changed.
 
+## Changing your Wi-Fi router
+
+**Before the change (the camera is still online).** From your computer:
+
+```sh
+akam wifi list              # the saved networks, the connected one (never a password)
+akam wifi add               # asks the new network name and its password (not shown), then "Add it? [y/N]"
+```
+
+`akam wifi add` keeps the current network and adds the new one with the same or a lower priority, so the camera keeps
+using the old router while it is there and moves to the new one **by itself** when the old one is switched off. Both
+cameras: the 1080p edits `/etc/config/wpa_supplicant.conf`, the 2K edits `/config/akam/wpa.conf` (and its running copy).
+Nothing else changes (the 2K band and country stay as they are). In the assistant: Camera options > Network > Wi-Fi.
+
+- Use the 2.4 GHz name of the new router (the 1080p has no 5 GHz; the 2K uses 2.4 GHz unless you set the band).
+- The password is typed without echo, or read from the first line of a file with `--password-file FILE` (the file must be
+  mode 600). It never goes in a command line, a log or the saved state; `--ssid NAME` gives the name without the question.
+  A password is 8 to 63 printable ASCII characters (or 64 hexadecimal digits). Your computer turns it into the WPA key
+  (the standard 4096-round derivation, salted with the network name) and only that key is sent and written, as a raw
+  `psk=` line: the clear password never reaches the camera or its flash, and no character in it can break the file.
+- **A safety net on the camera.** Every change is a dead-man: the camera keeps the old Wi-Fi file in its RAM, and puts it
+  back by itself after about 90 seconds unless this computer reaches the camera again and confirms. So a wrong password
+  for the network the camera is *using* (`akam wifi add --ssid THAT_NAME`, which changes its password) cannot cut the
+  camera off: it comes back to the old settings. A new name is only *tried* when the camera needs it, which is when the
+  old router is gone, so type the password carefully (or use the same name and password on the new router, below).
+- `akam wifi remove NAME` removes a saved network. It refuses the network in use, and the last network. To remove the
+  network in use while another is saved: `akam wifi remove NAME --force`.
+- The file is written once per change (one flash write), as a temporary file moved into place, mode 600.
+
+**After the change (the old router is already gone and the camera is offline).** The camera cannot be reached, so the
+fix is on the router: give the new router the **same network name and the same password** as the old one (same
+encryption: WPA2-PSK), at 2.4 GHz. The camera reconnects by itself within a few minutes, with another IP address
+(look at your router's list, or `akam find-camera`). If you cannot do that, the camera needs its card to be set up again
+(a card for an offline camera is a separate feature, see issue #24).
+
 ## VLC shows a black screen
 
 VLC sometimes shows a black screen while the camera is fine (a VLC run of 25 minutes without a drop was

@@ -975,7 +975,7 @@ static void close_scan_cases(void) {
 }
 
 
-/* M1 (Fable review 2026-11-18): a frame-filling loss has no UP evidence (it is too close, the head did not go up): no directed UP search, WAIT then the VSCAN under the cooldown;
+/* M1 (review 2026-11-18): a frame-filling loss has no UP evidence (it is too close, the head did not go up): no directed UP search, WAIT then the VSCAN under the cooldown;
  * the directed search of a plain head clip is under the cooldown too */
 static void ff_loss_cases(void) {
     printf("== frame-filling loss: no directed UP search; the directed search obeys the cooldown\n");
@@ -1357,7 +1357,7 @@ static void framefill_cases(void) {
     printf("   with a clipped head box: max travel %d, tilt commands %d\n", mx, mv);
     CHECK(mx <= 150, "with a head box (rule 6) the excursion is bounded to 150 steps too");
 }
-/* M2 (Fable review 2026-11-18): the frame-filling cap does not ratchet: the origin survives a box that is only 88 % tall, a gap, and a loss / re-acquisition; it ends after 2 s of boxes
+/* M2 (review 2026-11-18): the frame-filling cap does not ratchet: the origin survives a box that is only 88 % tall, a gap, and a loss / re-acquisition; it ends after 2 s of boxes
  * shorter than 77 % or when the head went home; the cap covers head-only frames while the sighting is fresh */
 static void ff_ratchet_cases(void) {
     static const struct tl_box FF = { 1, 0, 249, 191, 0, 0 }, T88 = { 1, 0, 249, 169, 0, 0 };
@@ -1522,7 +1522,7 @@ static void pan_only_cases(void) {
     printf("   %d pan commands in total, %d tilt commands\n", cmds, leaks);
     CHECK(cmds > 0 && leaks == 0, "with tilt disabled no scenario (follow, close, flapping, loss, scan, tilt-back) ever commands the tilt");
 }
-/* M3 (Fable review 2026-11-18): the reversal throttle at emit_vel, per axis: no opposite command within 700 ms of the last one the other way; the 3rd reversal in 6 s is refused and the axis held 3 s */
+/* M3 (review 2026-11-18): the reversal throttle at emit_vel, per axis: no opposite command within 700 ms of the last one the other way; the 3rd reversal in 6 s is refused and the axis held 3 s */
 static void rev_cases(void) {
     printf("== reversal throttle (continuous): 700 ms rest, 4 reversals per 4 s, then a 1.5 s hold\n");
     for (int per = 2; per <= 5; per += 3) { /* a target that jumps left / right every `per` ticks (0.4 s / 1.0 s), the head follows */
@@ -1615,7 +1615,7 @@ static void rev_cases(void) {
       c.rev_n = 0; CHECK(tl_cfg_validate(&c) != 0, "rev_n 0 is refused");
       tl_cfg_defaults(&c); c.rev_guard_ms = 0; CHECK(tl_cfg_validate(&c) == 0, "rev_guard_ms 0 (off) is valid"); }
 }
-/* S2 (Fable review 2026-11-18): close_same only lifts the sticky gate, never zeroes the distance: two close people overlapping in the image keep the true target whatever the array order; the
+/* S2 (review 2026-11-18): close_same only lifts the sticky gate, never zeroes the distance: two close people overlapping in the image keep the true target whatever the array order; the
  * overlap is compared in world pan coordinates (the head turned since the target box) */
 static void close_same_cases(void) {
     printf("== close_same: lifts the gate only, world coordinates\n");
@@ -1644,7 +1644,7 @@ static void close_same_cases(void) {
         CHECK(t.last_seen_ms == seen, "overlap in image columns of two poses is not the same close person: the box is not adopted as the target");
     }
 }
-/* S3 (Fable review 2026-11-18): the forced lateral update of a close person (kf_force) takes the measurement with an inflated noise instead of re-initialising the filter: a 77-90 % tall body box
+/* S3 (review 2026-11-18): the forced lateral update of a close person (kf_force) takes the measurement with an inflated noise instead of re-initialising the filter: a 77-90 % tall body box
  * whose centre wanders by more than the gate does not flip the pan direction every tick */
 static void kf_force_cases(void) {
     printf("== kf_force: a wandering close box does not steer the pan\n");
@@ -1660,7 +1660,7 @@ static void kf_force_cases(void) {
         CHECK(flips <= 2, "a wandering close box centre does not flip the pan direction every tick");
     }
 }
-/* S4 (Fable review 2026-11-18): tilt-back at rate_k / 6, its end (and the VSCAN's back leg) is the crossing of the target tilt with the direction latched, no restart for 10 s after a box interrupted it */
+/* S4 (review 2026-11-18): tilt-back at rate_k / 6, its end (and the VSCAN's back leg) is the crossing of the target tilt with the direction latched, no restart for 10 s after a box interrupted it */
 static void tback_cases(void) {
     static const struct tl_box FAR = { 149, 70, 171, 130, 0, 0 };
     printf("== tilt-back: slow, crossing-based, no restart after an interruption\n");
@@ -1707,7 +1707,7 @@ static void tback_cases(void) {
         CHECK(backs_after > 0, "... but it does run after that");
     }
 }
-/* NOTEs of the Fable review 2026-11-18: last_ff follows head-only frames; a refused home of the lost chain is asked again; the VSCAN's way back ends at a soft limit */
+/* NOTEs of the review 2026-11-18: last_ff follows head-only frames; a refused home of the lost chain is asked again; the VSCAN's way back ends at a soft limit */
 static void notes_cases(void) {
     printf("== review notes: head-only last_ff, home retry, VS_BACK at a soft limit\n");
     { /* a frame-filling target then held by a SMALL head alone: the stale flag is cleared (no 2.5 s bridge with no prediction, no doubled pan zone); a big head keeps it */

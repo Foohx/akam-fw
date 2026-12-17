@@ -65,3 +65,14 @@ func DateFromName(p string) string {
 	}
 	return t.Format("20060102")
 }
+
+// SetWifiTimings shortens the waits of `wifi add|remove` (the settle time before the confirmation, the pause between
+// two tries to reach the camera again) and returns a function that puts the old ones back.
+func SetWifiTimings(settle, retry time.Duration) func() {
+	s, r := wifiSettle, wifiRetry
+	wifiSettle, wifiRetry = settle, retry
+	return func() { wifiSettle, wifiRetry = s, r }
+}
+
+// WifiPSK exposes the key derivation of `wifi add` to the test vectors.
+func WifiPSK(pass, ssid string) (string, error) { return wifiPSK(pass, ssid) }

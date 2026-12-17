@@ -7,6 +7,7 @@ shell akam_authkeys_test.sh
 shell akam_debug_test.sh
 shell akam_mqtt_test.sh
 shell akam_net_test.sh
+shell akam_wifi_test.sh
 shell akam_ntp_test.sh
 shell akam_onvif_test.sh
 native akam_talk_test.sh
