@@ -11,6 +11,28 @@ are the hand-written description of everything that came before (what 0.1.0 cont
 headings start with `[` so that release-please inserts its entries above them: keep that form. The development history before
 the first release is in the git log.
 
+## [0.2.0](https://github.com/Foohx/akam-fw/compare/firmware-v0.1.0...firmware-v0.2.0) (2026-12-17)
+
+
+### Features
+
+* **wifi:** camera-side helper to change the Wi-Fi network safely, with a derived key and a dead-man revert ([#23](https://github.com/Foohx/akam-fw/issues/23)) ([6b59d84](https://github.com/Foohx/akam-fw/commit/6b59d8467ab5adf8253a2644a0367441362ed9e7))
+
+
+### Bug Fixes
+
+* **1080p:** IR LEDs through the Linux LED class when the camera has one (LSC 3215672.1) ([c67105e](https://github.com/Foohx/akam-fw/commit/c67105e2bd5657a9d29d4f07d8ee4c54050dfdfe))
+* **2k:** flash_appfs hot update captures the listening dropbear only, never an SSH session ([c375e8c](https://github.com/Foohx/akam-fw/commit/c375e8cf2aa6583c5e869003b7c74f2ce4caef4b))
+* **ci:** the release rerun check can see a draft release (contents write) ([3eb4b55](https://github.com/Foohx/akam-fw/commit/3eb4b55131cf73b8e8de92717ea3af223741544c))
+* **ci:** upload the release folder itself so the published files sit at the artifact root ([e39842c](https://github.com/Foohx/akam-fw/commit/e39842cfabb5317e5ebe838d5c2bbb725a16c298))
+* **image:** remove group and other write from the patched service.sh before the security checks ([c67105e](https://github.com/Foohx/akam-fw/commit/c67105e2bd5657a9d29d4f07d8ee4c54050dfdfe))
+* **motion:** no false motion while the night logic probes the light with the IR LEDs off, on both cameras ([#17](https://github.com/Foohx/akam-fw/issues/17)) ([cacf12d](https://github.com/Foohx/akam-fw/commit/cacf12d0345911363d1f44fb9c3bd32d57e6fcf7))
+* release workflow and 2K appfs size before the assistant 0.1.0 ([0f4d80d](https://github.com/Foohx/akam-fw/commit/0f4d80d39dacee56cfcd72db49ec90de6de0c5e3))
+* **scene:** one home reference per light mode on the 2K, so a boot in the other mode no longer calibrates ([#18](https://github.com/Foohx/akam-fw/issues/18)) ([1eba650](https://github.com/Foohx/akam-fw/commit/1eba6500c612084c3eb871ab68494ff429d530d6))
+* **tests:** control_test waits for the first reply line ([#28](https://github.com/Foohx/akam-fw/issues/28)) ([1eba650](https://github.com/Foohx/akam-fw/commit/1eba6500c612084c3eb871ab68494ff429d530d6))
+* **tests:** wizard flash tests no longer flake on a random image ([#26](https://github.com/Foohx/akam-fw/issues/26)) ([1eba650](https://github.com/Foohx/akam-fw/commit/1eba6500c612084c3eb871ab68494ff429d530d6))
+* **wifi:** edit the flash copy of the Wi-Fi file on a card-less 2K, say why the connected network is unknown ([#23](https://github.com/Foohx/akam-fw/issues/23)) ([2f1ae71](https://github.com/Foohx/akam-fw/commit/2f1ae71ab6399ce837b912f68d40344bf326a48f))
+
 ## [0.1.0](https://github.com/Foohx/akam-fw/compare/firmware-v0.1.0...firmware-v0.1.0) (2026-12-16)
 
 
