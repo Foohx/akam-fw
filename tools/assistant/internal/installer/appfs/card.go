@@ -104,7 +104,12 @@ func BuildCard(k *Kit, in CardInput) (*Card, error) {
 	if ini != "mode=debug\nstart_sh=/mnt/sdcard/akam_boot.sh" || strings.Contains(ini, "factory") {
 		return nil, errors.New("the kit's yy_debug.ini is not the expected mode=debug file: refused")
 	}
+	ver, err := k.VersionFile()
+	if err != nil {
+		return nil, err
+	}
 	files := map[string][]byte{
+		"akam/bin/VERSION":             ver,
 		"yy_debug.ini":                 k.File("card/yy_debug.ini"),
 		"akam_boot.sh":                 k.File("card/akam_boot.sh"),
 		"busybox":                      k.File(pathBin + "busybox"),

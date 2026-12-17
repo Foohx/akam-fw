@@ -226,3 +226,11 @@ func TestRawClientAgainstALocalServer(t *testing.T) {
 		t.Fatal("a closed port answered")
 	}
 }
+
+func TestInfoVersionTreatsUnknownAsNoVersion(t *testing.T) {
+	for app, want := range map[string]string{"0.2.0": "0.2.0", "0.2.0-dev": "0.2.0-dev", "unknown": "", "": "", "b35-2af81c5": "b35-2af81c5"} {
+		if got := (Info{App: app}).Version(); got != want {
+			t.Errorf("%q: %q, want %q", app, got, want)
+		}
+	}
+}

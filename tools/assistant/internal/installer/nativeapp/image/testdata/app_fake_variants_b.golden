@@ -26,6 +26,7 @@
 "/local/akam/LICENSE.zig" f 0644 0 0 1700000000 1 0 0,0 - (kit)
 "/local/akam/MANIFEST.txt" f 0644 0 0 1700000000 1 0 0,0 - (kit)
 "/local/akam/THIRD_PARTY_NOTICES.md" f 0644 0 0 1700000000 1 0 0,0 - (kit)
+"/local/akam/VERSION" f 0644 0 0 1700000000 1 6 0,0 - 634b027b1b69e1242d40d53e312b3b4ac7710f55be81f289b549446ef6778bee
 "/sbin" d 0755 0 0 1700000000 2 0 0,0 - -
 "/sbin/akam_debug.sh" f 0755 0 0 1700000000 1 0 0,0 - (kit)
 "/sbin/akam_hostname.sh" f 0755 0 0 1700000000 1 0 0,0 - (kit)
