@@ -91,7 +91,7 @@ func allRemoteCommands() []string {
 		remoteMqtt("status"), remoteMqtt("set", "192.0.2.10", "1883", "bob"), remoteMqtt("set", "broker.lan", "1883", "-"),
 		remoteMqtt("disable"), remoteMqtt("forget"), remoteMqtt("test"),
 		remoteMqttOption("base_topic", "home/akam/salon"), remoteMqttOption("discovery", "off"),
-		remoteRegister(), remoteManifest, remoteReadMtd(0), remoteReadMtd(7), remoteNtp("status"), remoteNtp("off"), remoteNtp("set", "pool.ntp.org", "192.0.2.1"),
+		remoteRegister(), remoteManifest, remoteProgProbe, remoteReadMtd(0), remoteReadMtd(7), remoteNtp("status"), remoteNtp("off"), remoteNtp("set", "pool.ntp.org", "192.0.2.1"),
 		remoteDateRead(), remoteDateSet(time.Unix(1893456000, 0)), apiKeyNewCmd1080, apiKeyRevokeCmd1080, apiKeyNewCmd1080Legacy, apiKeyRevokeCmd1080Legacy,
 	}
 }
@@ -108,6 +108,9 @@ const (
 	remoteOnvifFlag    = "cat " + onvifFlagFile + " 2>/dev/null"
 	// remoteManifest reads the manifest of the kit the image was built from (its akam_version)
 	remoteManifest = "cat /usr/local/akam/MANIFEST.txt 2>/dev/null"
+	// remoteProgProbe lists which names of the camera program exist (read only): akamd is 0.1.0 and later, ak_rtsp or
+	// camyn an installation made before it (see pre010.go)
+	remoteProgProbe = "ls /usr/bin/akamd /usr/bin/ak_rtsp /usr/bin/camyn 2>/dev/null"
 )
 
 // remoteDateSetRe is the one form of `date` that sets the clock (see remoteDateSet); nothing can be chained.
@@ -143,7 +146,7 @@ var fixedRemote = map[string]bool{
 	remoteDateRead(): true, remoteRegister(): true,
 	remoteMtdList: true, remoteKernelInfo: true,
 	remoteHwcheckPut: true, remoteHwcheckRun: true, remotePreflightPut: true, remotePreflightRun: true, remoteOnvifFlag: true,
-	remoteManifest:    true,
+	remoteManifest: true, remoteProgProbe: true,
 	remoteAuthkeysPut: true, remoteAuthkeysAdd: true, remoteAuthkeysRemove: true, remoteAuthkeysCard: true,
 	apiKeyNewCmd1080: true, apiKeyRevokeCmd1080: true, apiKeyNewCmd1080Legacy: true, apiKeyRevokeCmd1080Legacy: true,
 }

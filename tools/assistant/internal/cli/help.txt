@@ -118,10 +118,14 @@ Settings of the camera in use, 1080p (the 2K block follows; talk and say work on
                      the signed API, port 8092). 'open' (asks first, default No) opens it to your network for
                      monitoring tools: no password, reads only; the video service restarts to apply it. 'close'
                      closes it again. Default: status
-  api-key [status | replace]
+  api-key [status | replace | show | import FILE]
                      the API key of this PC for the camera. The first command that needs it asks (default No)
                      to create it over SSH, once: an admin key named 'assistant' whose secret stays in your state
                      folder and is never shown. 'replace' revokes the old one and makes a new one. On a 2K: key-2k
+                     'show' prints the key on the screen only after a question (default No; --yes skips it),
+                     never in the log. 'import FILE' keeps a key made earlier (by the scripts before 0.1.0;
+                     FILE holds KEYID:SECRET): the camera must accept it (one signed read-only call) or it is
+                     not stored. Both words also work as key-2k show / key-2k import FILE
   ntp [status | set SERVER... | off]
                      time sync of the camera (it has no clock of its own and starts in the past), over SSH.
                        set: 1 to 3 servers (host names or IPv4 addresses, for example ntp.example.net); the camera

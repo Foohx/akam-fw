@@ -373,10 +373,18 @@ type RunDeps struct {
 	// Detect asks the control API (nil or failing: the verification relies on the flash read-back alone).
 	Detect func(ctx context.Context) (Camera, error)
 	// PowerCycle tells the operator to power-cycle the camera and returns when they say it is done.
+	// When it is nil the program waits by itself (step 4): it sees the camera go down (SSH stops answering) then
+	// come back (SSH answers), within RebootTimeout; it still never reboots the camera.
 	PowerCycle func() error
-	Sleep      func(time.Duration)
-	Say        func(string)
-	Tries      int // reconnect attempts after the power cycle, 5 s apart (default 60)
+	// SkipWait, when set, is called as the wait starts and returns a channel that is closed when the operator says
+	// the camera is already back (an interactive run: Enter). Nil channel: nothing can skip the wait.
+	SkipWait func() <-chan struct{}
+	// RebootTimeout bounds the wait for the power cycle (default 10 minutes); RebootPoll is the delay between two
+	// looks at the camera (default 3 s).
+	RebootTimeout, RebootPoll time.Duration
+	Sleep                     func(time.Duration)
+	Say                       func(string)
+	Tries                     int // reconnect attempts after the power cycle, 5 s apart (default 60)
 }
 
 // RunResult of RunUpdate.
@@ -500,6 +508,8 @@ func RunUpdate(p *Prepared, d RunDeps) (*RunResult, error) {
 		if err := d.PowerCycle(); err != nil {
 			return res, fmt.Errorf("%w: the image is written and verified; the stored images were not updated yet. Power-cycle the camera, then %s", err, rerun)
 		}
+	} else if err := d.waitPowerCycle(sleep); err != nil {
+		return res, err
 	}
 	// 4. wait and verify
 	d.say("Step 5 of %d: waiting for the camera and checking it.", TotalSteps)
@@ -511,6 +521,75 @@ func RunUpdate(p *Prepared, d RunDeps) (*RunResult, error) {
 	}
 	res.Verified = true
 	return res, nil
+}
+
+// cameraAnswers is one look at the camera: SSH opens and runs a command.
+func (d *RunDeps) cameraAnswers(ctx context.Context) bool {
+	c, err := d.FlashDeps.Dial(0)
+	if err != nil {
+		return false
+	}
+	defer c.Close()
+	r, e := c.Run(ctx, "true", nil)
+	return e == nil && r.Status == 0
+}
+
+// waitPowerCycle is step 4 without a person at the keyboard: it waits until the camera stops answering over SSH (the
+// operator unplugged it) and answers again (it booted), so step 5 runs by itself. The camera must be seen down on two
+// looks in a row, so a Wi-Fi hiccup before the power cycle is not taken for it. One budget (RebootTimeout) covers both
+// phases; the count of looks, not the clock, bounds it. The operator's skip (the camera is already back) ends it.
+func (d *RunDeps) waitPowerCycle(sleep func(time.Duration)) error {
+	timeout, poll := d.RebootTimeout, d.RebootPoll
+	if timeout <= 0 {
+		timeout = 10 * time.Minute
+	}
+	if poll <= 0 {
+		poll = 3 * time.Second
+	}
+	ctx := d.FlashDeps.Ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	var skip <-chan struct{}
+	if d.SkipWait != nil {
+		skip = d.SkipWait()
+	}
+	looks := int(timeout / poll)
+	if looks < 1 {
+		looks = 1
+	}
+	mins := int(timeout.Round(time.Minute) / time.Minute)
+	d.say("  Unplug the camera and plug it back in. This program waits for it to go down and come back (up to %d minutes).", mins)
+	down, downSeen := 0, false
+	for i := 0; i < looks; i++ {
+		select {
+		case <-skip:
+			d.say("  Taken as back (you said so): going on with the checks.")
+			return nil
+		default:
+		}
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("stopped while waiting for the power cycle: %w. The image is written and verified. %s", err, rerun)
+		}
+		up := d.cameraAnswers(ctx)
+		switch {
+		case !downSeen && !up:
+			if down++; down == 2 {
+				downSeen = true
+				d.say("  The camera is down. Waiting for it to come back (it takes about a minute).")
+			}
+		case !downSeen && up:
+			down = 0
+		case downSeen && up:
+			d.say("  The camera answers again.")
+			return nil
+		}
+		sleep(poll)
+	}
+	if !downSeen {
+		return fmt.Errorf("the camera never went down in %d minutes: it was not power-cycled. The image is written and verified, but the camera still runs the old one. Unplug it and plug it back in, then %s", mins, rerun)
+	}
+	return fmt.Errorf("the camera did not come back in %d minutes after the power cycle. The image was written and verified before. Check that it is powered and on the network, then %s. If it never boots: insert the Akam SD card and power-cycle (the card overrides the flashed image), see docs/porting/lsc-rotatable-2k/cardless-appfs.md", mins, rerun)
 }
 
 func (d *RunDeps) verify(p *Prepared, res *RunResult, sleep func(time.Duration)) error {

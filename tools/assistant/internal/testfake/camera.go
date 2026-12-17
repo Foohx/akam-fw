@@ -40,6 +40,8 @@ type Options struct {
 	// LegacyNames makes the camera answer like firmware 0.1.x: the program is /usr/bin/ak_rtsp and
 	// /usr/bin/akamd is "not found" (exit 127).
 	LegacyNames bool
+	// OldCamynName makes the camera's program /usr/bin/camyn (an installation of the very first scripts).
+	OldCamynName bool
 	// NoHostnameHelper makes "test -x /usr/sbin/akam_hostname.sh" fail (an older image).
 	NoHostnameHelper bool
 	// Manifest is the text of /usr/local/akam/MANIFEST.txt of the image ("" : the file is absent).
@@ -505,6 +507,17 @@ func (c *Camera) exec(cmd string, stdin io.Reader, stdout, stderr io.Writer, nc 
 		c.ctl["video.cfg_pending"] = "0"
 		c.mu.Unlock()
 		return 0
+	case cmd == "ls /usr/bin/akamd /usr/bin/ak_rtsp /usr/bin/camyn 2>/dev/null":
+		// busybox ls: the names that exist, an exit status of 1 when one is missing
+		switch {
+		case c.opts.OldCamynName:
+			fmt.Fprintln(stdout, "/usr/bin/camyn")
+		case c.opts.LegacyNames:
+			fmt.Fprintln(stdout, "/usr/bin/ak_rtsp")
+		default:
+			fmt.Fprintln(stdout, "/usr/bin/akamd")
+		}
+		return 1
 	case cmd == "cat /usr/local/akam/MANIFEST.txt 2>/dev/null":
 		if c.opts.Manifest == "" {
 			return 1

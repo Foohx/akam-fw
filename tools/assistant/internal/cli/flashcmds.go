@@ -340,6 +340,7 @@ func (a *App) updateWrite(ip, img string) error {
 	if err != nil {
 		return err
 	}
+	a.warnPre010(ip) // read only; after the image gate, so a bad image sends nothing to the camera
 	// the backup gate, for the command as for the flow: re-hashed now, before anything is sent
 	if dir, why := a.backupGate(); dir == "" {
 		return a.UI.Fail("no verified backup: "+why+".", fmt.Sprintf("make one first (%s backup, or Back up / restore); nothing was written.", Prog))

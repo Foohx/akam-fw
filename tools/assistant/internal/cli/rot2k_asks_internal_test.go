@@ -136,3 +136,32 @@ func TestYesFlagCombinations(t *testing.T) {
 		}
 	})
 }
+
+// Step 4 of the 2K update waits for the camera by itself (#16): no "press Enter" prompt blocks a run with --yes or
+// without a terminal; only an interactive run may say "already back" with Enter.
+func TestPowerCycleWaitDoesNotBlockOnTheKeyboard(t *testing.T) {
+	// No path reads the keyboard during the wait: a prompt left behind would take the next key of the session.
+	for _, c := range []struct {
+		name     string
+		yes, tty bool
+	}{
+		{"--yes on a terminal", true, true},
+		{"--yes without a terminal", true, false},
+		{"no terminal", false, false},
+		{"a terminal", false, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a, out, _ := asksApp("\n", c.yes, c.yes, c.tty)
+			d := a.runDeps2K("192.0.2.10")
+			if d.PowerCycle != nil {
+				t.Fatal("a PowerCycle prompt is set: it blocks until Enter")
+			}
+			if d.SkipWait != nil {
+				t.Fatal("a keyboard skip is set: its prompt would outlive the wait")
+			}
+			if strings.Contains(out.String(), "Press Enter") {
+				t.Errorf("a prompt was shown: %q", out.String())
+			}
+		})
+	}
+}
