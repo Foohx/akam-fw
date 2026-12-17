@@ -4,7 +4,7 @@ Entry page of this camera. The 2K has the same page with the same sections: [LSC
 Source of the model definition: [`firmware/lsc-indoor-1080p-ak3918`](../../../firmware/lsc-indoor-1080p-ak3918) and
 [`platforms/anyka-ak3918`](../../../platforms/anyka-ak3918).
 
-Status: **validated on 2 units** (article `3215672.3`, label `SI D26228`). The revision `3215672.2` is untested.
+Status: **validated on 2 units** (article `3215672.3`, label `SI D26228`). The revision `3215672.1` is [community-tested](#revision-32156721-community-tested). The revision `3215672.2` is untested.
 
 Photos: to come, see [docs/images/cameras/lsc-indoor-1080p-ak3918](../../images/cameras/lsc-indoor-1080p-ak3918/README.md).
 
@@ -17,6 +17,25 @@ Photos: to come, see [docs/images/cameras/lsc-indoor-1080p-ak3918](../../images/
 | Flash | 8 MiB SPI NOR, 8 partitions ([flash map](../../how-it-works.md#flash-map)) |
 | Motor, speaker | no motor; microphone and speaker; front status LED, IR LEDs and IR-cut filter |
 | Features compiled in | system, light, API, ONVIF; PTZ, button, scene, patrol and tracking are off (`firmware/lsc-indoor-1080p-ak3918/model.mk`) |
+
+## Revision 3215672.1 (community-tested)
+
+Tested by the contributor thnow (pull request #4), not reproduced by the maintainer. Reported: install, SSH update, cold
+boot, Wi-Fi, SSH key, RTSP with authentication and Frigate, NTP, offline operation, day/night manual and automatic
+overnight, IR.
+
+| Item | Value |
+|---|---|
+| Kernel | `4.4.302-cip94` |
+| Sensor | GalaxyCore GC20C3 |
+| SoC | reported as AK3918AV130 by the reporter |
+| APP partition | 5 MiB |
+| Stock APP sha256 | `598151647ab7c4ba7e3df9495d092251a1929c1c61d7b87fd1fabd2e533fe1d2` |
+
+Difference from the validated `3215672.3`: the IR LEDs are registered with the Linux LED class
+(`/sys/class/leds/irled`), which Akam now uses when it exists, and the stock `sbin/service.sh` can be group-writable
+(the image build now removes that permission before its checks). Registry record: `reported` in
+`tools/release/models/lsc-indoor-1080p-ak3918.txt`.
 
 ## Stock firmware findings
 

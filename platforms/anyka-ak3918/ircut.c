@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -6,6 +7,15 @@
 #include <pthread.h>
 
 #include "ircut.h"
+
+/* Test hook: the host unit test (tests/native/ircut_led_test.c) points these at a fake sysfs tree.
+ * On the camera they are the real paths. */
+#ifndef IRCUT_SYSFS
+#define IRCUT_SYSFS "/sys"
+#endif
+#ifndef IRCUT_RESET_FLAG
+#define IRCUT_RESET_FLAG "/tmp/ircut_has_reset_flag"
+#endif
 
 /* GPIO values from _ht_hw_settings.ini — ircut_type = 1 (IRCUT_LINE_TYPE_A_B)
  *
@@ -18,6 +28,9 @@
 #define IRCUT_GPIO_A        65
 #define IRCUT_GPIO_B_EN     66
 #define IR_LED_GPIO         70
+/* Some revisions (3215672.1) register the IR LED with the kernel LED class, which owns the GPIO. */
+#define IR_LED_CLASS        IRCUT_SYSFS "/class/leds/irled/brightness"
+#define IR_LED_MAX          IRCUT_SYSFS "/class/leds/irled/max_brightness"
 
 #define IRCUT_A_DAY         0   /* ircut_a_day_level */
 #define IRCUT_B_DAY         1   /* ircut_b_en_day_level */
@@ -38,28 +51,85 @@ static void gpio_write_file(const char *path, const char *val)
 
 static void gpio_export(int gpio)
 {
-    char path[64];
-    snprintf(path, sizeof(path), "/sys/class/gpio/gpio%d/direction", gpio);
+    char path[256];
+    snprintf(path, sizeof(path), IRCUT_SYSFS "/class/gpio/gpio%d/direction", gpio);
     if (access(path, F_OK) == 0) return;  /* already exported */
     char num[8];
     snprintf(num, sizeof(num), "%d", gpio);
-    gpio_write_file("/sys/class/gpio/export", num);
+    gpio_write_file(IRCUT_SYSFS "/class/gpio/export", num);
     usleep(10000);  /* wait for kernel to create sysfs entries */
 }
 
 /* Set direction=output and initial level atomically via "low"/"high". */
 static void gpio_direction_out(int gpio, int initial)
 {
-    char path[64];
-    snprintf(path, sizeof(path), "/sys/class/gpio/gpio%d/direction", gpio);
+    char path[256];
+    snprintf(path, sizeof(path), IRCUT_SYSFS "/class/gpio/gpio%d/direction", gpio);
     gpio_write_file(path, initial ? "high" : "low");
 }
 
 static void gpio_set(int gpio, int value)
 {
-    char path[64];
-    snprintf(path, sizeof(path), "/sys/class/gpio/gpio%d/value", gpio);
+    char path[256];
+    snprintf(path, sizeof(path), IRCUT_SYSFS "/class/gpio/gpio%d/value", gpio);
     gpio_write_file(path, value ? "1" : "0");
+}
+
+/* IR LED: the LED class when the kernel provides it, else GPIO 70 exactly as before. */
+static int ir_led_has_class(void)
+{
+    return access(IR_LED_CLASS, F_OK) == 0;
+}
+
+/* The LED can be driven (class present, or GPIO 70 exported). */
+static int ir_led_ready(void)
+{
+    char path[256];
+    if (ir_led_has_class()) return 1;
+    snprintf(path, sizeof(path), IRCUT_SYSFS "/class/gpio/gpio%d/value", IR_LED_GPIO);
+    return access(path, F_OK) == 0;
+}
+
+static void ir_led_set(int on)
+{
+    if (!ir_led_has_class()) {
+        gpio_set(IR_LED_GPIO, on);
+        return;
+    }
+    if (!on) {
+        gpio_write_file(IR_LED_CLASS, "0");
+        return;
+    }
+    FILE *f = fopen(IR_LED_MAX, "r");
+    if (!f) {
+        fprintf(stderr, "[ircut] open %s: %s\n", IR_LED_MAX, strerror(errno));
+        return;
+    }
+    char buf[32] = "";
+    char *end = buf;
+    unsigned long max = 0;
+    if (fgets(buf, sizeof(buf), f)) max = strtoul(buf, &end, 10);
+    fclose(f);
+    /* digits only (a sign would wrap), then end of line, and a non-zero maximum */
+    int valid = buf[0] >= '0' && buf[0] <= '9' && (*end == 0 || *end == '\n') && max > 0 && max <= 0xffffffffUL;
+    if (!valid) {
+        fprintf(stderr, "[ircut] invalid max_brightness in %s\n", IR_LED_MAX);
+        return;
+    }
+    char val[32];
+    snprintf(val, sizeof(val), "%lu", max);
+    gpio_write_file(IR_LED_CLASS, val);
+}
+
+static void ir_led_init(void)
+{
+    if (ir_led_has_class()) {
+        printf("[akamd] ircut: using the kernel IR LED class\n");
+        ir_led_set(0);
+        return;
+    }
+    gpio_export(IR_LED_GPIO);
+    gpio_direction_out(IR_LED_GPIO, 0);
 }
 
 /* Drive the solenoid to night or day position.
@@ -109,20 +179,19 @@ int ircut_init(void)
     gpio_export(IRCUT_GPIO_B_EN);
     gpio_direction_out(IRCUT_GPIO_B_EN, IRCUT_B_DAY); /* high */
 
-    /* Export IR LED GPIO, start off. */
-    gpio_export(IR_LED_GPIO);
-    gpio_direction_out(IR_LED_GPIO, 0);
+    /* IR LED (class or GPIO 70), start off. */
+    ir_led_init();
 
     usleep(100000);  /* 100ms settling before any pulse */
 
     /* Reset pulse: home solenoid to a known position (once per boot). */
-    if (access("/tmp/ircut_has_reset_flag", F_OK) != 0) {
+    if (access(IRCUT_RESET_FLAG, F_OK) != 0) {
         printf("[akamd] ircut: reset pulse — night\n");
         ircut_set_state(1);
         usleep(50000);
         printf("[akamd] ircut: reset pulse — day\n");
         ircut_set_state(0);
-        FILE *f = fopen("/tmp/ircut_has_reset_flag", "w");
+        FILE *f = fopen(IRCUT_RESET_FLAG, "w");
         if (f) fclose(f);
     }
 
@@ -132,7 +201,7 @@ int ircut_init(void)
 
 /* IR LED policy (night.ir_led, see leds.h). g_ir_lock orders the night
  * thread's ircut_switch() against the control thread's setting change, so the
- * GPIO never ends up lit while the policy says off. */
+ * IR LED never ends up lit while the policy says off. */
 static pthread_mutex_t g_ir_lock = PTHREAD_MUTEX_INITIALIZER;
 static int g_ir_allowed = 1;  /* night.ir_led=auto */
 static int g_ir_night   = 0;  /* last requested day/night position */
@@ -142,15 +211,13 @@ void ircut_set_ir_led_allowed(int allowed)
 {
     pthread_mutex_lock(&g_ir_lock);
     g_ir_allowed = allowed ? 1 : 0;
-    /* Only touch the GPIO once it exists (ircut_init() exports GPIO 70 and
-     * drives it low; a previous run may have left it exported). "off" always
+    /* Only touch the LED once it exists (the LED class, or GPIO 70 that ircut_init() exports and
+     * drives low; a previous run may have left it exported). "off" always
      * drives it low, so an IR LED left lit by an earlier akamd that stopped
      * during a night is darkened at start-up, before ircut_init() runs. "auto"
      * lights it only in night mode. */
-    char path[64];
-    snprintf(path, sizeof(path), "/sys/class/gpio/gpio%d/value", IR_LED_GPIO);
-    if ((!g_ir_allowed || g_ir_night) && access(path, F_OK) == 0)
-        gpio_set(IR_LED_GPIO, g_ir_allowed && g_ir_night && !g_ir_probe);
+    if ((!g_ir_allowed || g_ir_night) && ir_led_ready())
+        ir_led_set(g_ir_allowed && g_ir_night && !g_ir_probe);
     pthread_mutex_unlock(&g_ir_lock);
 }
 
@@ -165,7 +232,7 @@ void ircut_switch(int night)
     g_ir_night = night ? 1 : 0;
     g_ir_probe = 0;  /* a switch ends any probe: the LED follows the new position */
     int led = night && g_ir_allowed;
-    gpio_set(IR_LED_GPIO, led);
+    ir_led_set(led);
     pthread_mutex_unlock(&g_ir_lock);
     printf("[akamd] ircut: switched to %s mode (IR LED %s)\n",
            night ? "NIGHT" : "DAY", led ? "on" : "off");
@@ -188,7 +255,7 @@ void ircut_ir_led_probe(int off)
     pthread_mutex_lock(&g_ir_lock);
     g_ir_probe = off ? 1 : 0;
     if (g_ir_night) {
-        gpio_set(IR_LED_GPIO, g_ir_allowed && !g_ir_probe);
+        ir_led_set(g_ir_allowed && !g_ir_probe);
         printf("[akamd] ircut: IR LED probe %s (IR LED %s)\n", off ? "start" : "end",
                (g_ir_allowed && !g_ir_probe) ? "on" : "off");
     }
