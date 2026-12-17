@@ -69,7 +69,7 @@ frame copies 120 KB, about 260 KB in total; the frame copy is only made while `p
   said "skipped: no home reference yet" for the whole run. `dm_capture` takes two frames 2 s apart (AE settled, nobody walking) and keeps the reference only if the second frame matches it at zero within
   half a pixel on at least 90 % of the valid patches, with at least 6 patches on 2 quadrants or more. No IR-off probe may be running.
 * One reference per day / night mode, **RAM only: nothing is written to the flash, ever** (the old 80x48 thumbnail reference of the boot proof is
-  unchanged and keeps its own 24 h write rule). The reference is rebuilt after each boot.
+  unchanged and keeps its own 24 h write rule; it is kept per light mode since issue 18, in `ptz.scene` and `ptz.scene.2`, and the flash drift check reads the one of the live mode). The reference is rebuilt after each boot.
 * **Mode bridge**: when the live mode has no reference but the other mode's reference matched at zero with a full resolution agreement, the proven view is
   built into a reference for the live mode (no night calibration needed). The matcher itself already works across modes; the bridge is the backup that
   makes later checks same-mode.

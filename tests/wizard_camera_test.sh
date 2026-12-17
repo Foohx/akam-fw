@@ -171,6 +171,8 @@ check "backup --backup-copy (G19): an existing folder keeps its mode and other f
 
 # ------------------------------------------------------------------ fake camera B (stock + flash card)
 head -c 5242880 /dev/urandom >"$T/ak_rtsp_firmware_20260101_000000.squashfs"
+# the first byte is the one the fake corruptions overwrite with "Z": starting with it keeps that edge case always exercised (a random image did so 1 time in 256)
+printf Z | dd of="$T/ak_rtsp_firmware_20260101_000000.squashfs" bs=1 count=1 conv=notrunc 2>/dev/null
 IMG=$T/ak_rtsp_firmware_20260101_000000.squashfs
 IMG_MD5=$(host_md5 "$IMG")
 IMG_SHA=$(host_sha256 "$IMG")
@@ -269,6 +271,8 @@ check "flash: a script that says success while the partition differs is a failur
 S=$(new_state fl_scriptfail)
 seed_flash_state "$S" stock 1
 printf 'fail\n' >"$CAM_B_ROOT/ctl/flash_mode"
+# start from the stock partition: if it already held the image, the read-back would accept the failed script
+cp "$BKDIR/mtdblock7.bin" "$CAM_B_ROOT/dev/mtd7"
 printf 'y\n' | a "$S" flash >"$T/fl_scriptfail.out" 2>&1
 check "flash: a failing flash script leaves the step undone" bash -c '[ "$1" -ne 0 ] && ! grep -q "^step_flash_done=" "$2"' _ $? "$S/state"
 rm -f "$CAM_B_ROOT/ctl/flash_mode"

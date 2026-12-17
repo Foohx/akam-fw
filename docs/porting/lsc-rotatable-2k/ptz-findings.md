@@ -617,7 +617,7 @@ nudge / cancel on top of `firmware/lsc-rotatable-2k-ak3918av130/helpers/ptz/akam
 Unit test: `tests/rot2k_hal_ptz_unit.c` (simulated motor with hard stops; part of `tests/rot2k_overlay_test.sh`).
 
 **Files on the camera** (`/config/akam`, jffs2): `ptz.conf` optional, same strict keys as the tool (`pan_min pan_max tilt_min tilt_max pan_home
-tilt_home pan_step_max tilt_step_max speed`); a bad one switches PTZ off (motor never touched); the app never writes it. `ptz.scene` (+ `.a0..a2`) is the
+tilt_home pan_step_max tilt_step_max speed`); a bad one switches PTZ off (motor never touched); the app never writes it. `ptz.scene` and `ptz.scene.2` (+ their `.a0..a2`, one reference per light mode) are the
 HOME reference (see "No recurring flash writes" below). There is NO `ptz.pos` any more (2026-11-16): the position lives in RAM; a leftover file
 from an older version is ignored. (The `akam_ptz` debug tool still has its own `/config/akam/ptz.pos` / `PTZ_SAVED_POS_PATH` writes; it is not part
 of normal operation.)
@@ -696,7 +696,7 @@ Superseded 2026-11-16: the reference is no longer rewritten after every move: se
 
 **Boot decision** (`src/features/scene/scene_check.c`, pure, `tests/rot2k_scene_unit.c`, `tests/rot2k_scene_glue_unit.c`): BEFORE any motor command the PTZ thread waits
 for the first frame + 4 s + 6 frames (AE settling; a day/night change restarts it; 30 s timeout), then compares (algorithm of 2026-11-16, see "Low-texture
-views" below; the first version used a global ZNCC and an 8-of-12 block rule and refused a plastered white wall): the day/night mode must be the same,
+views" below; the first version used a global ZNCC and an 8-of-12 block rule and refused a plastered white wall): the day/night mode must be the same (the boot proof uses the reference of the current mode, see "One reference per light mode" below),
 at least 4 of the 12 blocks must be "detailed" in both images (clearly above the image noise), at least 2/3 of those must match on their own, the peak
 of the displacement must lie within +-2 thumbnail px (about +-8 source px) and the mean score of the matching blocks must be >= `ptz_scene_min`
 (default 0.85 since 2026-11-26, was 0.90; lowest accepted 0.80). Match: HOME is declared to the driver (final shifted frame, no motion, no calibration; the reference position must equal the configured home, else
@@ -810,7 +810,7 @@ the driver's frame after an app restart in the same boot. `sys.flash_writes_ptzp
 **Boot decision (cold boot)**: (1) the driver holds our frame (warm restart, same boot): adopt (RAM files only), no scene check, no write. (2) Otherwise the ONLY claim is HOME
 (the configured `pan_home` / `tilt_home`), and it is proven by the home reference: the live view must match it (single view, or the multi-view probe around home when the home
 view is featureless: stored offset views at pan +-150 / tilt -100). Proven: home is declared, no calibration, no motion. Not proven, no reference, a reference taken at another position
-(home reconfigured), a repetitive reference, a day/night mode that differs, every 10th matched boot, no frame in 30 s, home == park: full calibration. There is never a claim from a stale
+(home reconfigured), a repetitive reference, no reference for the current day/night mode yet, every 10th matched boot, no frame in 30 s, home == park: full calibration. There is never a claim from a stale
 file. A power cut while the head was away from home (tracking left it there, `track_return=stay`) therefore costs one full calibration at the next boot: the only cost of the policy
 (superseded: `home` is now the default, see tracking.md; `stay` keeps this exposure).
 
@@ -820,7 +820,7 @@ It is checked / written only after a calibration of THIS process (the head is at
 - the stored one still matches the candidate: nothing is written (after a calibration only the matched-boots counter restarts, one write, and only when it was not 0);
 - the home view changed: rewritten, at most once per 24 h; the rate limit lives in the file itself (the `<stamp>` of the header: no extra file, no extra write); an unset wall clock
   (no network) forbids a rewrite of an existing reference; an unknown stamp (older file) allows it;
-- the other day/night mode than the reference: kept (no flip-flop; the cost is a calibration at a cold boot in the other mode);
+- the reference of the other day/night mode is never touched by a capture (one reference per mode, see "One reference per light mode" below);
 - invalidated only by a failed calibration or a claimed position that proved wrong (stall / I/O error).
 At most 4 reference writes per run (belt and braces). The matched-boots counter (10-boot forced recalibration) is written at most once per boot (the match itself; the file is
 rewritten with boots + 1): there is no RAM-free scheme for a counter that must survive power cuts, and a cold boot is a rare event.
@@ -1098,3 +1098,31 @@ User report: "a long press closes or reopens the camera, but the close does not 
 - **New API row `ptz.scene_min`** (string 0.80..0.99, default 0.85, persisted only on a user change, live in RAM, used by the next boot check); it overrides the `ptz_scene_min` conf key once set, and is an option of the assistant. The floor stays 0.80 (not the 0.50 asked for): the screening and the stored verdicts are defined from 0.80, and a lower value would weaken the check for nothing since the only observed false negative was 0.899.
 - **`track.search` default `motion`** (tracking.md, the search section).
 
+## One reference per light mode (issue 18)
+
+Seen on the camera (0.1.0): the boot proof calibrated at every cold boot in the light mode other than the one the reference was captured in
+(`scene check: day/night mode differs: calibrating`), and the attempts to replace the reference could fail while the view was moving. The cause is
+that there was a single reference file. Now there is one per mode.
+
+* **Files.** Two slots, whatever mode each holds: `/config/akam/ptz.scene` (the file of the first versions) and `/config/akam/ptz.scene.2`; each slot has its
+  own stored views of the offsets (`ptz.scene.a0..a2`, `ptz.scene.2.a0..a2`). The format is unchanged (the mode is in the header). A reference of the day and one of the
+  night therefore use both slots; with one mode only, `ptz.scene.2` does not exist.
+* **Migration.** An existing single `ptz.scene` is simply the reference of its own mode: the boot proof finds it by its mode, nothing is rewritten and nothing is
+  written at boot for the migration. The other mode gets its reference after the first calibration made in that mode (the capture that follows every calibration).
+* **Boot proof.** `sc_boot_check` asks the store for the reference of the current light mode (`sc_env_t.select`). When it exists, the proof runs against it exactly as
+  before (same thresholds, same repetitive / multi-view handling, same periodic full calibration every 10 matched boots, counted per reference). When there is none for
+  this mode (a day reference only and a night boot, or the reverse) the verdict is `no reference` at once, without waiting for the exposure: the head calibrates, as
+  it did, and the capture that follows writes the reference of this mode (a first capture of a mode is not rate-limited). A mode that is still unknown when the
+  reference is loaded is resolved once the first frames give it (the reference of that mode is then loaded, the proof restarts on it). A store without the selector
+  (the unit test fake) keeps the old verdict `day/night mode differs`.
+* **Periodic full calibration.** The matched-boots counter (`SC_FULL_EVERY` = 10) is stored in, and counted for, each reference separately, and so is the
+  one-per-run bypass of the 24 h limit after a refused boot (it applies only to the reference that boot check refused). A camera that alternates day and night cold
+  boots therefore reaches the 10th matched boot of a given mode about half as often as before: the periodic calibration is rarer, which is wanted (the motors are spared).
+* **Capture and refresh** follow the existing rules, per mode: the stable view (two views a few seconds apart must agree), the 24 h replace limit (the stamp of the
+  reference of that mode), the per-run write cap (4), the travel limit, the featureless / repetitive handling (multi-view) with the offset views kept in the slot of the
+  mode. A capture only ever writes the slot of its own mode; the reference of the other mode is not touched.
+* **Flash.** Writes only on a capture or a refresh of a mode, a matched boot's counter (as before, per reference) or the invalidation of a lost position, which drops
+  both references (two small writes, only for the files that exist). Nothing recurs. Worst case of one run: one capture per mode.
+* **Motors.** The change removes the calibrations that the mode difference caused; it adds no motion. The first boot in a mode without a reference still calibrates once.
+* **Not done.** A reference of the other mode is only captured after a calibration made in that mode (no excursion or capture at a proven boot for it): a camera that
+  never calibrates at night keeps no night reference and calibrates at its next night cold boot, once.

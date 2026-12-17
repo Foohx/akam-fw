@@ -167,7 +167,12 @@ if [ "$MODE" = fail ]; then
 fi
 cp "$IMG" "$DEV"
 # badwrite: the script says success but the partition is not the image (the read-back must catch it)
-[ "$MODE" = badwrite ] && printf 'Z' | dd of="$DEV" bs=1 count=1 conv=notrunc 2>/dev/null
+if [ "$MODE" = badwrite ]; then
+    # the first byte must really change: a random image may already start with 'Z'
+    before=$(md5sum <"$DEV")
+    printf 'Z' | dd of="$DEV" bs=1 count=1 conv=notrunc 2>/dev/null
+    [ "$(md5sum <"$DEV")" != "$before" ] || printf 'Y' | dd of="$DEV" bs=1 count=1 conv=notrunc 2>/dev/null
+fi
 echo "FAULT SUMMARY: 0 retries"
 # noline: the write is good, the success line is missing (the read-back must still pass)
 [ "$MODE" = noline ] || echo "Flashing and verification completed successfully!"
@@ -204,8 +209,11 @@ ctl_take() {
     echo $((n - 1)) >"$f"
 }
 
-flip_byte() { # file: change the first byte
+flip_byte() { # file: change the first byte (always: a random file may already start with 'Z')
+    local before
+    before=$(md5sum <"$1")
     printf 'Z' | dd of="$1" bs=1 count=1 conv=notrunc 2>/dev/null
+    [ "$(md5sum <"$1")" != "$before" ] || printf 'Y' | dd of="$1" bs=1 count=1 conv=notrunc 2>/dev/null
 }
 
 cmd_session() {

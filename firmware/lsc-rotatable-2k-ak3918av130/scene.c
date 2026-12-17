@@ -29,8 +29,9 @@ static sc_thumb_t g_cand; /* the candidate reference (PTZ thread only) */
 static int g_cand_mode = -1;
 static int g_cand_repmin; /* the threshold the candidate was screened for repetitive texture at (the verdict is stored in the reference: no screening at the boot) */
 static int g_altc_repmin[SC_OFFS];
-static unsigned g_boots;  /* matched boots since the last full calibration, as of the reference in force (PTZ thread only) */
-static int g_boots_known; /* g_boots was read from the file or set by a match / calibration */
+static unsigned g_boots_a[2];  /* matched boots since the last full calibration, per slot (= per light mode), as of the reference in force (PTZ thread only) */
+static int g_boots_known_a[2]; /* the count of that slot was read from the file or set by a match / calibration */
+static int g_slot;             /* the slot (reference of one light mode) the PTZ thread works on: see slot_for_boot / slot_for_write */
 static sc_thumb_t g_altc[SC_OFFS]; /* the candidate views at the offsets (multi-view reference; PTZ thread only) */
 static int g_altc_mode[SC_OFFS];
 static int g_cand_rep;            /* the candidate home view is a repetitive / ambiguous texture (the multi-view reference is built, the verdict is stored) */
@@ -38,7 +39,7 @@ static int g_cand_flat;           /* the candidate is a featureless view: the mu
 static unsigned g_unstamped_rewrites; /* rewrites of a reference with an unknown stamp in this run (at most one) */
 static int g_keep_old;            /* a featureless home view while a featureless reference of less than 24 h exists: only the boots counter may be reset */
 static unsigned g_writes;         /* flash writes of the reference files by this process (the store skips identical content: counted from its own counter) */
-static int g_stale_boot;          /* this run's boot check refused the stored reference (mismatch / differs / mode / repetitive) and a calibration follows: one rewrite regardless of the 24 h limit */
+static int g_stale_slot = -1;     /* the slot whose reference this run's boot check refused (mismatch / differs / repetitive) and a calibration follows: that slot gets one rewrite regardless of the 24 h limit; -1 none */
 /* ---- the drift reference (drift_match.h): the full 320x192 luma of the detection channel, RAM only ---- */
 static int g_dm_on = 1;            /* ptz_drift_ref: capture + check; 0 = nothing is captured or judged by this module */
 static uint8_t g_full[DM_MAX_W * DM_MAX_H]; /* the newest frame (guarded by g_mu) */
@@ -86,14 +87,14 @@ static int rewrite_allowed(const sc_ref_t *old)
     return now < (int64_t)old->stamp || now - old->stamp >= A2K_PTZ_SCENE_REWRITE_S;
 }
 
-/* rewrite_allowed(), or the one rewrite of this run when the boot check just proved the reference stale (*stale tells which; the caller clears g_stale_boot after the write) */
+/* rewrite_allowed(), or the one rewrite of this run when the boot check just proved the reference stale (*stale tells which; the caller clears g_stale_slot after the write) */
 static int rewrite_ok(const sc_ref_t *old, int *stale)
 {
     *stale = 0;
     if (rewrite_allowed(old))
         return 1;
-    *stale = g_stale_boot;
-    return g_stale_boot;
+    *stale = g_stale_slot == g_slot; /* only the reference the boot check refused */
+    return *stale;
 }
 
 /* the verdicts that say the stored reference no longer describes the home view (not: no reference, not home, no frame, cancelled, periodic, store failed) */
@@ -177,21 +178,80 @@ static int env_mode(void)
     return i.valid ? (i.night ? 1 : 0) : -1;
 }
 
-static int env_load(sc_ref_t *ref)
+/* One reference per light mode: two slots, whatever mode each holds. Slot 0 is the file of the first versions (ptz.scene: an old single reference keeps
+ * working, it is simply the reference of its own mode, nothing is rewritten for the migration), slot 1 is ptz.scene.2. Each slot has its own stored views
+ * of the offsets (<slot file>.a<i>). g_slot is the slot every load / store / write of the PTZ thread works on: the boot check picks the slot of the current
+ * mode, a capture the slot of the candidate's mode (the reference of the other mode is never touched). */
+static void ref_path_s(char *out, size_t n, int slot, int alt)
+{
+    if (alt < 0)
+        snprintf(out, n, slot ? "%s.2" : "%s", g_path);
+    else
+        snprintf(out, n, slot ? "%s.2.a%d" : "%s.a%d", g_path, alt);
+}
+
+static int load_slot(int slot, sc_ref_t *ref)
 {
     static char buf[A2K_STORE_MAX + 1];
-    int n = a2k_store_read(g_path, buf, sizeof buf);
+    char path[200];
+    int n;
+    ref_path_s(path, sizeof path, slot, -1);
+    n = a2k_store_read(path, buf, sizeof buf);
     return n > 0 && sc_unpack(buf, (size_t)n, ref) == 0 ? 0 : -1;
 }
 
-/* the main reference file (alt < 0) or the stored view of offset alt (path + ".a<alt>") */
-static void ref_path(char *out, size_t n, int alt)
+/* the slot holding a valid reference of this light mode, or -1 */
+static int slot_find(int mode)
 {
-    if (alt < 0)
-        snprintf(out, n, "%s", g_path);
-    else
-        snprintf(out, n, "%s.a%d", g_path, alt);
+    static sc_ref_t r;
+    int s;
+    if (mode < 0)
+        return -1;
+    for (s = 0; s < 2; s++)
+        if (load_slot(s, &r) == 0 && r.valid && r.mode == mode)
+            return s;
+    return -1;
 }
+
+/* the slot a reference of this mode is written to: its own, else a free one (invalid / absent), else slot 1 (both hold the other mode: a leftover) */
+static int slot_for_write(int mode)
+{
+    static sc_ref_t r;
+    int s = slot_find(mode);
+    if (s >= 0)
+        return s;
+    for (s = 0; s < 2; s++)
+        if (load_slot(s, &r) != 0 || !r.valid)
+            return s;
+    return 1;
+}
+
+/* the slot the boot check starts on: that of the current mode, else the first valid one (the check then says why it cannot be used) */
+static int slot_for_boot(int mode)
+{
+    static sc_ref_t r;
+    int s = slot_find(mode);
+    if (s >= 0)
+        return s;
+    for (s = 0; s < 2; s++)
+        if (load_slot(s, &r) == 0 && r.valid)
+            return s;
+    return 0;
+}
+
+static int env_load(sc_ref_t *ref) { return load_slot(g_slot, ref); }
+
+static int env_select(int mode)
+{
+    int s = slot_find(mode);
+    if (s < 0)
+        return -1;
+    g_slot = s;
+    return 0;
+}
+
+/* the main reference file of the slot (alt < 0) or the stored view of offset alt */
+static void ref_path(char *out, size_t n, int alt) { ref_path_s(out, n, g_slot, alt); }
 
 static int write_ref_at(const sc_ref_t *ref, int alt)
 {
@@ -217,8 +277,8 @@ static int env_load_alt(unsigned i, sc_ref_t *ref)
 /* a match: the matched-boots counter is rewritten (and remembered: the next reference carries it on) */
 static int env_store(const sc_ref_t *ref)
 {
-    g_boots = ref->boots;
-    g_boots_known = 1;
+    g_boots_a[g_slot] = ref->boots;
+    g_boots_known_a[g_slot] = 1;
     return write_ref(ref);
 }
 
@@ -256,12 +316,13 @@ static int (*g_cancelled)(void);
 /* 1 match, 3 very likely home (not proven: the motor layer may run the short calibration and ask again), 0 calibrate, 2 the saved view is featureless and stored views at nearby offsets exist: the motor layer moves by an offset and calls hook_probe */
 static int hook_boot_check(uint32_t *pan, uint32_t *tilt, int (*cancelled)(void))
 {
-    sc_env_t e = { env_load, env_store, env_frame, env_mode, env_now, env_sleep, cancelled, env_log, env_load_alt, env_store_alt, env_dump };
+    sc_env_t e = { env_load, env_store, env_frame, env_mode, env_now, env_sleep, cancelled, env_log, env_load_alt, env_store_alt, env_dump, env_select };
     sc_cfg_t c = { g_min, g_settle_ms, g_settle_frames, g_timeout_ms, g_probe_ms };
     int v;
-    g_stale_boot = 0;
+    g_stale_slot = -1;
+    g_slot = slot_for_boot(env_mode());
     v = sc_boot_check(&e, &c, pan, tilt);
-    g_stale_boot = verdict_stale(v);
+    g_stale_slot = verdict_stale(v) ? g_slot : -1;
     g_cancelled = cancelled;
     if (v == SC_NEED_PROBE) {
         sc_ref_t r;
@@ -271,9 +332,9 @@ static int hook_boot_check(uint32_t *pan, uint32_t *tilt, int (*cancelled)(void)
         }
         return 2;
     }
-    if (v != SC_MATCH && v != SC_LIKELY) { /* a LIKELY head keeps the boots counter: a short calibration that the strict check proves goes on counting toward the periodic full one */
-        g_boots = 0; /* a calibration follows */
-        g_boots_known = 1;
+    if (v != SC_MATCH && v != SC_LIKELY && v != SC_NO_REF) { /* NO_REF: nothing was judged (the slot, if any, holds the other mode's reference: its count is not ours to reset); a LIKELY head keeps the boots counter: a short calibration that the strict check proves goes on counting toward the periodic full one */
+        g_boots_a[g_slot] = 0; /* a calibration follows */
+        g_boots_known_a[g_slot] = 1;
     }
     return v == SC_MATCH ? 1 : v == SC_LIKELY ? 3 : 0;
 }
@@ -283,31 +344,34 @@ static int hook_probe_offset(unsigned i, int *dpan, int *dtilt) { return sc_prob
 /* the head is at offset i: 1 when the live view matches the stored view of that offset (the claimed position is proven) */
 static int hook_probe(unsigned i)
 {
-    sc_env_t e = { env_load, env_store, env_frame, env_mode, env_now, env_sleep, g_cancelled, env_log, env_load_alt, env_store_alt, env_dump };
+    sc_env_t e = { env_load, env_store, env_frame, env_mode, env_now, env_sleep, g_cancelled, env_log, env_load_alt, env_store_alt, env_dump, env_select };
     sc_cfg_t c = { g_min, g_settle_ms, g_settle_frames, g_timeout_ms, g_probe_ms };
     uint32_t pan, tilt;
     int v = sc_probe_check(&e, &c, i, &pan, &tilt);
     if (v != SC_MATCH) {
-        g_boots = 0;
-        g_boots_known = 1;
-        g_stale_boot = verdict_stale(v);
+        g_boots_a[g_slot] = 0;
+        g_boots_known_a[g_slot] = 1;
+        g_stale_slot = verdict_stale(v) ? g_slot : -1;
     }
     return v == SC_MATCH;
 }
 
-/* the matched-boots count of the file: a valid reference, or "invalid <boots>" (written by hook_drop); 0 for anything else */
+/* the matched-boots count of the file of the slot: a valid reference, or "invalid <boots>" (written by hook_drop); 0 for anything else */
 static void load_boots(void)
 {
     static char buf[A2K_STORE_MAX + 1];
     sc_ref_t r;
-    int n = a2k_store_read(g_path, buf, sizeof buf);
+    char path[200];
+    int n;
+    ref_path(path, sizeof path, -1);
+    n = a2k_store_read(path, buf, sizeof buf);
     unsigned b = 0;
     if (n > 0 && sc_unpack(buf, (size_t)n, &r) == 0)
         b = r.boots;
     else if (n > 8 && !strncmp(buf, "invalid ", 8))
         b = (unsigned)strtoul(buf + 8, NULL, 10);
-    g_boots = b > SC_FULL_EVERY ? SC_FULL_EVERY : b;
-    g_boots_known = 1;
+    g_boots_a[g_slot] = b > SC_FULL_EVERY ? SC_FULL_EVERY : b;
+    g_boots_known_a[g_slot] = 1;
 }
 
 static sc_ref_t g_old; /* the reference on the flash, as read by capture / commit (PTZ thread only) */
@@ -321,6 +385,7 @@ static int hook_capture(void)
     g_cand_mode = env_mode();
     if (g_cand_mode < 0 || env_frame(&g_cand, &seq) != 0)
         return -1;
+    g_slot = slot_for_write(g_cand_mode); /* the reference of this light mode: the one of the other mode is not touched */
     g_cand_flat = 0;
     g_cand_rep = 0;
     g_keep_old = 0;
@@ -360,8 +425,8 @@ static int reset_boots(sc_ref_t *old)
     old->boots = 0;
     if (write_ref(old) != 0)
         return -1;
-    g_boots = 0;
-    g_boots_known = 1;
+    g_boots_a[g_slot] = 0;
+    g_boots_known_a[g_slot] = 1;
     a2k_log("ptz: scene: home reference kept, the matched-boots counter restarts after the calibration");
     return 0;
 }
@@ -370,7 +435,8 @@ static int reset_boots(sc_ref_t *old)
  *  - none or invalid on the flash, or taken at another position (home was changed) or another day/night mode is not "changed view": see below;
  *  - the stored one still matches the candidate: nothing (after a calibration only the boots counter restarts);
  *  - the home view changed: rewritten, at most once per 24 h (the stamp is in the file);
- *  - the other day/night mode (a calibration at night, a reference of the day): kept, the mode is not a durable change.
+ *  - one reference per light mode (g_slot, chosen by hook_capture): a calibration at night with only a day reference writes the night one next to it (a first capture
+ *    of a mode is never rate-limited), the day one is kept; each mode's reference is refreshed under the rules above.
  * 0 written, 1 nothing written, -1 refused. */
 static int hook_commit(uint32_t pan, uint32_t tilt, int fresh)
 {
@@ -404,7 +470,7 @@ static int hook_commit(uint32_t pan, uint32_t tilt, int fresh)
             return fresh ? reset_boots(old) : 1;
         }
         if (!rewrite_ok(old, &stale)) {
-            a2k_log("ptz: scene: the home view (or its day/night mode) differs from the reference (score %d), which was written less than 24 h ago (or the clock is not set or the stamp unknown and already used): not rewritten", sc2);
+            a2k_log("ptz: scene: the home view differs from the reference of this light mode (score %d), which was written less than 24 h ago (or the clock is not set or the stamp unknown and already used): not rewritten", sc2);
             g_cand_mode = -1;
             return fresh ? reset_boots(old) : 1;
         }
@@ -413,17 +479,17 @@ static int hook_commit(uint32_t pan, uint32_t tilt, int fresh)
     ref.pan = pan;
     ref.tilt = tilt;
     ref.stamp = now_s() >= CLOCK_SANE ? (uint32_t)now_s() : 0;
-    if (!fresh && !g_boots_known)
+    if (!fresh && !g_boots_known_a[g_slot])
         load_boots(); /* a new process after an adoption: the count lives in the file (valid or invalidated) */
-    ref.boots = fresh ? 0 : g_boots;
+    ref.boots = fresh ? 0 : g_boots_a[g_slot];
     if (write_ref(&ref) != 0)
         return -1;
     if (have_old && !old->stamp)
         g_unstamped_rewrites++;
     if (stale)
-        g_stale_boot = 0;
-    g_boots = ref.boots;
-    g_boots_known = 1;
+        g_stale_slot = -1;
+    g_boots_a[g_slot] = ref.boots;
+    g_boots_known_a[g_slot] = 1;
     g_cand_mode = -1;
     a2k_log("ptz: scene reference saved: home view written, position %u/%u", (unsigned)pan, (unsigned)tilt);
     return 0;
@@ -519,15 +585,15 @@ static int hook_commit_multi(uint32_t pan, uint32_t tilt, int fresh, unsigned ma
     ref.pan = pan;
     ref.tilt = tilt;
     ref.stamp = now_s() >= CLOCK_SANE ? (uint32_t)now_s() : 0;
-    if (!fresh && !g_boots_known)
+    if (!fresh && !g_boots_known_a[g_slot])
         load_boots();
-    ref.boots = fresh ? 0 : g_boots;
+    ref.boots = fresh ? 0 : g_boots_a[g_slot];
     if (write_ref(&ref) != 0)
         return -1;
     if (stale)
-        g_stale_boot = 0;
-    g_boots = ref.boots;
-    g_boots_known = 1;
+        g_stale_slot = -1;
+    g_boots_a[g_slot] = ref.boots;
+    g_boots_known_a[g_slot] = 1;
     g_cand_mode = -1;
     g_cand_flat = 0;
     a2k_log("ptz: scene multi-view reference saved: %u stored offset view(s) + the featureless rest view, position %u/%u", (unsigned)__builtin_popcount(mask), (unsigned)pan, (unsigned)tilt);
@@ -538,18 +604,29 @@ static int hook_commit_multi(uint32_t pan, uint32_t tilt, int fresh, unsigned ma
 static int hook_drop(void)
 {
     static char buf[A2K_STORE_MAX + 1];
-    int n = a2k_store_read(g_path, buf, sizeof buf);
-    /* any version of the format ("scene" + a digit: 1, 2, a future one): a reference this build cannot read is still dropped. A downgrade is safe in
-     * the other direction too: an older build does not recognise "scene2" at all (no reference: full calibration). */
-    if (n >= 6 && !memcmp(buf, "scene", 5) && buf[5] >= '0' && buf[5] <= '9') {
-        char mark[32];
-        load_boots(); /* the count survives the invalidation (a process restart after an adoption must not forget it) */
-        snprintf(mark, sizeof mark, "invalid %u\n", g_boots);
-        if (store_w(g_path, mark, strlen(mark)) != 0)
-            return -1;
-        a2k_log("ptz: scene reference invalidated (position no longer trusted)");
+    int keep = g_slot, s, rc = 0;
+    /* the position is no longer trusted: the references of both light modes go (only the ones that exist are written) */
+    for (s = 0; s < 2; s++) {
+        char path[200];
+        int n;
+        g_slot = s;
+        ref_path(path, sizeof path, -1);
+        n = a2k_store_read(path, buf, sizeof buf);
+        /* any version of the format ("scene" + a digit: 1, 2, a future one): a reference this build cannot read is still dropped. A downgrade is safe in
+         * the other direction too: an older build does not recognise "scene2" at all (no reference: full calibration). */
+        if (n >= 6 && !memcmp(buf, "scene", 5) && buf[5] >= '0' && buf[5] <= '9') {
+            char mark[32];
+            load_boots(); /* the count survives the invalidation (a process restart after an adoption must not forget it) */
+            snprintf(mark, sizeof mark, "invalid %u\n", g_boots_a[g_slot]);
+            if (store_w(path, mark, strlen(mark)) != 0) {
+                rc = -1;
+                continue;
+            }
+            a2k_log("ptz: scene reference invalidated (position no longer trusted)");
+        }
     }
-    return 0;
+    g_slot = keep;
+    return rc;
 }
 
 
@@ -761,9 +838,14 @@ static int hook_drift(uint32_t pan, uint32_t tilt, int64_t min_frame_ms, int *dx
         a2k_log("ptz: drift check skipped: day/night IR-off probe or switch in progress");
         return A2K_DRIFT_SKIP;
     }
-    if (env_load(&ref) != 0 || ref.pan != pan || ref.tilt != tilt) {
-        a2k_log("ptz: drift check skipped: no usable home reference at %u/%u", (unsigned)pan, (unsigned)tilt);
-        return A2K_DRIFT_SKIP;
+    {
+        int ds = slot_find(env_mode()); /* the reference of the current light mode (g_slot belongs to the capture / boot of the PTZ thread: left alone) */
+        if (ds < 0)
+            ds = slot_for_boot(-1);
+        if (load_slot(ds, &ref) != 0 || ref.pan != pan || ref.tilt != tilt) {
+            a2k_log("ptz: drift check skipped: no usable home reference at %u/%u", (unsigned)pan, (unsigned)tilt);
+            return A2K_DRIFT_SKIP;
+        }
     }
     if (frame_after(&cur, min_frame_ms, &t1, 4000) != 0) {
         a2k_log("ptz: drift check skipped: no fresh frame");
@@ -834,14 +916,15 @@ void a2k_scene_test_set(const char *path, unsigned feed_ms, unsigned settle_ms, 
 #ifdef A2K_SCENE_TEST /* host tests only: a production build never derives the dump dir from a path (it could land under /config, flash) */
     snprintf(g_dbg_dir, sizeof g_dbg_dir, "%s.dbg", g_path);
 #endif
+    g_slot = 0;
     g_cand_mode = -1;
     g_cand_flat = 0;
     g_probe_ms = settle_ms ? settle_ms : 1; /* tests: the probe settles as fast as the check */
-    g_boots = 0;
-    g_boots_known = 0;
+    memset(g_boots_a, 0, sizeof g_boots_a);
+    memset(g_boots_known_a, 0, sizeof g_boots_known_a);
     g_keep_old = 0;
     g_unstamped_rewrites = 0;
-    g_stale_boot = 0;
+    g_stale_slot = -1;
     g_writes = 0;
     g_clock = -1;
     g_dm_gap_ms = settle_ms ? settle_ms : 1;

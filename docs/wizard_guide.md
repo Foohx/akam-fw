@@ -1,6 +1,6 @@
 # The setup menu and the bash wizard
 
-> **The bash wizard is kept in 0.1 and removed in 0.2, once the Go install has run on a camera.** It stays for the 1080p, on Linux, until then;
+> **The bash wizard is kept in 0.1 and 0.2 and removed in 0.3, once the Go install has run on a camera.** It stays for the 1080p, on Linux, until then;
 > new features go to the Go program only. This page describes the menu and the nine steps of the 1080p install (the Go program
 > has the same menu), then the bash wizard's differences. `akam` is the Go program ([assistant](assistant.md)); `./akam` below
 > means the bash wizard in a source checkout. To install a camera you only need the [install guide](install.md).

@@ -349,7 +349,7 @@ static void f_log(const char *l) { strncat(F.log, l, sizeof F.log - strlen(F.log
 static int f_load_alt(unsigned i, sc_ref_t *r);
 static int f_store_alt(unsigned i, const sc_ref_t *r) { if (i >= SC_OFFS) return -1; F.alt[i] = *r; F.nstore_alt++; return 0; }
 static void f_dump(const char *name, const sc_thumb_t *t, const char *text) { (void)t; if (!strcmp(name, "ref.gray")) strncpy(F.dump_ref, text, sizeof F.dump_ref - 1); else F.dump_live++; }
-static const sc_env_t ENV = { f_load, f_store, f_frame, f_mode, f_now, f_sleep, f_cancel, f_log, f_load_alt, f_store_alt, f_dump };
+static const sc_env_t ENV = { f_load, f_store, f_frame, f_mode, f_now, f_sleep, f_cancel, f_log, f_load_alt, f_store_alt, f_dump, NULL };
 static const sc_cfg_t CFG = { SC_MIN_DEFAULT, 4000, 6, 30000, 1500 };
 /* the boot check takes the HOME position in (the reference is keyed to home) */
 #define BOOT() (pan = 1275, tilt = 1300, sc_boot_check(&ENV, &CFG, &pan, &tilt))
@@ -366,6 +366,74 @@ static void fresh(void)
     F.have_ref = 1;
     view(&F.th, 80, 40, 1.0, 0, 1);
     memset(F.dark.px, 3, sizeof F.dark.px);
+}
+
+
+/* ---- one reference per light mode: a store with two references (a day one and a night one), selected by the mode ---- */
+static struct { int have[2]; sc_ref_t ref[2]; int sel, nsel, nstore; } P;
+static int p_load(sc_ref_t *r) { F.ref_load_calls++; if (!P.have[P.sel]) return -1; *r = P.ref[P.sel]; return 0; }
+static int p_store(const sc_ref_t *r) { P.nstore++; P.ref[P.sel] = *r; return 0; }
+static int p_select(int mode)
+{
+    int i;
+    P.nsel++;
+    for (i = 0; i < 2; i++)
+        if (P.have[i] && P.ref[i].valid && P.ref[i].mode == mode) { P.sel = i; return 0; }
+    return -1;
+}
+static const sc_env_t ENV2 = { p_load, p_store, f_frame, f_mode, f_now, f_sleep, f_cancel, f_log, NULL, NULL, f_dump, p_select };
+#define BOOT2() (pan = 1275, tilt = 1300, sc_boot_check(&ENV2, &CFG, &pan, &tilt))
+
+static void test_boot_per_mode(void)
+{
+    uint32_t pan = 0, tilt = 0;
+    printf("== boot decision: one reference per light mode\n");
+    fresh();
+    memset(&P, 0, sizeof P);
+    P.have[0] = 1;
+    P.ref[0] = F.ref; /* day reference only */
+    CHECK(BOOT2() == SC_MATCH && P.nstore == 1, "day reference, day boot: match");
+    fresh();
+    memset(&P, 0, sizeof P);
+    P.have[0] = 1;
+    P.ref[0] = F.ref;
+    F.mode = 1;
+    CHECK(BOOT2() == SC_NO_REF && F.sleeps == 0 && P.nstore == 0 && strstr(F.log, "no saved reference for the night mode"), "day reference only, night boot: no reference for this mode, calibrate at once, nothing written");
+    /* both references: each mode proves against its own, in either slot order */
+    {
+        int order, m;
+        for (order = 0; order < 2; order++)
+            for (m = 0; m < 2; m++) {
+                fresh();
+                memset(&P, 0, sizeof P);
+                P.have[0] = P.have[1] = 1;
+                P.ref[order] = F.ref;                 /* the day reference */
+                P.ref[order].mode = 0;
+                view(&P.ref[1 - order].th, 80, 40, 1.0, 0, 2);
+                P.ref[1 - order].valid = 1;
+                P.ref[1 - order].mode = 1;            /* the night one (a night look: same scene, other gain) */
+                P.ref[1 - order].pan = 1275;
+                P.ref[1 - order].tilt = 1300;
+                F.mode = m;
+                view(&F.th, 80, 40, 1.0, 0, 1);
+                CHECK(BOOT2() == SC_MATCH && P.ref[P.sel].mode == m && P.nstore == 1, "both references: the boot proves against the one of the current mode, no calibration");
+            }
+    }
+    /* the mode becomes known only after the load (unknown at first): the reference of the final mode is picked */
+    fresh();
+    memset(&P, 0, sizeof P);
+    P.have[0] = P.have[1] = 1;
+    P.ref[0] = F.ref;
+    P.ref[1] = F.ref;
+    P.ref[1].mode = 1;
+    F.mode = -1;
+    F.mode_after_ms = 1000;
+    F.mode_after = 1;
+    CHECK(BOOT2() == SC_MATCH && P.sel == 1 && P.ref[1].mode == 1, "mode unknown at the load, night once the frames come: the night reference is used");
+    /* a single-reference store (no select): the old rule, another mode is refused */
+    fresh();
+    F.mode = 1;
+    CHECK(BOOT() == SC_MODE_DIFF, "a store without per-mode references: another mode is still refused (day/night mode differs)");
 }
 
 static int load_file(const char *name, sc_thumb_t *t);
@@ -1407,6 +1475,7 @@ int main(void)
     test_detail();
     test_pack();
     test_boot();
+    test_boot_per_mode();
     test_real_wall();
     test_lighting();
     test_probe();
