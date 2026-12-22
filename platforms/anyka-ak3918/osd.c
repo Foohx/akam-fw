@@ -94,8 +94,8 @@ int ak_mem_dma_get_reserved_size(unsigned long *);
 
 #ifdef AKAM_WITH_OSD_SDK
 /* akamd drives VI via V4L2 directly, so libplat_vi has no channel registry
- * entry for the SDK OSD lib to query. Fake the fixed 1920x1080 format of
- * this model for channel 0; other channels go to the real implementation
+ * entry for the SDK OSD lib to query. Fake this model's fixed frame format
+ * (OSD_FRAME_W/H) for channel 0; other channels go to the real implementation
  * (renamed *_impl by the Makefile objcopy step for libplat_vi.a). */
 struct vi_chn_attr {
     int chn_id;
@@ -147,20 +147,33 @@ void *mmap(void *addr, size_t len, int prot, int flags, int fd, off_t off) {
     return (void *)syscall(SYS_mmap2, addr, len, prot, flags, fd, (off >> 12));
 }
 
-/* --- bitmap renderer (DavidL54-style 5x7 glyphs, 4-bit indexed) --- */
-/* One canvas, two lines (date/time, then the optional custom text under it):
- * wide enough for a 24-char custom line, two 52 px line pitches tall. */
+/* --- bitmap renderer (5x7 glyphs, 4-bit indexed) --- */
+/* One canvas, two lines (date/time, then the optional custom text under it).
+ * Geometry for this model's 1920x1080 frame: a higher-resolution model
+ * changes OSD_FRAME_W/H (above), OSD_SCALE and the canvas size; the
+ * position stays top-left. */
+#define OSD_SCALE 5
+#define OSD_LINE_PITCH 52
 #define OSD_W 760
 #define OSD_H 96
 static unsigned char osd_bitmap[OSD_W * OSD_H / 2];
 static unsigned int osd_colors[16] = {0, 0xffffffffu, 0xff000000u};
-static const unsigned char osd_glyphs[13][7] = {
-    {14,17,19,21,25,17,14}, {4,12,4,4,4,4,14},
-    {14,17,1,2,4,8,31}, {30,1,1,14,1,1,30},
-    {2,6,10,18,31,2,2}, {31,16,16,30,1,1,30},
-    {14,16,16,30,17,17,14}, {31,1,2,4,8,8,8},
+
+/* Glyphs in charset order: 0-9 A-Z - . space _ : + / (unknown -> space). */
+static const char osd_charset[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. _:+" "/";
+static const unsigned char osd_glyphs[][7] = {
+    {14,17,19,21,25,17,14}, {4,12,4,4,4,4,14}, {14,17,1,2,4,8,31}, {30,1,1,14,1,1,30},
+    {2,6,10,18,31,2,2}, {31,16,16,30,1,1,30}, {14,16,16,30,17,17,14}, {31,1,2,4,8,8,8},
     {14,17,17,14,17,17,14}, {14,17,17,15,1,1,14},
-    {0,4,4,0,4,4,0}, {1,2,2,4,8,8,16}, {0,0,0,0,0,0,0}
+    {14,17,17,31,17,17,17}, {30,17,17,30,17,17,30}, {14,17,16,16,16,17,14}, {28,18,17,17,17,18,28},
+    {31,16,16,30,16,16,31}, {31,16,16,30,16,16,16}, {14,17,16,23,17,17,15}, {17,17,17,31,17,17,17},
+    {14,4,4,4,4,4,14}, {7,2,2,2,2,18,12}, {17,18,20,24,20,18,17}, {16,16,16,16,16,16,31},
+    {17,27,21,21,17,17,17}, {17,25,21,19,17,17,17}, {14,17,17,17,17,17,14}, {30,17,17,30,16,16,16},
+    {14,17,17,17,21,18,13}, {30,17,17,30,20,18,17}, {15,16,16,14,1,1,30}, {31,4,4,4,4,4,4},
+    {17,17,17,17,17,17,14}, {17,17,17,17,17,10,4}, {17,17,17,21,21,21,10}, {17,10,4,4,4,10,17},
+    {17,17,10,4,4,4,4}, {31,1,2,4,8,16,31},
+    {0,0,0,31,0,0,0}, {0,0,0,0,0,12,12}, {0,0,0,0,0,0,0}, {0,0,0,0,0,0,31},
+    {0,4,4,0,4,4,0}, {0,4,4,31,4,4,0}, {1,2,2,4,8,8,16},
 };
 
 static void osd_pixel(int x, int y, int color) {
@@ -170,14 +183,18 @@ static void osd_pixel(int x, int y, int color) {
     osd_bitmap[idx / 2] = (unsigned char)((osd_bitmap[idx / 2] & ~(15 << shift)) | (color << shift));
 }
 
-static void osd_render(const char *text, int scale, int y0) {
+/* One line at y0 (0 = date/time, OSD_LINE_PITCH = custom text under it). */
+static void osd_render_line(const char *text, int y0) {
+    const int scale = OSD_SCALE;
     for (int pass = 0; pass < 2; pass++) {
         int outline = pass ? 0 : 1;
-        for (int c = 0; c < 19 && text[c]; c++) {
-            int g = text[c] == ':' ? 10 : text[c] == '/' ? 11 : text[c] == ' ' ? 12 : text[c] - '0';
-            if (g < 0 || g > 12) continue;
+        for (int c = 0; c < 24 && text[c]; c++) {
+            char ch = text[c];
+            if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
+            const char *hit = strchr(osd_charset, ch);
+            int gi = hit ? (int)(hit - osd_charset) : 38; /* unknown -> space */
             for (int y = 0; y < 7; y++) for (int x = 0; x < 5; x++) {
-                if (!(osd_glyphs[g][y] & (1 << (4 - x)))) continue;
+                if (!(osd_glyphs[gi][y] & (1 << (4 - x)))) continue;
                 for (int dy = -outline; dy < scale + outline; dy++)
                     for (int dx = -outline; dx < scale + outline; dx++)
                         osd_pixel(4 + c * 6 * scale + x * scale + dx, y0 + 4 + y * scale + dy, pass ? 1 : 2);
@@ -211,7 +228,6 @@ int osd_set_tz(const char *name, int persist) {
             strncpy(osd_tz_var, name, sizeof(osd_tz_var) - 1);
             osd_tz_var[sizeof(osd_tz_var) - 1] = 0;
             if (persist) osd_persist();
-            ologf("osd set tz=%s persist=%d\n", name, persist);
             return 0;
         }
     return -1;
@@ -232,7 +248,6 @@ int osd_set_enabled(int en, int persist) {
     if (en == osd_enabled_var) return 0;
     osd_enabled_var = en;
     if (persist) osd_persist();
-    ologf("osd set enabled=%d persist=%d\n", en, persist);
     return 0;
 }
 
@@ -252,59 +267,8 @@ int osd_set_text(const char *txt, int persist) {
     memset(osd_text_var, 0, sizeof(osd_text_var));
     memcpy(osd_text_var, txt, n);
     if (persist) osd_persist();
-    ologf("osd set text=%s persist=%d\n", osd_text_var, persist);
     return 0;
 }
-
-#ifdef AKAM_WITH_OSD_SDK
-/* --- custom-text glyphs (second line of the canvas, under the date/time) --- */
-
-/* 5x7 glyphs in charset order: 0-9 A-Z - . space _ : + */
-static const char text_charset[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. _:+" ;
-static const unsigned char text_glyphs[][7] = {
-    {14,17,19,21,25,17,14}, {4,12,4,4,4,4,14}, {14,17,1,2,4,8,31}, {30,1,1,14,1,1,30},
-    {2,6,10,18,31,2,2}, {31,16,16,30,1,1,30}, {14,16,16,30,17,17,14}, {31,1,2,4,8,8,8},
-    {14,17,17,14,17,17,14}, {14,17,17,15,1,1,14},
-    {14,17,17,31,17,17,17}, {30,17,17,30,17,17,30}, {14,17,16,16,16,17,14}, {28,18,17,17,17,18,28},
-    {31,16,16,30,16,16,31}, {31,16,16,30,16,16,16}, {14,17,16,23,17,17,15}, {17,17,17,31,17,17,17},
-    {14,4,4,4,4,4,14}, {7,2,2,2,2,18,12}, {17,18,20,24,20,18,17}, {16,16,16,16,16,16,31},
-    {17,27,21,21,17,17,17}, {17,25,21,19,17,17,17}, {14,17,17,17,17,17,14}, {30,17,17,30,16,16,16},
-    {14,17,17,17,21,18,13}, {30,17,17,30,20,18,17}, {15,16,16,14,1,1,30}, {31,4,4,4,4,4,4},
-    {17,17,17,17,17,17,14}, {17,17,17,17,17,10,4}, {17,17,17,21,21,21,10}, {17,10,4,4,4,10,17},
-    {17,17,10,4,4,4,4}, {31,1,2,4,8,16,31},
-    {0,0,0,31,0,0,0}, {0,0,0,0,0,12,12}, {0,0,0,0,0,0,0}, {0,0,0,0,0,0,31},
-    {0,4,4,0,4,4,0}, {0,4,4,31,4,4,0},
-};
-
-static void text_pixel(int x, int y, int color) { osd_pixel(x, y, color); }
-
-static void osd_render_text(const char *text, int scale) {
-    /* second line at y=52; the caller cleared the bitmap and drew the date/time */
-    int n = 0;
-    while (n < 24 && text[n]) n++;
-    int start_x = 4; /* left-aligned under the date/time */
-    for (int pass = 0; pass < 2; pass++) {
-        int outline = pass ? 0 : 1;
-        for (int c = 0; c < 24 && text[c]; c++) {
-            char ch = text[c];
-            if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
-            const char *hit = strchr(text_charset, ch);
-            int gi = hit ? (int)(hit - text_charset) : 38; /* unknown -> space */
-            for (int y = 0; y < 7; y++) for (int x = 0; x < 5; x++) {
-                if (!(text_glyphs[gi][y] & (1 << (4 - x)))) continue;
-                for (int dy = -outline; dy < scale + outline; dy++)
-                    for (int dx = -outline; dx < scale + outline; dx++)
-                        text_pixel(start_x + c * 6 * scale + x * scale + dx, 52 + 4 + y * scale + dy, pass ? 1 : 2);
-            }
-        }
-    }
-}
-
-
-/* (the custom text shares the date/time canvas as its second line: no second
- * canvas, no positioning - it always sits under the date/time) */
-
-#endif /* AKAM_WITH_OSD_SDK */
 
 #ifdef AKAM_WITH_OSD_SDK
 static void osd_draw_commit(void) {
@@ -318,7 +282,7 @@ static void osd_draw_commit(void) {
     draw.bitmap_size_height = OSD_H;
     int rc1 = ak_osd_draw_bitmap_to_canvas(&draw);
     int rc2 = ak_osd_set_region_to_vi(0, 0);
-    ologf("draw -> %d commit -> %d\n", rc1, rc2);
+    if (rc1 || rc2) ologf("osd draw failed: draw=%d commit=%d\n", rc1, rc2);
 }
 
 static void osd_cleanup(void) {
@@ -327,7 +291,6 @@ static void osd_cleanup(void) {
     osd_draw_commit();
     ak_osd_set_canvas_enable(0, 0, 0);
     ak_osd_uninit();
-    ologf("osd cleanup done\n");
 }
 
 #endif /* AKAM_WITH_OSD_SDK */
@@ -355,12 +318,10 @@ static void *osd_thread(void *arg) {
             fclose(f);
         }
     }
-    ologf("osd thread start, enabled=%d\n", osd_enabled_var);
 #ifndef AKAM_WITH_OSD_SDK
     ologf("built without Anyka SDK libs, overlay disabled\n");
     return NULL;
 #else
-    ologf("osd thread start, akamd g_isp_fd=%d\n", g_isp_fd_main);
     if (g_isp_fd_main < 0) return NULL;
     g_isp_fd[0] = g_isp_fd_main;
     g_isp_fd[1] = g_isp_fd[2] = g_isp_fd[3] = -1;
@@ -368,19 +329,16 @@ static void *osd_thread(void *arg) {
     int rc;
     unsigned long rz = 0;
     rc = ak_mem_init(0, 0);
-    ologf("ak_mem_init -> %d\n", rc);
-    rc = ak_mem_dma_get_reserved_size(&rz);
-    ologf("reserved -> %d val=%lu\n", rc, rz);
-    rc = ak_mem_dma_pool_create(17, 128 * 1024);
-    ologf("pool_create(17,128KB) -> %d\n", rc);
+    if (rc) { ologf("ak_mem_init failed (%d)\n", rc); return NULL; }
+    (void)ak_mem_dma_get_reserved_size(&rz); /* the reserved heap the pool below draws from */
+    rc = ak_mem_dma_pool_create(17, 128 * 1024); /* ion heap 17: the reserved DMA heap */
+    if (rc) { ologf("ak_mem_dma_pool_create failed (%d)\n", rc); return NULL; }
     rc = ak_mem_dma_pool_activate();
-    ologf("pool_activate -> %d\n", rc);
-    if (rc) return NULL;
+    if (rc) { ologf("ak_mem_dma_pool_activate failed (%d)\n", rc); return NULL; }
 
     struct osd_attr attr = {AK_OSD_FMT_RGB, osd_colors, 4, AK_OSD_TYPE_COLOR, 4};
     rc = ak_osd_init(&attr);
-    ologf("ak_osd_init -> %d\n", rc);
-    if (rc) return NULL;
+    if (rc) { ologf("ak_osd_init failed (%d)\n", rc); return NULL; }
 
     struct osd_canvas_info canvas;
     memset(&canvas, 0, sizeof(canvas));
@@ -391,8 +349,7 @@ static void *osd_thread(void *arg) {
     canvas.region_size_width = OSD_W;
     canvas.region_size_height = OSD_H;
     rc = ak_osd_create_canvas(&canvas);
-    ologf("ak_osd_create_canvas -> %d (0x%x)\n", rc, (unsigned)rc);
-    if (rc) { ak_osd_uninit(); return NULL; }
+    if (rc) { ologf("ak_osd_create_canvas failed (%d)\n", rc); ak_osd_uninit(); return NULL; }
     osd_created = 1;
     atexit(osd_cleanup);
     ak_osd_set_canvas_enable(0, 0, 0);
@@ -427,12 +384,12 @@ static void *osd_thread(void *arg) {
             if (osd_enabled_var) {
                 if (strcmp(text, last) != 0 || strcmp(cur_text, last_text) != 0 || !osd_ready) {
                     memset(osd_bitmap, 0, sizeof(osd_bitmap));
-                    osd_render(text, 5, 0);
-                    if (cur_text[0]) osd_render_text(cur_text, 5);
+                    osd_render_line(text, 0);
+                    if (cur_text[0]) osd_render_line(cur_text, OSD_LINE_PITCH);
                     osd_draw_commit();
                     if (!osd_ready) {
                         rc = ak_osd_set_canvas_enable(0, 0, 1);
-                        ologf("enable(1) -> %d, first text=%s gmtoff=%ld\n", rc, text, tmv.tm_gmtoff);
+                        if (rc != 0) ologf("osd enable failed (%d)\n", rc);
                         if (rc == 0) osd_ready = 1;
                     }
                     strncpy(last, text, sizeof(last) - 1);
@@ -445,7 +402,6 @@ static void *osd_thread(void *arg) {
                 ak_osd_set_canvas_enable(0, 0, 0);
                 osd_ready = 0;
                 last[0] = 0;
-                ologf("osd hidden by toggle\n");
             }
         }
         struct timespec ts;
@@ -460,10 +416,11 @@ static void *osd_thread(void *arg) {
 
 void osd_start(void) {
     pthread_t th;
-    if (pthread_create(&th, NULL, osd_thread, NULL) == 0)
-        pthread_detach(th);
-    printf("[osd] thread spawned\n");
-    fflush(stdout);
+    if (pthread_create(&th, NULL, osd_thread, NULL) != 0) {
+        printf("[osd] thread not created (non-fatal)\n");
+        return;
+    }
+    pthread_detach(th);
 }
 
 #ifdef AKAM_WITH_OSD_SDK
