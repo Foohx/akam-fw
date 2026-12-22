@@ -94,6 +94,9 @@ every `interval` seconds.
 | `beep` | button | `audio.out_test` | PRESS | no |
 | `night_state` | sensor | `night.state` | day, night | |
 | `clock_set` | binary sensor (diagnostic) | `sys.time_set` | ON when the clock is believable | |
+| `osd_timestamp` | switch | `osd.enabled` | ON, OFF (1080p only; absent elsewhere) | yes |
+| `osd_text` | text | `osd.text` | up to 24 chars | yes |
+| `osd_tz` | select | `osd.tz` | system, utc, europe-brussels, europe-london, america-newyork, america-losangeles, asia-tokyo, australia-sydney | yes |
 | `viewers` | sensor | `rtsp.clients` | count | |
 | `wifi_signal` | sensor, optional (diagnostic) | `net.wifi_rssi` | dBm | |
 | `uptime` | sensor (diagnostic) | `sys.uptime` | s | |
