@@ -53,7 +53,7 @@ while IFS= read -r line; do
             v=${3:-}
             case $key:$v in
                 led.status:on | led.status:off | led.status:auto) f=status ;;
-                night.ir_led:auto | night.ir_led:off) f=ir ;;
+                night.ir_led:auto | night.ir_led:on | night.ir_led:off) f=ir ;;
                 *) echo "ERR invalid $key value $v"; continue ;;
             esac
             note=""
@@ -130,6 +130,10 @@ check "led ir off: status untouched" test "$(cam status)" = on
 check "led ir off: reported" has "$T/i1.out" "IR LEDs at night: off"
 a "$S" led ir auto </dev/null >"$T/i2.out" 2>&1
 check "led ir auto: camera got it" test "$(cam ir)" = auto
+a "$S" led ir on </dev/null >"$T/i3.out" 2>&1
+check "led ir on: camera got it" test "$(cam ir)" = on
+check "led ir on: reported" has "$T/i3.out" "IR LEDs: on (always lit; the day/night image still switches)."
+a "$S" led ir auto </dev/null >/dev/null 2>&1
 
 # ---- both, either order --------------------------------------------------------------
 a "$S" led status off ir off </dev/null >"$T/b1.out" 2>&1
@@ -141,7 +145,7 @@ a "$S" led status on ir auto </dev/null >/dev/null 2>&1
 
 # ---- refusals: nothing reaches the camera ----------------------------------------------
 : >"$STUB_DIR/ssh.log"
-for bad in "status" "status blink" "status ON" "status 1" "ir" "ir on" "ir night" "frob" "status on status off" "ir off ir auto" "show status on" "status on; reboot" 'status $(id)'; do
+for bad in "status" "status blink" "status ON" "status 1" "ir" "ir night" "frob" "status on status off" "ir off ir auto" "show status on" "status on; reboot" 'status $(id)'; do
     # shellcheck disable=SC2086  # word list on purpose
     a "$S" led $bad </dev/null >"$T/bad.out" 2>&1
     rc=$?
@@ -182,7 +186,7 @@ check "dry-run: nothing changed" test "$(cam status)" = on
 
 # ---- help ----------------------------------------------------------------------------------------
 a "$S" help >"$T/help.out" 2>&1
-check "help lists led" has "$T/help.out" "led [show | status on|off|auto] [ir auto|off]"
+check "help lists led" has "$T/help.out" "led [show | status on|off|auto] [ir auto|on|off]"
 
 echo "wizard_led_test: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

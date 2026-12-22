@@ -24,6 +24,7 @@ static kv_t g_kv[] = {
     { "sys.mem_free", "20480" }, { "sys.temp", "unknown" }, { "video.fps_actual", "149" }, { "video.bitrate", "1500" },
     { "net.mac", "aa:bb:cc:dd:ee:0f" }, { "image.flip", "0" }, { "image.mirror", "1" }, { "isp.wdr", "90" }, { "isp.nr2", "0" },
     { "motion.active", "0" }, { "motion.dir", "none" }, { "motion.heading", "-1" }, { "motion.angle", "-1" }, { "motion.dist", "-1" },
+    { "osd.enabled", "0" }, { "osd.text", "CAM" }, { "osd.text_position", "bl" }, { "osd.tz", "system" },
 };
 #define NKV (sizeof(g_kv) / sizeof(g_kv[0]))
 
@@ -207,8 +208,9 @@ static void test_discovery(void)
         CHECK(has(d, "\"connections\":[[\"mac\",\"aa:bb:cc:dd:ee:0f\"]]"));
         CHECK(has(d, "\"sw_version\":\"b12-abc1234\"") && has(d, "\"manufacturer\":\"Akam\""));
         int is_btn = has(t, "/button/"), is_sel = has(t, "/select/"), is_num = has(t, "/number/"), is_sw = has(t, "/switch/");
+        int is_txt = has(t, "/text/");
         CHECK(has(d, "\"state_topic\":") == !is_btn);
-        CHECK(has(d, "\"command_topic\":\"akam/akam-0f0f/") == (is_btn || is_sel || is_num || is_sw));
+        CHECK(has(d, "\"command_topic\":\"akam/akam-0f0f/") == (is_btn || is_sel || is_num || is_sw || is_txt));
         CHECK(has(d, "\"options\":[") == is_sel);
         CHECK(has(d, "\"mode\":\"slider\"") == is_num);
         /* the topic's entity segment is the one in the unique id and in every topic of the document */
@@ -361,7 +363,7 @@ static const cmd_t k_cmds[] = {
     { "status_led", "blink", 0, 0, 0, 0 }, { "status_led", "auto ", 0, 0, 0, 0 }, { "status_led", " auto", 0, 0, 0, 0 },
     { "status_led", "au", 0, 0, 0, 0 }, { "status_led", "autoo", 0, 0, 0, 0 }, { "status_led", "1", 0, 0, 0, 0 },
     { "ir_led", "auto", 1, "night.ir_led", "auto", 1 }, { "ir_led", "off", 1, "night.ir_led", "off", 1 },
-    { "ir_led", "on", 0, 0, 0, 0 },
+    { "ir_led", "on", 1, "night.ir_led", "on", 1 }, /* 1080p forced-on (AKAM_IR_LED_ON in the test build) */
     { "night_mode", "day", 1, "night.mode", "day", 1 }, { "night_mode", "night", 1, "night.mode", "night", 1 },
     { "night_mode", "auto", 1, "night.mode", "auto", 1 }, { "night_mode", "Day", 0, 0, 0, 0 },
     { "volume", "0", 1, "audio.out_volume", "0", 0 }, { "volume", "100", 1, "audio.out_volume", "100", 0 },
@@ -381,6 +383,11 @@ static const cmd_t k_cmds[] = {
     { "image_flip", "on", 0, 0, 0, 0 }, { "image_mirror", "1", 0, 0, 0, 0 }, { "image_flip", "TOGGLE", 0, 0, 0, 0 },
     { "beep", "PRESS", 1, "audio.out_test", "1", 0 }, { "beep", "press", 0, 0, 0, 0 }, { "beep", "1", 0, 0, 0, 0 },
     { "beep", "PRESSPRESS", 0, 0, 0, 0 },
+    { "osd_timestamp", "ON", 1, "osd.enabled", "1", 1 }, { "osd_timestamp", "OFF", 1, "osd.enabled", "0", 1 },
+    { "osd_timestamp", "on", 0, 0, 0, 0 },
+    { "osd_text", "HELLO", 1, "osd.text", "HELLO", 1 }, { "osd_text", "HELLO WORLD", 1, "osd.text", "HELLO WORLD", 1 },
+    { "osd_text_position", "br", 1, "osd.text_position", "br", 1 }, { "osd_text_position", "xx", 0, 0, 0, 0 },
+    { "osd_tz", "utc", 1, "osd.tz", "utc", 1 }, { "osd_tz", "mars", 0, 0, 0, 0 },
 };
 
 static int cmd(mqtt_ha_t *h, const char *id, const char *payload, int retained)

@@ -15,7 +15,7 @@ fi
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
-"$CC" -std=gnu99 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined \
+"$CC" -std=gnu99 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -DAKAM_IR_LED_ON \
  -I"$REPO/platforms/anyka-ak3918" -I"$REPO/firmware/lsc-indoor-1080p-ak3918" "${SHARED_INC[@]}" -o "$WORK/mqtt_ha_test" \
     "$REPO/tests/native/mqtt_ha_test.c" "$REPO/src/net/mqtt/mqtt_ha.c" "$REPO/src/net/mqtt/mqtt.c"
 "$WORK/mqtt_ha_test"

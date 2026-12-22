@@ -203,21 +203,20 @@ int ircut_init(void)
  * thread's ircut_switch() against the control thread's setting change, so the
  * IR LED never ends up lit while the policy says off. */
 static pthread_mutex_t g_ir_lock = PTHREAD_MUTEX_INITIALIZER;
-static int g_ir_allowed = 1;  /* night.ir_led=auto */
+static int g_ir_mode = 1;  /* night.ir_led policy: 0=off, 1=auto, 2=on */
 static int g_ir_night   = 0;  /* last requested day/night position */
 static int g_ir_probe   = 0;  /* night.c is probing the ambient light: the IR LEDs are dark for a moment */
 
-void ircut_set_ir_led_allowed(int allowed)
+void ircut_set_ir_led_allowed(int mode)
 {
     pthread_mutex_lock(&g_ir_lock);
-    g_ir_allowed = allowed ? 1 : 0;
-    /* Only touch the LED once it exists (the LED class, or GPIO 70 that ircut_init() exports and
-     * drives low; a previous run may have left it exported). "off" always
-     * drives it low, so an IR LED left lit by an earlier akamd that stopped
-     * during a night is darkened at start-up, before ircut_init() runs. "auto"
-     * lights it only in night mode. */
-    if ((!g_ir_allowed || g_ir_night) && ir_led_ready())
-        ir_led_set(g_ir_allowed && g_ir_night && !g_ir_probe);
+    g_ir_mode = (mode == 2) ? 2 : (mode ? 1 : 0); /* nonzero legacy boolean = auto */
+    /* Always drive the LED to the policy state when it exists: "off"/"auto"
+     * in day mode drives it low (darkening a leftover from an earlier run),
+     * "on" lights it in day mode too. A probe in progress in auto mode stays
+     * dark until the probe ends; forced-on ignores the probe. */
+    if (ir_led_ready())
+        ir_led_set((g_ir_mode == 2 || (g_ir_mode == 1 && g_ir_night)) && (g_ir_mode == 2 || !g_ir_probe));
     pthread_mutex_unlock(&g_ir_lock);
 }
 
@@ -231,7 +230,7 @@ void ircut_switch(int night)
     pthread_mutex_lock(&g_ir_lock);
     g_ir_night = night ? 1 : 0;
     g_ir_probe = 0;  /* a switch ends any probe: the LED follows the new position */
-    int led = night && g_ir_allowed;
+    int led = (g_ir_mode == 2) || (night && g_ir_mode == 1);
     ir_led_set(led);
     pthread_mutex_unlock(&g_ir_lock);
     printf("[akamd] ircut: switched to %s mode (IR LED %s)\n",
@@ -242,7 +241,7 @@ void ircut_switch(int night)
 int ircut_ir_led_allowed(void)
 {
     pthread_mutex_lock(&g_ir_lock);
-    int a = g_ir_allowed;
+    int a = g_ir_mode != 0;
     pthread_mutex_unlock(&g_ir_lock);
     return a;
 }
@@ -250,7 +249,7 @@ int ircut_ir_led_allowed(void)
 int ircut_ir_led_probing(void)
 {
     pthread_mutex_lock(&g_ir_lock);
-    int p = g_ir_probe && g_ir_night && g_ir_allowed;
+    int p = g_ir_probe && g_ir_night && g_ir_mode == 1;
     pthread_mutex_unlock(&g_ir_lock);
     return p;
 }
@@ -263,9 +262,9 @@ void ircut_ir_led_probe(int off)
     pthread_mutex_lock(&g_ir_lock);
     g_ir_probe = off ? 1 : 0;
     if (g_ir_night) {
-        ir_led_set(g_ir_allowed && !g_ir_probe);
+        ir_led_set(g_ir_mode == 2 || (g_ir_mode == 1 && !g_ir_probe));
         printf("[akamd] ircut: IR LED probe %s (IR LED %s)\n", off ? "start" : "end",
-               (g_ir_allowed && !g_ir_probe) ? "on" : "off");
+               (g_ir_mode == 2 || (g_ir_mode == 1 && !g_ir_probe)) ? "on" : "off");
     }
     pthread_mutex_unlock(&g_ir_lock);
 }

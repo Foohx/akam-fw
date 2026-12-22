@@ -32,10 +32,18 @@ typedef struct {
 } ent_t;
 
 #define CTL (F_SCAN)
+/* night.ir_led=on (IR LEDs always lit) exists only on the 1080p, whose leds.c/ircut.c policy
+ * has the third mode (AKAM_IR_LED_ON, from its platform Makefile); the 2K night engine is
+ * auto/off, so its select keeps those two. */
+#ifdef AKAM_IR_LED_ON
+#define IR_LED_OPTIONS "auto,on,off"
+#else
+#define IR_LED_OPTIONS "auto,off"
+#endif
 static const ent_t g_ent[] = {
     /* controls: the allow-list (decision U9) */
     { "status_led",   "Status LED",      "select", "led.status",      "on,off,auto",  0, 0,    NULL, NULL, CTL | F_PERSIST },
-    { "ir_led",       "IR LEDs",         "select", "night.ir_led",    "auto,off",     0, 0,    NULL, NULL, CTL | F_PERSIST },
+    { "ir_led",       "IR LEDs",         "select", "night.ir_led",    IR_LED_OPTIONS,  0, 0,    NULL, NULL, CTL | F_PERSIST },
     { "night_mode",   "Day/night mode",  "select", "night.mode",      "auto,day,night", 0, 0,  NULL, NULL, CTL | F_PERSIST },
     { "volume",       "Speaker volume",  "number", "audio.out_volume", NULL,          0, 100,  "%", NULL, CTL },
     { "brightness",   "Brightness",      "number", "isp.brightness",  NULL,         -50, 50,  NULL, NULL, CTL },
@@ -67,6 +75,11 @@ static const ent_t g_ent[] = {
     { "motion_heading",   "Motion heading",   "sensor", "motion.heading", NULL,           0, 0,   "deg", NULL, CTL | F_OPT | F_NEG_NONE },
     { "motion_angle",     "Motion angle",     "sensor", "motion.angle",   NULL,           0, 0,   "deg", NULL, CTL | F_OPT | F_NEG_NONE },
     { "motion_distance",  "Motion distance",  "sensor", "motion.dist",    NULL,           0, 0,   "%", NULL, CTL | F_OPT | F_NEG_NONE },
+    /* OSD overlay (1080p registry rows osd.*; absent on models without them) */
+    { "osd_timestamp",    "OSD timestamp",    "switch", "osd.enabled",       NULL, 0, 0, NULL, NULL, CTL | F_PERSIST | F_BOOL | F_OPT },
+    { "osd_text",         "OSD custom text",  "text",   "osd.text",          NULL, 0, 0, NULL, NULL, CTL | F_PERSIST | F_OPT },
+    { "osd_text_position","OSD text position","select", "osd.text_position", "tl,tr,bl,br", 0, 0, NULL, NULL, CTL | F_PERSIST | F_OPT },
+    { "osd_tz",           "OSD timezone",     "select", "osd.tz",            "system,utc,europe-brussels,europe-london,america-newyork,america-losangeles,asia-tokyo,australia-sydney", 0, 0, NULL, NULL, CTL | F_PERSIST | F_OPT },
 };
 #define N_ENT (sizeof(g_ent) / sizeof(g_ent[0]))
 
@@ -89,7 +102,7 @@ size_t mqtt_ha_present(const mqtt_ha_t *h)
 static int is_cmd(const ent_t *e)
 {
     return !strcmp(e->comp, "select") || !strcmp(e->comp, "number") || !strcmp(e->comp, "switch") ||
-           !strcmp(e->comp, "button");
+           !strcmp(e->comp, "button") || !strcmp(e->comp, "text");
 }
 
 static int has_state(const ent_t *e) { return strcmp(e->comp, "button") != 0; }
@@ -372,6 +385,10 @@ static int command_value(const ent_t *e, const char *p, char *out, size_t cap)
     }
     if (!strcmp(e->comp, "button")) {
         if (!strcmp(p, "PRESS")) { snprintf(out, cap, "1"); return 0; }
+        return -1;
+    }
+    if (!strcmp(e->comp, "text")) {
+        if (plain_text_ok(p) && strlen(p) < cap) { snprintf(out, cap, "%s", p); return 0; }
         return -1;
     }
     return -1;

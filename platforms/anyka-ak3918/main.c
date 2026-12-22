@@ -36,6 +36,8 @@
 #include "cred.h"
 #include "onvif_cfg.h"
 #include "motion.h"
+#include "osd.h"
+#include "webgui.h"
 #include "mqtt_svc.h"
 #include "mqtt_ops.h"
 #include "swdog.h"
@@ -65,7 +67,7 @@ static void term_handler(int sig)
 /* -------------------------------------------------------------------------
  * Global state definitions (declared extern in platform.h)
  * ------------------------------------------------------------------------- */
-int g_isp_fd   = -1;
+int g_isp_fd_main   = -1;
 int g_subdev   = -1;
 int g_vid_main = -1;
 int g_vid_sub  = -1;
@@ -99,13 +101,13 @@ uint32_t  g_vi_td_buf_sizes[VI_TD_BUF_COUNT];
  * ------------------------------------------------------------------------- */
 static int open_isp_vi_devices(void)
 {
-    g_isp_fd   = open(DEV_ISP,        O_RDWR);
+    g_isp_fd_main   = open(DEV_ISP,        O_RDWR);
     g_subdev   = open(DEV_SUBDEV,     O_RDWR | O_NONBLOCK);
     g_vid_main = open(DEV_VIDEO_MAIN, O_RDWR | O_NONBLOCK);
     g_vid_sub  = open(DEV_VIDEO_SUB,  O_RDWR);  /* blocking: AK VI driver ignores F_SETFL, DQBUF needs blocking open */
     g_vid_td   = open(DEV_VIDEO_TD,   O_RDWR | O_NONBLOCK);
 
-    if (g_isp_fd < 0 || g_subdev < 0 || g_vid_main < 0 || g_vid_sub < 0 || g_vid_td < 0) {
+    if (g_isp_fd_main < 0 || g_subdev < 0 || g_vid_main < 0 || g_vid_sub < 0 || g_vid_td < 0) {
         perror("open_isp_vi_devices");
         return -1;
     }
@@ -163,7 +165,7 @@ static void close_devices(void)
     if (g_vid_sub  >= 0) close(g_vid_sub);
     if (g_vid_main >= 0) close(g_vid_main);
     if (g_subdev   >= 0) close(g_subdev);
-    if (g_isp_fd   >= 0) close(g_isp_fd);
+    if (g_isp_fd_main   >= 0) close(g_isp_fd_main);
 }
 
 /* -------------------------------------------------------------------------
@@ -318,6 +320,8 @@ int main(int argc, char **argv)
     /* Motion detection (motion.h): off by default (motion.enabled 0 makes its thread sleep, motion.enabled 1 wakes it); reads the TD channel, so after the capture started. */
     ak1080_motion_init(&ak1080_motion_hw_cam, NULL);
     if (ak1080_motion_start() != 0) printf("[akamd] motion: thread not started (non-fatal)\n");
+    osd_start();     /* OSD timestamp + custom text overlay (needs the SDK libs, see Makefile) */
+    webgui_start();  /* web settings GUI on port 8080 (needs /etc/config/akam/webui_pass) */
     control_apply_saved_isp();  /* saved picture settings; the ISP and AE run now */
 
     /* Non-fatal: video streaming must keep working even if mic capture

@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Akam camera settings</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: system-ui, sans-serif; margin: 0; background: #14171a; color: #e6e9ec; }
+  header { padding: 12px 16px; background: #1d2126; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  header h1 { font-size: 18px; margin: 0; }
+  #status { font-size: 13px; color: #9fd48f; min-height: 16px; }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; padding: 12px; max-width: 1400px; margin: 0 auto; }
+  section { background: #1d2126; border-radius: 8px; padding: 12px 14px; }
+  section h2 { font-size: 15px; margin: 0 0 10px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0; }
+  .row label { font-size: 14px; }
+  .row .val { font-size: 13px; color: #aab4bd; min-width: 38px; text-align: right; }
+  select, input[type="number"] { background: #2a2f36; color: #e6e9ec; border: 1px solid #3a4149; border-radius: 4px; padding: 5px 7px; width: 130px; }
+  input[type="range"] { width: 150px; }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0; font-size: 13px; }
+  dt { color: #aab4bd; } dd { margin: 0; font-variant-numeric: tabular-nums; }
+  img.preview { width: 100%; border-radius: 6px; background: #000; }
+  .note { font-size: 12px; color: #8b95a0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Akam camera settings</h1>
+  <span id="status">loading…</span>
+</header>
+<main id="groups"></main>
+
+<script>
+const GROUPS = [
+  { title: "LED and night", fields: [
+    { key: "led.mode", label: "Front LED", type: "select", opts: [["on","On"],["off","Off"],["auto","Auto"]] },
+    { key: "night.ir_led", label: "IR LEDs", type: "select", opts: [["auto","Auto"],["on","On"],["off","Off"]] },
+    { key: "night.mode", label: "Day/night mode", type: "select", opts: [["auto","Auto"],["day","Day"],["night","Night"]] },
+  ]},
+  { title: "Picture", fields: [
+    { key: "image.brightness", label: "Brightness", type: "range", min: -50, max: 50 },
+    { key: "image.contrast", label: "Contrast", type: "range", min: -50, max: 50 },
+    { key: "image.saturation", label: "Saturation", type: "range", min: -50, max: 50 },
+    { key: "image.sharpness", label: "Sharpness", type: "range", min: -50, max: 50 },
+    { key: "image.denoise", label: "Denoise (0–4)", type: "range", min: 0, max: 4 },
+    { key: "isp.wdr", label: "Backlight / WDR", type: "range", min: 0, max: 100 },
+    { key: "isp.nr2", label: "Noise reduction 2D (0–4)", type: "range", min: 0, max: 4 },
+  ]},
+  { title: "Video", fields: [
+    { key: "video0.kbps", label: "Bitrate (kbit/s)", type: "number", min: 500, max: 3000, step: 32 },
+    { key: "video0.fps", label: "Frame rate", type: "select", opts: [["10","10"],["15","15"],["20","20"],["25","25"]] },
+    { key: "video0.gop", label: "Key frame every (s)", type: "number", min: 1, max: 4 },
+    { key: "video0.min_qp", label: "Min quantiser", type: "number", min: 10, max: 51 },
+    { key: "video0.max_qp", label: "Max quantiser", type: "number", min: 10, max: 51 },
+  ]},
+  { title: "OSD", fields: [
+    { key: "osd.enabled", label: "OSD timestamp", type: "select", opts: [["1","On"],["0","Off"]] },
+    { key: "osd.tz", label: "Timezone", type: "select", opts: [["europe-brussels","Europe/Brussels"],["system","System (UTC)"],["utc","UTC"],["europe-london","Europe/London"],["america-newyork","America/New_York"],["america-losangeles","America/Los_Angeles"],["asia-tokyo","Asia/Tokyo"],["australia-sydney","Australia/Sydney"]] },
+    { key: "osd.text", label: "Custom text", type: "text" },
+    { key: "osd.text_position", label: "Text corner", type: "select", opts: [["tl","Top-left"],["tr","Top-right"],["bl","Bottom-left"],["br","Bottom-right"]] },
+  ]},
+  { title: "Audio", fields: [
+    { key: "audio.out_volume", label: "Speaker volume", type: "range", min: 0, max: 100 },
+    { key: "audio.out_enable", label: "Speaker", type: "select", opts: [["1","On"],["0","Off"]] },
+    { key: "audio.talk_enable", label: "Talk (two-way)", type: "select", opts: [["1","On"],["0","Off"]] },
+    { key: "audio.mic_enable", label: "Microphone", type: "select", opts: [["1","On"],["0","Off"]] },
+  ]},
+  { title: "Motion", fields: [
+    { key: "motion.enabled", label: "Motion detection", type: "select", opts: [["1","On"],["0","Off"]] },
+    { key: "motion.sensitivity", label: "Sensitivity (1–10)", type: "range", min: 1, max: 10 },
+  ]},
+];
+
+const STATE_LABELS = [
+  ["night.active","Night mode"], ["motion.active","Motion now"], ["motion.dir","Motion direction"],
+  ["motion.heading","Motion heading °"], ["motion.angle","Motion angle °"], ["motion.dist","Motion distance"],
+  ["motion.fps","Motion fps"], ["rtsp.clients","Viewers"], ["video0.fps_x10","Stream fps ×10"],
+  ["video0.bitrate_kbps","Stream kbit/s"], ["video0.cfg_pending","Video restart pending"],
+  ["net.wifi_rssi","Wi-Fi dBm"], ["net.wifi_rate","Wi-Fi Mbit/s"], ["sys.cpu_pct","CPU %"],
+  ["sys.mem_avail_kb","Free RAM kB"], ["sys.uptime_s","Uptime s"], ["sys.time_set","Clock set"],
+  ["mqtt.state","MQTT"], ["onvif.state","ONVIF"], ["led.state","LED state"],
+  ["net.hostname","Hostname"], ["net.ssid","Wi-Fi"], ["audio.out_state","Speaker state"],
+];
+
+const controls = {};   // key -> {input, valEl}
+const stateVals = {};  // key -> dd element
+const statusEl = document.getElementById("status");
+let statusTimer = null;
+function setStatus(msg, ok) {
+  statusEl.textContent = msg;
+  statusEl.style.color = ok === false ? "#e08a8a" : "#9fd48f";
+  clearTimeout(statusTimer);
+  statusTimer = setTimeout(() => { statusEl.textContent = ""; }, 6000);
+}
+
+function applySet(key, value) {
+  setStatus("applying " + key + " = " + value + " …");
+  fetch("/api/set", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: key, value: String(value) }) })
+    .then(r => r.json())
+    .then(j => setStatus(j.reply, !j.reply.startsWith("ERR")))
+    .catch(e => setStatus("error: " + e, false))
+    .finally(() => setTimeout(poll, 600));
+}
+
+function build() {
+  const main = document.getElementById("groups");
+  for (const g of GROUPS) {
+    const sec = document.createElement("section");
+    sec.innerHTML = "<h2></h2>";
+    sec.querySelector("h2").textContent = g.title;
+    for (const f of g.fields) {
+      const row = document.createElement("div");
+      row.className = "row";
+      const lab = document.createElement("label");
+      lab.textContent = f.label;
+      lab.htmlFor = "c-" + f.key;
+      let input;
+      if (f.type === "select") {
+        input = document.createElement("select");
+        for (const [v, t] of f.opts) {
+          const o = document.createElement("option");
+          o.value = v; o.textContent = t;
+          input.appendChild(o);
+        }
+      } else if (f.type === "number") {
+        input = document.createElement("input");
+        input.type = "number"; input.min = f.min; input.max = f.max;
+        if (f.step) input.step = f.step;
+      } else if (f.type === "text") {
+        input = document.createElement("input");
+        input.type = "text"; input.maxLength = 24;
+      } else {
+        input = document.createElement("input");
+        input.type = "range"; input.min = f.min; input.max = f.max; input.step = 1;
+      }
+      input.id = "c-" + f.key;
+      const val = document.createElement("span");
+      val.className = "val";
+      if (f.type === "range") {
+        input.addEventListener("input", () => { val.textContent = input.value; });
+      }
+      input.addEventListener("change", () => applySet(f.key, input.value));
+      row.append(lab, input, val);
+      sec.appendChild(row);
+      controls[f.key] = { input, val };
+    }
+    if (g.title === "Video") {
+      const n = document.createElement("p");
+      n.className = "note";
+      n.textContent = "Video and microphone changes apply after the stream component restarts (next reboot).";
+      sec.appendChild(n);
+    }
+    main.appendChild(sec);
+  }
+
+  const secState = document.createElement("section");
+  secState.innerHTML = "<h2>Live state</h2>";
+  const dl = document.createElement("dl");
+  for (const [k, label] of STATE_LABELS) {
+    const dt = document.createElement("dt"); dt.textContent = label;
+    const dd = document.createElement("dd"); dd.textContent = "…";
+    dl.append(dt, dd);
+    stateVals[k] = dd;
+  }
+  secState.appendChild(dl);
+  main.appendChild(secState);
+
+  const secPrev = document.createElement("section");
+  secPrev.innerHTML = "<h2>Preview (via go2rtc)</h2>";
+  const img = document.createElement("img");
+  img.className = "preview";
+  img.alt = "camera snapshot";
+  img.id = "preview";
+  secPrev.appendChild(img);
+  main.appendChild(secPrev);
+}
+
+function poll() {
+  fetch("/api/state")
+    .then(r => r.json())
+    .then(j => {
+      for (const [k, c] of Object.entries(controls)) {
+        const v = j.settings[k];
+        if (v === undefined) continue;
+        if (document.activeElement !== c.input) {
+          c.input.value = v;
+          c.val.textContent = v;
+        }
+      }
+      for (const [k, dd] of Object.entries(stateVals)) {
+        if (j.state[k] !== undefined) dd.textContent = j.state[k];
+      }
+    })
+    .catch(e => setStatus("poll error: " + e, false));
+}
+
+build();
+poll();
+setInterval(poll, 4000);
+setInterval(() => {
+  const img = document.getElementById("preview");
+  if (img) img.src = "http://192.168.42.32:1984/api/frame.jpeg?src=lsc-action&_=" + Date.now();
+}, 5000);
+document.getElementById("preview").src = "http://192.168.42.32:1984/api/frame.jpeg?src=lsc-action";
+</script>
+</body>
+</html>

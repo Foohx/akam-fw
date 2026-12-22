@@ -13,9 +13,10 @@
  *   auto: blinks 1 Hz while the camera is starting or Wi-Fi has no IPv4
  *   address, blinks slowly (0.5 Hz) while at least one RTSP client is
  *   playing (privacy indicator), solid on otherwise.
- * night.ir_led  auto | off      (default auto: IR LEDs follow night mode;
- *                               off: the IR-cut filter and the night image
- *                               still switch, the IR LEDs never light)
+ * night.ir_led  auto | on | off (default auto: IR LEDs follow night mode;
+ *                               on: the IR LEDs are always lit (the IR-cut
+ *                               filter still follows night mode); off: the
+ *                               filter and night image switch, LEDs never light)
  *
  * The status LED is the kernel LED class device state_led: the module only
  * writes <led_dir>/brightness ("0"/"1") and, once, <led_dir>/trigger ("none").
@@ -41,7 +42,7 @@
  * control.c and rtsp_session.c. */
 
 enum leds_status { LEDS_STATUS_ON = 0, LEDS_STATUS_OFF, LEDS_STATUS_AUTO };
-enum leds_ir     { LEDS_IR_AUTO = 0, LEDS_IR_OFF };
+enum leds_ir     { LEDS_IR_AUTO = 0, LEDS_IR_OFF, LEDS_IR_ON };
 
 /* What the LED is doing now (led.state). */
 enum leds_state {
@@ -127,7 +128,7 @@ typedef struct leds {
 /* Defaults: status on, ir auto. ops may be NULL (built-in net check, no IR hook). */
 void leds_init(leds_t *l, const leds_ops_t *ops, const leds_cfg_t *cfg);
 void leds_destroy(leds_t *l);
-/* Reads <conf_dir>/leds ("status=on|off|auto", "ir_led=auto|off"); unknown
+/* Reads <conf_dir>/leds ("status=on|off|auto", "ir_led=auto|on|off"); unknown
  * lines and bad values keep the defaults. Returns 1 when the file was read. */
 int  leds_load_config(leds_t *l);
 /* Atomic tmp + rename, file 0600, directory 0700; keeps the lines it does not

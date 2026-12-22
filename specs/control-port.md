@@ -125,7 +125,7 @@ See [image-day-night-leds.md](image-day-night-leds.md) for ranges: `night.mode`,
 |---|---|---|---|
 | `led.status` | rw | `on`, `off`, `auto` | file `leds` (any source) |
 | `led.state` | r | `system`, `on`, `off`, `blink_wifi`, `blink_stream` | - |
-| `night.ir_led` | rw | `auto`, `off` | file `leds` (any source) |
+| `night.ir_led` | rw | `auto`, `on`, `off` (1080p; the 2K has `auto`, `off`) | file `leds` (any source) |
 
 ### 6.3 Audio
 

@@ -236,12 +236,18 @@ static void test_ctl_status(void)
     CHECK(!strcmp(conf(), "status=auto\nir_led=off\n"), "saved ir off: '%s'", conf());
     CHECK(setk(&l, "night.ir_led", "off") == 0 && g_ir_calls == 2, "same ir value: hook not called again");
     CHECK(setk(&l, "night.ir_led", "auto") == 0 && g_ir_calls == 3 && g_ir_last == 1, "ir back to auto");
-    const char *badir[] = { "on", "AUTO", "Off", "", "1", "day" };
+    CHECK(setk(&l, "night.ir_led", "on") == 0 && !strcmp(g_msg, "OK night.ir_led=on"), "set ir on: %s", g_msg);
+    CHECK(g_ir_calls == 4 && g_ir_last == 2, "hook told: always on (mode 2)");
+    CHECK(!strcmp(conf(), "status=auto\nir_led=on\n"), "saved ir on: '%s'", conf());
+    CHECK(leds_get_ir(&l) == LEDS_IR_ON, "ir on");
+    CHECK(setk(&l, "night.ir_led", "on") == 0 && g_ir_calls == 4, "same ir on: hook not called again");
+    CHECK(setk(&l, "night.ir_led", "auto") == 0 && g_ir_calls == 5 && g_ir_last == 1, "ir back to auto from on");
+    const char *badir[] = { "AUTO", "Off", "", "1", "day" };
     for (size_t i = 0; i < sizeof(badir) / sizeof(badir[0]); i++) {
         CHECK(setk(&l, "night.ir_led", badir[i]) == 1 && !strncmp(g_msg, "ERR invalid night.ir_led value", 30),
               "ir '%s' rejected", badir[i]);
     }
-    CHECK(g_ir_calls == 3, "bad ir values never reach the hook");
+    CHECK(g_ir_calls == 5, "bad ir values never reach the hook");
     CHECK(leds_get_ir(&l) == LEDS_IR_AUTO, "ir unchanged");
 
     /* LIST */

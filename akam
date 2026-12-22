@@ -70,7 +70,7 @@ Commands:
   rtsp-auth [set|disable|status]
                      password (Digest login) on the video stream, over SSH; off by default
                      (typed here, never shown, sent to the camera only as a hash); default: status
-  led [show | status on|off|auto] [ir auto|off]
+  led [show | status on|off|auto] [ir auto|on|off]
                      the front LED and the infrared night LEDs, over SSH; saved on the camera. Default: show.
                        status: on (as now), off, or auto (blinks while starting or without Wi-Fi, blinks
                        slowly while someone watches the video, solid otherwise)

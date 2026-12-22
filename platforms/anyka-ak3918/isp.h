@@ -25,7 +25,7 @@ int isp_pipeline_init_night(void);
  * cause EFAULT — the kernel reads all 5124 bytes via copy_from_user. */
 int isp_reapply_awb_ex(void);
 
-/* Shared ISP tunnel call — wraps ioctl(g_isp_fd, ISP_IOCTL_CMD, {flag=1,
+/* Shared ISP tunnel call — wraps ioctl(g_isp_fd_main, ISP_IOCTL_CMD, {flag=1,
  * inner_cmd, payload}). Used by ae.c and night.c for runtime AE/WB/frame-rate
  * control (isp.c's own pipeline-init code uses the ISP_SEND macro directly
  * since it iterates over module blocks with computed offsets). */

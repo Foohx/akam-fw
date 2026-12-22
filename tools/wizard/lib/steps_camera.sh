@@ -1299,7 +1299,8 @@ cmd_rtsp_auth() {
 #   ./akam led                      show both settings
 #   ./akam led status on|off|auto   front LED (auto: blinks while starting or without Wi-Fi, slowly
 #                                   while someone watches the video, solid otherwise)
-#   ./akam led ir auto|off          IR LEDs at night (off: the image still switches to night mode)
+#   ./akam led ir auto|on|off       IR LEDs (auto: in night mode; on: always lit, the image still
+#                                   switches day/night; off: never lit, the night image still switches on)
 LED_PORT=8091
 
 # led_remote LINE...: send the control-port lines (one SET/GET each) from the camera to its own
@@ -1338,6 +1339,7 @@ led_show() {
     esac
     case $ir in
         auto) ui_say "  IR LEDs at night: auto (they light in night mode)." ;;
+        on) ui_say "  IR LEDs: on (always lit; the day/night image still switches)." ;;
         off) ui_say "  IR LEDs at night: off (never lit; the night image still switches on)." ;;
         *) ui_say "  IR LEDs at night: $ir." ;;
     esac
@@ -1372,7 +1374,7 @@ cmd_led() {
                 status=$2; shift 2
                 ;;
             ir)
-                case ${2:-} in auto | off) ;; *) echo "akam: led ir needs auto or off (see ./akam help)" >&2; return 2 ;; esac
+                case ${2:-} in auto | on | off) ;; *) echo "akam: led ir needs auto, on or off (see ./akam help)" >&2; return 2 ;; esac
                 [ -z "$ir" ] || { echo "akam: led ir given twice (see ./akam help)" >&2; return 2; }
                 ir=$2; shift 2
                 ;;

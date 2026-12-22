@@ -30,7 +30,7 @@ const char *leds_status_name(int s)
     }
 }
 
-const char *leds_ir_name(int ir) { return ir == LEDS_IR_OFF ? "off" : "auto"; }
+const char *leds_ir_name(int ir) { return ir == LEDS_IR_OFF ? "off" : ir == LEDS_IR_ON ? "on" : "auto"; }
 
 const char *leds_state_name(int st)
 {
@@ -56,6 +56,7 @@ static int parse_ir(const char *s)
 {
     if (!strcmp(s, "auto")) return LEDS_IR_AUTO;
     if (!strcmp(s, "off"))  return LEDS_IR_OFF;
+    if (!strcmp(s, "on"))   return LEDS_IR_ON;
     return -1;
 }
 
@@ -384,7 +385,7 @@ void leds_tick(leds_t *l) { evaluate(l, 1); }
 void leds_apply(leds_t *l)
 {
     pthread_mutex_lock(&l->lock);
-    int allowed = l->ir == LEDS_IR_AUTO;
+    int allowed = l->ir == LEDS_IR_OFF ? 0 : l->ir == LEDS_IR_ON ? 2 : 1; /* ircut policy mode: 0=off, 1=auto, 2=always on */
     if (l->status != LEDS_STATUS_ON) l->take_over = 1;
     pthread_mutex_unlock(&l->lock);
     if (l->ops.ir_allowed) l->ops.ir_allowed(l->ops.user, allowed);
@@ -724,13 +725,13 @@ int leds_ctl_set(leds_t *l, const char *key, const char *val, char *msg, size_t 
         snprintf(msg, cap, "OK led.status=%s%s", leds_status_name(v), note);
     } else if (!strcmp(key, "night.ir_led")) {
         int v = parse_ir(val);
-        if (v < 0) { snprintf(msg, cap, "ERR invalid night.ir_led value %s (want auto|off)", val); return 1; }
+        if (v < 0) { snprintf(msg, cap, "ERR invalid night.ir_led value %s (want auto|on|off)", val); return 1; }
         pthread_mutex_lock(&l->lock);
         int changed = l->ir != v;
         l->ir = v;
         pthread_mutex_unlock(&l->lock);
         if (changed) {
-            if (l->ops.ir_allowed) l->ops.ir_allowed(l->ops.user, v == LEDS_IR_AUTO);
+            if (l->ops.ir_allowed) l->ops.ir_allowed(l->ops.user, v == LEDS_IR_OFF ? 0 : v == LEDS_IR_ON ? 2 : 1);
             persist_note(l, note, sizeof(note));
         }
         snprintf(msg, cap, "OK night.ir_led=%s%s", leds_ir_name(v), note);

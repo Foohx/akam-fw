@@ -104,7 +104,7 @@ func Catalog() []Option {
 	}
 	return []Option{
 		enum("led.status", "LED and night", "Front LED", PersistCamera, Now, "on", "off", "auto"),
-		enum("night.ir_led", "LED and night", "IR night LEDs", PersistCamera, Now, "auto", "off"),
+		enum("night.ir_led", "LED and night", "IR night LEDs", PersistCamera, Now, "auto", "on", "off"),
 		enum("night.mode", "LED and night", "Day/night mode", PersistRAM, Now, "auto", "day", "night"),
 		num("isp.brightness", "Picture", "Brightness", -50, 50, PersistCamera, Now),
 		num("isp.contrast", "Picture", "Contrast", -50, 50, PersistCamera, Now),

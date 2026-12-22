@@ -86,7 +86,7 @@ every `interval` seconds.
 | Entity id | Type | Camera key | Values | Saved on a command |
 |---|---|---|---|---|
 | `status_led` | select | `led.status` | on, off, auto | yes |
-| `ir_led` | select | `night.ir_led` | auto, off | yes |
+| `ir_led` | select | `night.ir_led` | auto, on, off (1080p; the 2K has auto, off) | yes |
 | `night_mode` | select | `night.mode` | auto, day, night | yes |
 | `volume` | number | `audio.out_volume` | 0 to 100 (%) | no (RAM) |
 | `brightness`, `contrast`, `saturation`, `sharpness` | number | `isp.*` | -50 to 50 | no (RAM) |

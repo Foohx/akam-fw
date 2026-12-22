@@ -32,8 +32,30 @@ CFLAGS  = -std=gnu99 -mfloat-abi=soft -O2 -Wall -Wformat -Wformat-security -g \
           -I$(ROOT)/third_party/smolrtsp/build/_deps/metalang99-src/include \
           -DSMOLRTSP_WITH_H264
 LDFLAGS = -pthread -static -Wl,--gc-sections
+
+# OSD overlay (osd.c hardware path): links the Anyka SDK static libs, which are
+# not in this repo. Point AKAM_OSD_SDK_DIR at the SDK platform/lib directory
+# holding libmpi_osd.a, libplat_vpss.a, libplat_isp_sdk.a, libplat_vi.a,
+# libplat_mem.a, libapp_mem_ex.a, libplat_common.a, libplat_osal.a,
+# libplat_log.a, libplat_thread.a, libplat_timer.a and libplat_amp_msg.a.
+# Without it osd.c compiles to settings storage only (no overlay).
+# libplat_vi.a is linked through a renamed copy: osd.c provides
+# ak_vi_get_chn_attr(), so the library's own definitions are renamed *_impl.
+OBJCOPY ?= arm-linux-gnueabihf-objcopy
+ifneq ($(AKAM_OSD_SDK_DIR),)
+CFLAGS += -DAKAM_WITH_OSD_SDK
+LDFLAGS += $(BUILD)/sdk-lib/libplat_vi.a -L$(AKAM_OSD_SDK_DIR) -Wl,--start-group -lmpi_osd -lplat_vpss -lplat_isp_sdk -lplat_mem -lapp_mem_ex -lplat_common -lplat_osal -lplat_log -lplat_thread -lplat_timer -lplat_amp_msg -Wl,--end-group
+$(BUILD)/sdk-lib/libplat_vi.a: $(AKAM_OSD_SDK_DIR)/libplat_vi.a
+	@mkdir -p $(@D)
+	$(OBJCOPY) --redefine-sym ak_vi_get_chn_attr=ak_vi_get_chn_attr_impl --redefine-sym ak_vi_get_chn_attr_ex=ak_vi_get_chn_attr_ex_impl $< $@
+$(BUILD)/akamd: $(BUILD)/sdk-lib/libplat_vi.a
+endif
 # make EXTRA_CFLAGS=-DMQTT_NO_DNS: the MQTT broker must then be an IPv4 address (saves about 14 KB, see mqtt_svc.c)
 CFLAGS += $(EXTRA_CFLAGS)
+
+# The 1080p IR policy (leds.c/ircut.c) has a third mode, night.ir_led=on (IR LEDs always lit);
+# the shared mqtt_ha.c uses this define for the HA select options (the 2K engine is auto/off).
+CFLAGS += -DAKAM_IR_LED_ON
 
 # ONVIF, MQTT and the control API are off the video path and opt-in: size over speed for their files only (the lists are in model.mk).
 $(call O,$(ONVIF_OBJS)): CFLAGS += -Os
@@ -150,6 +172,12 @@ $(TARGET_TOOL): $(MODEL_DIR)/image/flash_tool.c arm_atomics.S $(SHIM)
 $(TARGET_DIV0): tools/patch_div0.c $(SHIM)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
+
+# Web GUI page header (webgui.c includes it via -I$(BUILD)).
+$(BUILD)/webgui_page.h: webgui.html $(ROOT)/tools/build/gen_webgui_page.py
+	@mkdir -p $(@D)
+	python3 $(ROOT)/tools/build/gen_webgui_page.py $< $@
+$(BUILD)/webgui.o: $(BUILD)/webgui_page.h
 
 $(TARGET): $(OBJS)
 	@mkdir -p $(@D)

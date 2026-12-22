@@ -14,7 +14,7 @@ trap 'rm -rf "$WORK"' EXIT
 "$CC" -std=gnu99 -Wall -Wextra -Werror -fsanitize=address,undefined -pthread \
  -I"$REPO/platforms/anyka-ak3918" -I"$REPO/firmware/lsc-indoor-1080p-ak3918" -I"$REPO/tests/native" "${SHARED_INC[@]}" \
     -o "$WORK/ak1080_settings_test" \
-    "$REPO/tests/native/ak1080_settings_test.c" "$REPO/firmware/lsc-indoor-1080p-ak3918/settings.c" "$REPO/platforms/anyka-ak3918/leds.c" \
+    "$REPO/tests/native/ak1080_settings_test.c" "$REPO/firmware/lsc-indoor-1080p-ak3918/settings.c" "$REPO/platforms/anyka-ak3918/leds.c" "$REPO/platforms/anyka-ak3918/osd.c" \
     "$REPO/src/features/light/led_pat.c" "$REPO/src/features/light/light_logic.c" "$REPO/src/core/cfg_file.c" \
     "$REPO/src/core/settings_reg.c" "$REPO/src/api/json_min.c" "$REPO/src/api/api_keys.c" "$REPO/src/net/crypto/sha256.c" "$REPO/platforms/anyka-ak3918/video_cfg.c" "$REPO/platforms/anyka-ak3918/image_orient.c" "$REPO/platforms/anyka-ak3918/motion.c" "$REPO/platforms/anyka-ak3918/td_src.c" "$REPO/src/features/motion/motion_grid.c"
 "$WORK/ak1080_settings_test"

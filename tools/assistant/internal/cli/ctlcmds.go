@@ -44,6 +44,8 @@ func (a *App) ledShow(c *camssh.Client) error {
 	switch ir {
 	case "auto":
 		a.UI.Say("  IR LEDs at night: auto (they light in night mode).")
+	case "on":
+		a.UI.Say("  IR LEDs: on (always lit; the day/night image still switches).")
 	case "off":
 		a.UI.Say("  IR LEDs at night: off (never lit; the night image still switches on).")
 	default:
@@ -92,8 +94,8 @@ func (a *App) cmdLed(args []string) error {
 			status = next
 			i += 2
 		case "ir":
-			if next != "auto" && next != "off" {
-				return usageErr(fmt.Sprintf("akam: led ir needs auto or off (see %s help)", Prog))
+			if next != "auto" && next != "on" && next != "off" {
+				return usageErr(fmt.Sprintf("akam: led ir needs auto, on or off (see %s help)", Prog))
 			}
 			if ir != "" {
 				return usageErr(fmt.Sprintf("akam: led ir given twice (see %s help)", Prog))

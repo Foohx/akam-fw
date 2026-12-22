@@ -40,7 +40,7 @@
 /* -------------------------------------------------------------------------
  * Global device file descriptors (defined in main.c)
  * ------------------------------------------------------------------------- */
-extern int g_isp_fd;
+extern int g_isp_fd_main;
 extern int g_subdev;
 extern int g_vid_main;
 extern int g_vid_sub;

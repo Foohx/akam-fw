@@ -67,7 +67,6 @@ Never seen on a camera (see `docs/testing-status.md` and `docs/hardware-test-che
 | P2 | Resolutions other than 1920x1080 on the 1080p | The encoder, ISP crop and DMA pool are sized for 1920x1080 only. No sub-stream on the 1080p, by design: `/stream1` is `/stream0` (the 2K has a real one) |
 | P2 | More than one RTSP viewer | One client at a time by design (go2rtc restreams) |
 | P2 | Snapshot (JPEG), ONVIF Events and motion detection | No JPEG path; motion would be frame differencing on the sub-channel luma or encoder frame-size spikes, off by default |
-| P2 | On-screen display (timestamp) and time zone | The vendor OSD module is not used; needs a reverse-engineering session and a clock |
 | P2 | Hostname change without power cycle | `udhcpc` cannot be restarted live without dropping the address |
 | P2 | 30 fps | Tested, refused: the picture is dark and grainy |
 | P2 | Image grain against stock | Cause not proven. Candidates: encoder rate-control sub-struct (`venc_rc=stock` untested), sharpening stock re-applies after a switch |

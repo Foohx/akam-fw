@@ -49,6 +49,7 @@ Not offered: other resolutions, a second (sub) stream (on purpose: `/stream1` is
 | Sub stream `/stream1` | the same picture as `/stream0`, on purpose | real 640x360 stream |
 | Home Assistant switches for flip and mirror | yes (`Image flip`, `Image mirror`; host-tested only) | yes |
 | Motion detection (a coarse grid: where the motion is as an angle from the centre of the picture, where it goes, 8 directions, read-only rows `motion.*`, Home Assistant `Motion` and its sensors; a direction hint for the tracker's search) | **off by default**, enabled from the options screen or the API (`motion.enabled`, `motion.sensitivity`): the same shared grid on the 320x180 luma plane of the TD channel, 5 fps, verified on a camera 2026-12-09, [how it works](porting/lsc-1080p/motion.md) | yes |
+| OSD timestamp and custom text, web settings GUI on port 8080 | OSD **off by default** (`osd.*` rows; the hardware overlay needs the SDK libs at build time, the web GUI does not) | not built |
 
 ## Home automation and discovery
 

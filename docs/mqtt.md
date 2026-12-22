@@ -69,7 +69,7 @@ integration's device when both are used). The MAC is part of the discovery messa
 | Entity | Type | Camera key | Values |
 |---|---|---|---|
 | Status LED | select | `led.status` | on, off, auto |
-| IR LEDs | select | `night.ir_led` | auto, off |
+| IR LEDs | select | `night.ir_led` | auto, on, off (1080p; the 2K has auto, off) |
 | Day/night mode | select | `night.mode` | auto, day, night |
 | Speaker volume | number | `audio.out_volume` | 0 to 100 |
 | Brightness, Contrast, Saturation, Sharpness | number | `isp.*` | -50 to 50 |
@@ -83,6 +83,10 @@ integration's device when both are used). The MAC is part of the discovery messa
 | Temperature | sensor | `sys.temp` | degrees C (only if the camera reports it) |
 | Frame rate, Video bitrate | sensors | `video.fps_actual`, `video.bitrate` | fps, kbit/s |
 | Clock set | binary sensor (diagnostic) | `sys.time_set` | ON when the camera clock is believable (the camera has no clock of its own: see `akam ntp`) |
+| OSD timestamp | switch | `osd.enabled` | ON, OFF (1080p; needs the SDK libs built in, see `osd.c`) |
+| OSD custom text | text | `osd.text` | up to 24 chars |
+| OSD text position | select | `osd.text_position` | tl, tr, bl, br |
+| OSD timezone | select | `osd.tz` | system, utc, europe-brussels, europe-london, america-newyork, america-losangeles, asia-tokyo, australia-sydney |
 
 The LED, IR, night mode and talk choices are saved on the camera like the same settings made with `akam led`. The
 volume and the four picture sliders are applied **in RAM only** (a slider drag must not write flash many times): they go
@@ -94,7 +98,7 @@ them with `akam audio volume N` or `akam picture ...`.
 | Limit | Rule |
 |---|---|
 | Every command (any entity) | burst of 10, then 5 per second. An excess command is dropped **without** a state publish, so a flood cannot make the camera publish back |
-| Saved (flash) changes: LED, IR, night mode, talk | burst of 4, then one more every 30 seconds. A Home Assistant scene that sets all four fits in the burst. A refused one is published again with its real value, so Home Assistant snaps back |
+| Saved (flash) changes: LED, IR, night mode, talk, OSD | burst of 4, then one more every 30 seconds. A Home Assistant scene that sets all four fits in the burst. A refused one is published again with its real value, so Home Assistant snaps back |
 | Beep | at most one every 2 seconds |
 
 A command that asks for the value the camera already has is acknowledged without writing anything and costs no token.
@@ -109,7 +113,7 @@ The limits survive a reconnect (a new session does not refill the buckets), so r
 | `BASE/status` | `online` (retained) while connected; `offline` (retained) when the camera stops or the connection breaks (the broker publishes it for the camera: it is the MQTT "last will") |
 | `BASE/detections` | **2K only.** The boxes of the people in view, JSON, not retained, QoS 0 (see below). No Home Assistant entity belongs to it |
 | `BASE/<entity>/state` | the value. Controls are retained (Home Assistant restores them); sensors are not |
-| `BASE/<entity>/set` | commands (select, number, switch and button entities only) |
+| `BASE/<entity>/set` | commands (select, number, switch, button and text entities only) |
 | `homeassistant/<component>/akam_<mac>/<entity>/config` | the retained discovery documents |
 
 **`BASE/detections`** carries the same JSON as the `detections` event of the local control API (see

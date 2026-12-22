@@ -91,11 +91,12 @@ Settings of the camera in use, 1080p (the 2K block follows; talk and say work on
   rtsp-auth [set|disable|status]
                      password (Digest login) on the video stream, over SSH; off by default
                      (typed here, never shown, sent to the camera only as a hash); default: status
-  led [show | status on|off|auto] [ir auto|off]
+  led [show | status on|off|auto] [ir auto|on|off]
                      the front LED and the infrared night LEDs, through the camera's signed API; saved on the camera. Default: show.
                        status: on (as now), off, or auto (blinks while starting or without Wi-Fi, blinks
                        slowly while someone watches the video, solid otherwise)
-                       ir: auto (IR LEDs light at night) or off (never lit; night mode still switches the image)
+                       ir: auto (IR LEDs light at night), on (always lit; the image still switches
+                       day/night) or off (never lit; night mode still switches the image)
   audio [show | volume 0-100 | beep | on | off | talk on|off | mic on|off]
                      the camera's speaker and microphone, through the camera's signed API. Default: show (volume, speaker on/off,
                      talk on/off, microphone on/off, playback underruns and drops). volume, talk and mic are

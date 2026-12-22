@@ -202,6 +202,11 @@ and Home Assistant's WebRTC card can talk through the camera speaker, as can `ak
 only when the video password is on. See [two-way audio](two_way_audio.md) (including configuration
 examples and the one-client limit).
 
+**Web GUI and on-screen display:** `http://<camera-ip>:8080/` serves a small settings page (LED and night, picture, video, OSD, audio, motion, plus live state). It starts only
+when `/etc/config/akam/webui_pass` exists (0600, one line, set over SSH), logs in as `admin` with that password, and is plain HTTP like the signed API: LAN/VPN only. The OSD
+settings (`osd.enabled`, `osd.text`, `osd.text_position`, `osd.tz`) burn a date/time and optional custom text into the stream in hardware; they are also in Home Assistant over
+MQTT ([details](porting/lsc-1080p/control-api.md), [MQTT](mqtt.md)).
+
 Port 8091 (`LIST`, `GET`: exposure, day/night, image, LEDs, state, system and stream metrics) is a plain text
 protocol with no password, so it is **closed to the network by default**: it listens on the camera's own loopback only
 (the SSH helper scripts use it there). `akam control-port open` opens it to your LAN for monitoring tools; it then accepts

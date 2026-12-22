@@ -152,8 +152,9 @@ Tuning keys other than `night.mode` live in RAM only and return to the defaults 
 | IR-cut filter | GPIO 65 (`ircut_gpio_a`) and GPIO 66 (`ircut_gpio_b_en`), dual-coil solenoid, a 100 ms pulse, reset pulse once per boot (the two-click sound) |
 | IR LEDs | GPIO 70, active high |
 
-`night.ir_led` is `auto` (default: the IR LEDs light in night mode) or `off` (the filter and the night image still
-switch, the LEDs never light). Changing it while it is night lights or darkens the LEDs at once. A mutex orders the night
+`night.ir_led` is `auto` (default: the IR LEDs light in night mode), `on` (the LEDs are always lit; the filter and the
+day/night image still switch) or `off` (the filter and the night image still switch, the LEDs never light). Changing it
+while it is night lights or darkens the LEDs at once (and `on` in day mode lights them at once). A mutex orders the night
 thread and the control thread so the GPIO never stays lit against the policy. At start `off` also drives GPIO 70 low if an
 earlier run left it exported and lit. `night.state` and `night.mode` are not affected.
 
@@ -210,7 +211,7 @@ traces and requires the same writes). A rule is set with the registry rows `led.
 tick (500 ms) in `auto` and four ticks otherwise: with the defaults that is the old cadence, a faster pattern wakes it faster.
 A transient pattern (`led.blip` action of the API, `leds_blip`) replaces the rules for 1 to 60 s ("find the camera"), ignored while
 `status=off`; it hands the LED to the engine, which gives it back to the rules (or to solid on) when it ends. The IR LEDs keep
-their own rule, `night.ir_led` (`auto` follows night mode, `off` never lights them): their pin is inside `ircut.c` and is not
+their own rule, `night.ir_led` (`auto` follows night mode, `on` always lights them, `off` never lights them): their pin is inside `ircut.c` and is not
 an emitter of the engine yet.
 
 **Saved file** `/etc/config/akam/leds` (directory 0700, file 0600), written atomically and only when a value changes;

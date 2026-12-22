@@ -24,7 +24,7 @@ default), not by a different name. "8091 name" is the key the text port has alwa
 |---|---|---|---|---|---|
 | `led.mode` | `auto\|on\|off` | `on` | live | `led.status` | `leds.c`, `/etc/config/akam/leds` |
 | `led.stream`, `led.boot`, `led.nowifi`, `led.night`, `led.idle` | pattern `on\|off\|N:on_ms:off_ms:pause_ms` (N 1..10, times 50..60000 ms, pause 0 or 50..60000, cycle at most 120 s) | `1:1000:1000:0`, `1:500:500:0`, `1:500:500:0`, `on`, `on` | live | (new: registry name only) | `leds.c`, `led_<rule>=` lines of the same file, only while not the default |
-| `night.ir_led` | `auto\|off` | `auto` | live | `night.ir_led` | `leds.c` (`ircut.c` applies it) |
+| `night.ir_led` | `auto\|on\|off` | `auto` | live | `night.ir_led` | `leds.c` (`ircut.c` applies it; on = IR LEDs always lit, the filter still follows night mode) |
 | `night.mode` | `auto\|day\|night` | `auto` | live | `night.mode` | `night.c`, `/etc/config/akam/night` |
 | `image.brightness`, `image.contrast`, `image.saturation`, `image.sharpness` | int -50..50 | 0, 0, 0, -15 | live | `isp.brightness` ... `isp.sharpness` | `control.c`/`isp_tune.c`, `/etc/config/akam/picture` |
 | `image.denoise` | int 0..4 (3D-NR bias, 0 = stock tables) | 2 | live | `isp.denoise` | same |
@@ -43,6 +43,10 @@ default), not by a different name. "8091 name" is the key the text port has alwa
 | `onvif.enabled` | bool | 0 | live (the service is reloaded) | `ONVIF reload` after editing the flag file | `onvif_cfg.c`; keeps the saved port (default 80); enabling is refused unless the service can start (the stream password is set, as `akam_onvif.sh` refuses) and the previous file is put back |
 | `motion.enabled` | bool: motion detection on the TD luma plane | 0 (off by default, like the 2K, enabled when the image is prepared or through the API; verified on a camera 2026-12-09) | live | none (registry only) | `motion.c`, `/etc/config/akam/motion` (`enabled=`, `sensitivity=`, written only when you change a value) |
 | `motion.sensitivity` | int 1..10 | 5 | live | none (registry only) | same file |
+| `osd.enabled` | bool: OSD timestamp overlay on/off | 0 | live | none (registry only) | `osd.c`, `/etc/config/akam/osd` (`enabled=`, written only on change) |
+| `osd.text` | string up to 24 chars: custom OSD text (empty = hidden) | "" | live | none (registry only) | `osd.c`, same file (`text=`) |
+| `osd.text_position` | `tl\|tr\|bl\|br`: corner of the custom text (tl sits below the timestamp) | `tl` | live | none (registry only) | `osd.c`, same file (`pos=`) |
+| `osd.tz` | enum: timezone preset for the timestamp (POSIX rules in `osd.c`; `system` = the camera's own zone) | `system` | live | none (registry only) | `osd.c`, same file (`tz=`) |
 | `mqtt.enabled` | bool | 0 | live (the service is reloaded) | `MQTT reload` | `mqtt_svc.c`; flips `enabled=` in an existing valid `/etc/config/akam/mqtt` only: no file = refused (configure the broker with `akam_mqtt.sh` first); the password never goes through the API |
 
 A key whose value took effect but whose file could not be written answers `"saved":false` in the PATCH reply (the value is lost at the next reboot; the assistant says so, as the text port's "not saved" note did). The 2K saves its registry file later from a worker and retries, so its replies never carry the flag.

@@ -25,6 +25,13 @@ func TestLedShowAndSet(t *testing.T) {
 	if got := e.cam.CtlSets(); len(got) != 2 || got[0] != "SET led.status off" || got[1] != "SET night.ir_led off" {
 		t.Errorf("control lines: %v", got)
 	}
+
+	r = e.run("", "led", "ir", "on")
+	expectRC(t, r, 0)
+	contains(t, r.out, "  IR LEDs: on (always lit; the day/night image still switches).")
+	if got := e.cam.CtlSets(); len(got) != 3 || got[2] != "SET night.ir_led on" {
+		t.Errorf("control lines after ir on: %v", got)
+	}
 }
 
 func TestLedErrors(t *testing.T) {
@@ -34,7 +41,7 @@ func TestLedErrors(t *testing.T) {
 		msg  string
 	}{
 		{[]string{"led", "status", "blue"}, "akam: led status needs on, off or auto (see akam help)"},
-		{[]string{"led", "ir", "on"}, "akam: led ir needs auto or off (see akam help)"},
+		{[]string{"led", "ir", "night"}, "akam: led ir needs auto, on or off (see akam help)"},
 		{[]string{"led", "status", "on", "status", "off"}, "akam: led status given twice (see akam help)"},
 		{[]string{"led", "show", "ir", "off"}, "akam: led: show cannot be combined with status or ir (see akam help)"},
 		{[]string{"led", "party"}, "akam: led: unknown word 'party' (see akam help)"},

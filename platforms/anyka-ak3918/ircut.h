@@ -13,13 +13,13 @@ int ircut_init(void);
  * ircut_init() has already run. */
 void ircut_switch(int night);
 
-/* night.ir_led policy: allowed=1 (auto) lets the IR LED follow night mode,
- * allowed=0 (off) keeps it dark in night mode too (the filter still moves).
- * Takes effect at once, also in the middle of a night. Thread safe; may be
- * called before ircut_init(). */
-void ircut_set_ir_led_allowed(int allowed);
+/* night.ir_led policy mode: 0=off (LEDs dark in night mode too, the filter
+ * still moves), 1=auto (LEDs follow night mode), 2=on (LEDs always lit, the
+ * filter still follows night mode). Takes effect at once, also in the middle
+ * of a night. Thread safe; may be called before ircut_init(). */
+void ircut_set_ir_led_allowed(int mode);
 
-/* 1 when the IR LEDs light in night mode (night.ir_led=auto), 0 when the policy keeps them dark. */
+/* 1 when the IR LEDs can light (night.ir_led=auto or on), 0 when off. */
 int ircut_ir_led_allowed(void);
 
 /* Ambient light probe of night.c: off=1 darkens the IR LEDs while the filter stays in the night position, off=0
