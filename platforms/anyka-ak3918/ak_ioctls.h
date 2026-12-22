@@ -415,7 +415,7 @@ struct isp_sensor_conf {
  *   w.flag      = 1;
  *   w.inner_cmd = ISP_INNER_xxx;
  *   w.payload   = data_ptr;           // pointer into ISP data blob (skip 4-byte header)
- *   ioctl(g_isp_fd, ISP_IOCTL_CMD, &w);
+ *   ioctl(g_isp_fd_main, ISP_IOCTL_CMD, &w);
  * ------------------------------------------------------------------------- */
 
 /* module 0x00 — BLC (Black Level Correction) */

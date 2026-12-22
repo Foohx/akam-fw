@@ -17,6 +17,7 @@
 #include "isp_tune.h"
 #include "leds.h"
 #include "motion.h"
+#include "osd.h"
 #include "motion_grid.h"
 #include "mqtt_svc.h"
 #include "night.h"
@@ -321,6 +322,22 @@ static int motion_set(const char *key, const char *val, st_apply_t *eff)
     return ak1080_motion_set_sensitivity(atoi(val), t_persist) == 0 ? 0 : -1;
 }
 
+/* ------------------------------------------------------------------ osd.* (osd.h in the platform directory): date/time overlay on/off,
+   the custom text line under it, and the timezone preset. Defaults: off, system zone. */
+static int osd_get(const char *key, char *out, size_t cap)
+{
+    if (!strcmp(key, "osd.text")) { char t[25]; osd_get_text(t, sizeof(t)); return put_str(out, cap, t); }
+    if (!strcmp(key, "osd.tz")) return put_str(out, cap, osd_get_tz());
+    return put_str(out, cap, osd_get_enabled() ? "1" : "0");
+}
+static int osd_set(const char *key, const char *val, st_apply_t *eff)
+{
+    (void)eff;
+    if (!strcmp(key, "osd.text")) return osd_set_text(val, t_persist) == 0 ? 0 : -1;
+    if (!strcmp(key, "osd.tz")) return osd_set_tz(val, t_persist) == 0 ? 0 : -1;
+    return osd_set_enabled(val[0] == '1', t_persist) == 0 ? 0 : -1;
+}
+
 /* ------------------------------------------------------------------ ONVIF and MQTT on/off (live) */
 static int onvif_get(const char *key, char *out, size_t cap)
 {
@@ -449,6 +466,7 @@ static st_def_t *row(const char *key, st_type_t type, long lo, long hi, const ch
     return d;
 }
 
+static const char *const OPT_OSD_TZ[] = { "system", "utc", "europe-brussels", "europe-london", "america-newyork", "america-losangeles", "asia-tokyo", "australia-sydney", NULL };
 static const char *const OPT_MODE[] = { "auto", "on", "off", NULL };
 static const char *const OPT_IR[] = { "auto", "off", NULL };
 static const char *const OPT_NIGHT[] = { "auto", "day", "night", NULL };
@@ -501,6 +519,9 @@ static void build_table(void)
     row("control.lan", ST_BOOL, 0, 0, NULL, "0", RW, lan_get, lan_set)->apply = AP_RESTART_COMPONENT;
     row("motion.enabled", ST_BOOL, 0, 0, NULL, "0", RW, motion_get, motion_set);
     row("motion.sensitivity", ST_INT, 1, 10, NULL, "5", RW, motion_get, motion_set);
+    row("osd.enabled", ST_BOOL, 0, 0, NULL, "0", RW, osd_get, osd_set);
+    row("osd.text", ST_STRING, 0, 24, NULL, "", RW, osd_get, osd_set);
+    row("osd.tz", ST_ENUM, 0, 0, OPT_OSD_TZ, "system", RW, osd_get, osd_set);
     row("onvif.enabled", ST_BOOL, 0, 0, NULL, "0", RW, onvif_get, onvif_set);
     row("mqtt.enabled", ST_BOOL, 0, 0, NULL, "0", RW, mqtt_get, mqtt_set);
     /* read-only state */

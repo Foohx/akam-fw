@@ -175,7 +175,7 @@ static int isp_send_modules(FILE *f, const char *log_prefix)
 
 #define ISP_SEND(cmd, off) do { \
     w.inner_cmd = (cmd); w.payload = block + (off); \
-    if (ioctl(g_isp_fd, ISP_IOCTL_CMD, &w) < 0) \
+    if (ioctl(g_isp_fd_main, ISP_IOCTL_CMD, &w) < 0) \
         fprintf(stderr, "%s: mod 0x%02x cmd 0x%08x: %s\n", \
                 log_prefix, mod, (cmd), strerror(errno)); \
 } while (0)
@@ -366,7 +366,7 @@ int isp_reapply_awb_ex(void)
         w.flag      = 1;
         w.inner_cmd = ISP_INNER_AWB_EX;
         w.payload   = block + 0x7e4;  /* AWB_EX at +0x7e4 within block */
-        ret = ioctl(g_isp_fd, ISP_IOCTL_CMD, &w);
+        ret = ioctl(g_isp_fd_main, ISP_IOCTL_CMD, &w);
         if (ret < 0)
             fprintf(stderr, "isp_reapply_awb_ex: ioctl failed: %s\n", strerror(errno));
         else
@@ -386,7 +386,7 @@ int isp_tunnel(uint32_t inner_cmd, void *payload)
     w.flag      = 1;
     w.inner_cmd = inner_cmd;
     w.payload   = payload;
-    return ioctl(g_isp_fd, ISP_IOCTL_CMD, &w);
+    return ioctl(g_isp_fd_main, ISP_IOCTL_CMD, &w);
 }
 
 /* Send the WB block (module 0x13, SET_WB) of the day (night=0) or night (night=1) subfile of

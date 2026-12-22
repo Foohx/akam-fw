@@ -33,7 +33,7 @@ API_OBJS = $(call common_obj,json_min) $(call common_obj,settings_reg) $(call co
 HARDENED_OBJS = $(ONVIF_OBJS) $(MQTT_OBJS) $(call common_obj,http_req) $(call common_obj,api_core) $(call common_obj,api_httpd) $(call common_obj,api_sig) $(call common_obj,rtsp_auth) control.o $(call common_obj,rtsp_in) $(call common_obj,rtsp_busy) $(call common_obj,rtp_in) $(call common_obj,ctl_gate)
 
 # Source list in link order. A shared module is added through $(call common_src,<name>); a feature that is off contributes nothing.
-SRCS     = main.c \
+SRCS     = main.c osd.c \
           isp.c \
           isp_blocks.c \
           isp_nr.c \

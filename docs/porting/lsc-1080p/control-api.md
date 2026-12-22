@@ -43,6 +43,9 @@ default), not by a different name. "8091 name" is the key the text port has alwa
 | `onvif.enabled` | bool | 0 | live (the service is reloaded) | `ONVIF reload` after editing the flag file | `onvif_cfg.c`; keeps the saved port (default 80); enabling is refused unless the service can start (the stream password is set, as `akam_onvif.sh` refuses) and the previous file is put back |
 | `motion.enabled` | bool: motion detection on the TD luma plane | 0 (off by default, like the 2K, enabled when the image is prepared or through the API; verified on a camera 2026-12-09) | live | none (registry only) | `motion.c`, `/etc/config/akam/motion` (`enabled=`, `sensitivity=`, written only when you change a value) |
 | `motion.sensitivity` | int 1..10 | 5 | live | none (registry only) | same file |
+| `osd.enabled` | bool: OSD date/time overlay (top-left) on/off | 0 | live | none (registry only) | `osd.c`, `/etc/config/akam/osd` (`enabled=`, written only on change) |
+| `osd.text` | string up to 24 chars: custom text line under the date/time (empty = hidden) | "" | live | none (registry only) | `osd.c`, same file (`text=`) |
+| `osd.tz` | enum: timezone preset for the overlay (POSIX rules in `osd.c`; `system` = the camera's own zone) | `system` | live | none (registry only) | `osd.c`, same file (`tz=`) |
 | `mqtt.enabled` | bool | 0 | live (the service is reloaded) | `MQTT reload` | `mqtt_svc.c`; flips `enabled=` in an existing valid `/etc/config/akam/mqtt` only: no file = refused (configure the broker with `akam_mqtt.sh` first); the password never goes through the API |
 
 A key whose value took effect but whose file could not be written answers `"saved":false` in the PATCH reply (the value is lost at the next reboot; the assistant says so, as the text port's "not saved" note did). The 2K saves its registry file later from a worker and retries, so its replies never carry the flag.

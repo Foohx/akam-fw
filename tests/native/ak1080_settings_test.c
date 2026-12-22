@@ -62,7 +62,7 @@ static void test_table(void)
     CHECK(ak1080_settings_init() == 0, "the table validates");
     CHECK(ak1080_settings_init() == 0, "init is idempotent");
     const streg_t *r = ak1080_settings_reg();
-    CHECK(r && r->n == 72, "row count %zu (58 before the ten motion rows, plus the four motion diagnostics: src_mode, frames, frames_changed, fps)", r ? r->n : 0);
+    CHECK(r && r->n == 75, "row count %zu (58 before the ten motion rows, plus the four motion diagnostics: src_mode, frames, frames_changed, fps, plus the three OSD rows: enabled, text, tz)", r ? r->n : 0);
     char *schema = malloc(12288);
     int n = streg_json_schema(r, schema, 12288);
     CHECK(n > 0 && n < 12000, "the schema fits the API reply buffer (%d bytes)", n);
@@ -74,7 +74,7 @@ static void test_table(void)
     const char *must[] = { "led.mode", "led.stream", "led.boot", "led.nowifi", "led.night", "led.idle", "night.ir_led", "night.mode",
                            "image.brightness", "image.denoise", "isp.wdr", "isp.nr2", "video0.kbps", "video0.fps", "video0.gop", "video0.min_qp",
                            "video0.max_qp", "onvif.enabled", "mqtt.enabled", "sys.cpu_pct", "net.wifi_rssi", "rtsp.clients", "night.active",
-                           "api.keys" };
+                           "api.keys", "osd.enabled", "osd.text", "osd.tz" };
     for (unsigned i = 0; i < sizeof must / sizeof must[0]; i++) CHECK(streg_find(r, must[i]) != NULL, "row %s", must[i]);
     const char *absent[] = { "ptz.pan", "track.enabled", "detect.person", "net.wifi_band", "button.last_gesture", "zones.1" };
     for (unsigned i = 0; i < sizeof absent / sizeof absent[0]; i++) CHECK(streg_find(r, absent[i]) == NULL, "no row %s", absent[i]);

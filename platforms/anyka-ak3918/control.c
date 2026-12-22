@@ -697,7 +697,7 @@ int control_get_value(const char *key, char *out, size_t cap)
     if (control_get_setting(key, out, cap) == 0) return 0;
     if (!strcmp(key, "night.state")) { snprintf(out, cap, "%s", night_is_night() ? "night" : "day"); return 0; }
     if (ctl_sys_get(key, out, cap) == 0) return 0;
-    if (g_regops && (!strncmp(key, "image.", 6) || !strncmp(key, "motion.", 7)) && g_regops->get(key, line, sizeof(line)) == 0) { /* registry rows without an old 8091 name: image.flip / mirror, motion.* */
+    if (g_regops && (!strncmp(key, "image.", 6) || !strncmp(key, "motion.", 7) || !strncmp(key, "osd.", 4)) && g_regops->get(key, line, sizeof(line)) == 0) { /* registry rows without an old 8091 name: image.flip / mirror, motion.*, osd.* */
         size_t kl = strlen(key);
         if (strncmp(line, key, kl) != 0 || line[kl] != '=') return -1;
         snprintf(out, cap, "%s", line + kl + 1);
@@ -832,10 +832,19 @@ static void handle_control_client(cli_t *c)
             char *value = strtok_r(NULL, " ", &sp);
             if (!param || !value) { reply(c, "ERR SET requires param and value"); continue; }
             /* img.qp is the one key with two values ("MIN MAX", or "MIN,MAX" as one token): join them for imgq */
-            char pair[512];
+            char pair[512] = "";
             if (!strcmp(param, "img.qp")) {
                 char *v2 = strtok_r(NULL, " ", &sp);
                 if (v2) { snprintf(pair, sizeof(pair), "%s %s", value, v2); value = pair; }
+            } else if (!strcmp(param, "osd.text")) {
+                /* free text: join the remaining tokens with single spaces */
+                char *vt;
+                snprintf(pair, sizeof(pair), "%s", value);
+                while ((vt = strtok_r(NULL, " ", &sp)) != NULL) {
+                    size_t used = strlen(pair);
+                    snprintf(pair + used, sizeof(pair) - used, " %s", vt);
+                }
+                value = pair;
             }
             do_set(c, param, value);
         } else if (!strcasecmp(cmd, "WDRDUMP")) {
